@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.41.1] - 2026-11-28
+
+### Bug Fixes
+
+- Send long Notion pages in full over a pasted API token (#258) ([5a58fb8](https://github.com/michellemayes/nootle/commit/5a58fb8acfdb3f0ed8728a24c13ef0aed002b387))
+
 ## [0.41.0] - 2026-11-27
 
 ### Features
