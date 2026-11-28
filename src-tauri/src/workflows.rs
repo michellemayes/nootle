@@ -307,15 +307,15 @@ fn markdown_line(line: &str) -> MarkdownLine<'_> {
     }
 }
 
-/// Markdown as Notion blocks, one per line. Notion has three heading levels,
-/// caps each rich_text item at 2000 characters and a create request at 100
-/// child blocks, so deeper headings become level 3 and long lines span
-/// several rich_text items.
+/// How many child blocks Notion takes in one create or append request.
+const NOTION_MAX_BLOCKS: usize = 100;
+
+/// Markdown as Notion blocks, one per line. Notion has three heading levels
+/// and caps each rich_text item at 2000 characters, so deeper headings become
+/// level 3 and long lines span several rich_text items.
 fn notion_blocks(markdown: &str) -> Vec<serde_json::Value> {
     const MAX_CHARS: usize = 2000;
-    const MAX_BLOCKS: usize = 100;
     markdown_lines(markdown)
-        .take(MAX_BLOCKS)
         .map(|line| {
             let (kind, text) = match line {
                 MarkdownLine::Heading(level, text) => (
@@ -606,40 +606,68 @@ async fn create_notion_page(
     let token = creds["api_key"]
         .as_str()
         .ok_or("Missing api_key in Notion credentials")?;
+    notion_rest_create_page("https://api.notion.com", token, database_id, title, content).await
+}
 
-    let client = reqwest::Client::new();
-    let resp = client
-        .post("https://api.notion.com/v1/pages")
-        .bearer_auth(token)
-        .header("Notion-Version", "2022-06-28")
-        .json(&serde_json::json!({
+/// Creates the page through Notion's REST API at `api`. A request takes at
+/// most 100 blocks, so the page is created with the first 100 and the rest
+/// are appended in batches.
+async fn notion_rest_create_page(
+    api: &str,
+    token: &str,
+    database_id: &str,
+    title: &str,
+    content: &str,
+) -> std::result::Result<WorkflowResult, String> {
+    let client = &*crate::http::CLIENT;
+    let send = |request: reqwest::RequestBuilder, body: serde_json::Value| async move {
+        let resp = request
+            .bearer_auth(token)
+            .header("Notion-Version", "2022-06-28")
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("Notion API error: {e}"))?;
+        if !resp.status().is_success() {
+            return Err(format!(
+                "Notion error: {}",
+                resp.text().await.unwrap_or_default()
+            ));
+        }
+        resp.json::<serde_json::Value>()
+            .await
+            .map_err(|e| format!("Failed to parse Notion response: {e}"))
+    };
+
+    let blocks = notion_blocks(content);
+    let mut batches = blocks.chunks(NOTION_MAX_BLOCKS);
+    let page = send(
+        client.post(format!("{api}/v1/pages")),
+        serde_json::json!({
             "parent": { "database_id": database_id },
             "properties": {
                 "title": {
                     "title": [{ "text": { "content": title } }]
                 }
             },
-            "children": notion_blocks(content)
-        }))
-        .send()
+            "children": batches.next().unwrap_or_default()
+        }),
+    )
+    .await?;
+    let url = page["url"].as_str().map(String::from);
+    let page_id = page["id"].as_str().unwrap_or_default();
+    for batch in batches {
+        send(
+            client.patch(format!("{api}/v1/blocks/{page_id}/children")),
+            serde_json::json!({ "children": batch }),
+        )
         .await
-        .map_err(|e| format!("Notion API error: {e}"))?;
-
-    if resp.status().is_success() {
-        let body: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("Failed to parse Notion response: {e}"))?;
-        Ok(WorkflowResult {
-            message: "Page created in Notion".to_string(),
-            output: body["url"].as_str().map(String::from),
-        })
-    } else {
-        Err(format!(
-            "Notion error: {}",
-            resp.text().await.unwrap_or_default()
-        ))
+        .map_err(|e| format!("Created the page in Notion but couldn't add all of it: {e}"))?;
     }
+    Ok(WorkflowResult {
+        message: "Page created in Notion".to_string(),
+        output: url,
+    })
 }
 
 /// Creates the page through Notion's MCP server, which takes Markdown content
@@ -1421,6 +1449,35 @@ mod tests {
             let text = item["text"]["content"].as_str().unwrap();
             assert!(text.chars().count() <= 2000);
         }
+    }
+
+    #[tokio::test]
+    async fn long_notion_pages_are_appended_past_the_first_hundred_blocks() {
+        let (api, requests) = crate::test_http::serve(vec![
+            (
+                200,
+                r#"{"id": "page-1", "url": "https://notion.so/page-1"}"#,
+            ),
+            (200, r#"{"results": []}"#),
+            (200, r#"{"results": []}"#),
+        ])
+        .await;
+        let content: Vec<String> = (1..=250).map(|i| format!("- item {i}")).collect();
+        let result = notion_rest_create_page(&api, "secret", "db-1", "Notes", &content.join("\n"))
+            .await
+            .unwrap();
+        assert_eq!(result.output.as_deref(), Some("https://notion.so/page-1"));
+
+        let requests = requests.await.unwrap();
+        assert!(requests[0].starts_with("POST /v1/pages "));
+        assert!(requests[1].starts_with("PATCH /v1/blocks/page-1/children "));
+        let counts: Vec<_> = requests
+            .iter()
+            .map(|r| r.matches("bulleted_list_item\":{").count())
+            .collect();
+        assert_eq!(counts, [100, 100, 50]);
+        assert!(requests[0].contains("item 100\"") && !requests[0].contains("item 101\""));
+        assert!(requests[2].contains("item 250\""));
     }
 
     #[test]
