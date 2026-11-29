@@ -11,6 +11,9 @@ pub struct WorkflowContext {
     /// template configured. Exposed to templates as `{{template_summary}}`.
     pub template_summary: Option<String>,
     pub action_items: Vec<ActionItemContext>,
+    /// Who the calendar event invited, by name or email.
+    #[serde(default)]
+    pub attendees: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -62,6 +65,11 @@ pub async fn execute_workflow(
             execute_asana(workflow, integration, context, llm, llm_provider, llm_model).await
         }
         "obsidian" => execute_obsidian(workflow, integration, context).await,
+        "hubspot" => {
+            HubSpotApi::from_integration(integration)?
+                .log_note(context)
+                .await
+        }
         other => Err(format!("Unknown integration type: {other}")),
     }
 }
@@ -137,6 +145,10 @@ pub async fn run_workflow_for_meeting(
         summary: summary_text,
         template_summary,
         action_items,
+        attendees: db
+            .get_meeting_calendar_context(meeting_id)?
+            .map(|c| c.attendees)
+            .unwrap_or_default(),
     };
 
     let run = db.create_workflow_run(meeting_id, workflow_id)?;
@@ -1048,6 +1060,162 @@ async fn execute_asana(
     })
 }
 
+/// A HubSpot contact a note is logged on.
+#[derive(Debug, PartialEq)]
+struct HubSpotContact {
+    id: String,
+    name: String,
+}
+
+/// HubSpot's CRM API with a private app's access token.
+struct HubSpotApi {
+    base: String,
+    token: String,
+}
+
+impl HubSpotApi {
+    fn from_integration(integration: &crate::db::Integration) -> std::result::Result<Self, String> {
+        let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
+            .map_err(|e| format!("Invalid credentials: {e}"))?;
+        let token = creds["token"]
+            .as_str()
+            .ok_or("Missing token in HubSpot credentials")?;
+        Ok(Self {
+            base: "https://api.hubapi.com".into(),
+            token: token.into(),
+        })
+    }
+
+    async fn post(
+        &self,
+        path: &str,
+        body: serde_json::Value,
+    ) -> std::result::Result<serde_json::Value, String> {
+        let resp = crate::http::CLIENT
+            .post(format!("{}{path}", self.base))
+            .bearer_auth(&self.token)
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| format!("HubSpot API error: {e}"))?;
+        match resp.status() {
+            s if s.is_success() => resp
+                .json()
+                .await
+                .map_err(|e| format!("Failed to parse HubSpot response: {e}")),
+            reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN => Err(
+                "HubSpot turned down the token. Check that the private app has the contacts read and write scopes.".into(),
+            ),
+            _ => Err(format!(
+                "HubSpot error: {}",
+                resp.text().await.unwrap_or_default()
+            )),
+        }
+    }
+
+    /// The contact for a calendar attendee: by email when the attendee is
+    /// one, otherwise the contact whose full name matches exactly.
+    async fn find_contact(
+        &self,
+        attendee: &str,
+    ) -> std::result::Result<Option<HubSpotContact>, String> {
+        let attendee = attendee.trim();
+        let properties = ["firstname", "lastname", "email"];
+        let by_email = attendee.contains('@');
+        let search = if by_email {
+            serde_json::json!({
+                "filterGroups": [{ "filters": [{ "propertyName": "email", "operator": "EQ", "value": attendee }] }],
+                "properties": properties,
+                "limit": 1,
+            })
+        } else {
+            serde_json::json!({ "query": attendee, "properties": properties, "limit": 10 })
+        };
+        let found = self.post("/crm/v3/objects/contacts/search", search).await?;
+        let contact = found["results"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|c| {
+                let p = &c["properties"];
+                let name = format!(
+                    "{} {}",
+                    p["firstname"].as_str().unwrap_or_default(),
+                    p["lastname"].as_str().unwrap_or_default()
+                )
+                .trim()
+                .to_string();
+                let matches = by_email || name.eq_ignore_ascii_case(attendee);
+                matches.then(|| HubSpotContact {
+                    id: c["id"].as_str().unwrap_or_default().to_string(),
+                    name: if name.is_empty() {
+                        attendee.to_string()
+                    } else {
+                        name
+                    },
+                })
+            });
+        Ok(contact.filter(|c| !c.id.is_empty()))
+    }
+
+    /// Logs the meeting's summary and action items as one note on every
+    /// attendee who is a contact.
+    async fn log_note(
+        &self,
+        context: &WorkflowContext,
+    ) -> std::result::Result<WorkflowResult, String> {
+        /// HubSpot's association type for a note on a contact.
+        const NOTE_TO_CONTACT: u32 = 202;
+        if context.attendees.is_empty() {
+            return Err("This meeting has no calendar attendees to find in HubSpot.".into());
+        }
+        let mut contacts: Vec<HubSpotContact> = Vec::new();
+        for attendee in &context.attendees {
+            if let Some(contact) = self.find_contact(attendee).await? {
+                if !contacts.iter().any(|c| c.id == contact.id) {
+                    contacts.push(contact);
+                }
+            }
+        }
+        if contacts.is_empty() {
+            return Err(format!(
+                "None of this meeting's attendees are HubSpot contacts: {}",
+                context.attendees.join(", ")
+            ));
+        }
+        let timestamp = chrono::DateTime::parse_from_rfc3339(&context.meeting_date)
+            .map(|d| d.timestamp_millis())
+            .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
+        let body = format!(
+            "<h2>{}</h2>{}",
+            xhtml_text(&context.meeting_title),
+            storage_format(&render_default_summary_body(context))
+        );
+        let associations: Vec<_> = contacts
+            .iter()
+            .map(|c| {
+                serde_json::json!({
+                    "to": { "id": c.id },
+                    "types": [{ "associationCategory": "HUBSPOT_DEFINED", "associationTypeId": NOTE_TO_CONTACT }]
+                })
+            })
+            .collect();
+        self.post(
+            "/crm/v3/objects/notes",
+            serde_json::json!({
+                "properties": { "hs_timestamp": timestamp.to_string(), "hs_note_body": body },
+                "associations": associations,
+            }),
+        )
+        .await?;
+        let names: Vec<_> = contacts.into_iter().map(|c| c.name).collect();
+        Ok(WorkflowResult {
+            message: format!("Logged a note in HubSpot on {}", names.join(", ")),
+            output: None,
+        })
+    }
+}
+
 pub(crate) fn sanitize_filename(name: &str) -> String {
     let sanitized: String = name
         .chars()
@@ -1241,6 +1409,7 @@ mod tests {
             meeting_date: "2026-03-07".to_string(),
             summary: Some("Discussed the release plan.".to_string()),
             template_summary: Some("Template-specific release summary.".to_string()),
+            attendees: vec![],
             action_items: vec![],
         };
         let item = ActionItemContext {
@@ -1265,6 +1434,7 @@ mod tests {
             meeting_date: "2026-03-07".to_string(),
             summary: Some("Generic meeting summary.".to_string()),
             template_summary: Some("Template-specific meeting summary.".to_string()),
+            attendees: vec![],
             action_items: vec![ActionItemContext {
                 content: "Review PR #42".to_string(),
                 assignee: Some("Speaker 1".to_string()),
@@ -1358,6 +1528,7 @@ mod tests {
             meeting_date: "2026-03-07T10:00:00".to_string(),
             summary: Some("Discussed Q1 roadmap. Speaker 1 will lead the effort.".to_string()),
             template_summary: None,
+            attendees: vec![],
             action_items: vec![ActionItemContext {
                 content: "Review PR #42".to_string(),
                 assignee: Some("Speaker 1".to_string()),
@@ -1418,6 +1589,7 @@ mod tests {
             meeting_date: "2026-03-07".to_string(),
             summary: Some("Summary".to_string()),
             template_summary: None,
+            attendees: vec![],
             action_items: vec![],
         };
 
@@ -1478,6 +1650,72 @@ mod tests {
         assert_eq!(counts, [100, 100, 50]);
         assert!(requests[0].contains("item 100\"") && !requests[0].contains("item 101\""));
         assert!(requests[2].contains("item 250\""));
+    }
+
+    fn hubspot(base: &str, token: &str) -> HubSpotApi {
+        HubSpotApi {
+            base: base.into(),
+            token: token.into(),
+        }
+    }
+
+    fn hubspot_context(attendees: &[&str]) -> WorkflowContext {
+        WorkflowContext {
+            meeting_title: "Renewal call".into(),
+            meeting_date: "2026-11-20T15:00:00Z".into(),
+            summary: Some("## Decisions\n- Renew for a year".into()),
+            template_summary: None,
+            action_items: vec![],
+            attendees: attendees.iter().map(|a| a.to_string()).collect(),
+        }
+    }
+
+    #[tokio::test]
+    async fn hubspot_notes_go_on_attendees_who_are_contacts() {
+        let (api, requests) = crate::test_http::serve(vec![
+            (
+                200,
+                r#"{"results": [{"id": "11", "properties": {"firstname": "Dana", "lastname": "Kimball"}}, {"id": "12", "properties": {"firstname": "Dana", "lastname": "Kim"}}]}"#,
+            ),
+            (
+                200,
+                r#"{"results": [{"id": "21", "properties": {"firstname": "", "lastname": "", "email": "lee@acme.com"}}]}"#,
+            ),
+            (200, r#"{"results": [{"id": "31", "properties": {"firstname": "Sam", "lastname": "Other"}}]}"#),
+            (201, r#"{"id": "note-1"}"#),
+        ])
+        .await;
+        let context = hubspot_context(&["Dana Kim", "lee@acme.com", "Sam"]);
+        let result = hubspot(&api, "pat-1").log_note(&context).await.unwrap();
+        assert_eq!(
+            result.message,
+            "Logged a note in HubSpot on Dana Kim, lee@acme.com"
+        );
+
+        let requests = requests.await.unwrap();
+        assert!(requests[0].contains("authorization: Bearer pat-1"));
+        assert!(requests[1].contains(r#""operator":"EQ""#));
+        let note = &requests[3];
+        assert!(note.starts_with("POST /crm/v3/objects/notes "));
+        assert!(note.contains(r#""hs_timestamp":"1795186800000""#));
+        assert!(note
+            .contains("<h2>Renewal call</h2><h2>Decisions</h2><ul><li>Renew for a year</li></ul>"));
+        assert!(note.contains(r#"{"id":"12"}"#) && note.contains(r#"{"id":"21"}"#));
+        assert!(!note.contains(r#"{"id":"11"}"#) && !note.contains(r#"{"id":"31"}"#));
+    }
+
+    #[tokio::test]
+    async fn hubspot_needs_an_attendee_who_is_a_contact() {
+        let none = hubspot("http://127.0.0.1:9", "t")
+            .log_note(&hubspot_context(&[]))
+            .await;
+        assert!(none.unwrap_err().contains("no calendar attendees"));
+
+        let (api, _requests) = crate::test_http::serve(vec![(200, r#"{"results": []}"#)]).await;
+        let missing = hubspot(&api, "t")
+            .log_note(&hubspot_context(&["Pat Doe"]))
+            .await;
+        assert!(missing.unwrap_err().contains("Pat Doe"));
     }
 
     #[test]

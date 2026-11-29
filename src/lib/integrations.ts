@@ -53,6 +53,12 @@ export const INTEGRATION_TYPES = [
     tokenUrl: "https://app.asana.com/0/my-apps",
     tokenHint: "Create a personal access token and copy it.",
   },
+  {
+    type: "hubspot", name: "HubSpot",
+    fields: [{ key: "token", label: "Access token", placeholder: "pat-..." }],
+    tokenUrl: "https://developers.hubspot.com/docs/api/private-apps",
+    tokenHint: "In HubSpot, open Settings → Integrations → Private Apps, create an app with the crm.objects.contacts read and write scopes, and copy its access token.",
+  },
   { type: "email", name: "Email", fields: [] },
   { type: "obsidian", name: "Obsidian", fields: [{ key: "vault_path", label: "Vault path", placeholder: "/path/to/vault" }] },
 ] as const;
@@ -83,6 +89,9 @@ export const ACTION_TYPES_BY_INTEGRATION: Record<string, { value: string; label:
   asana: [{ value: "create_tasks", label: "Create tasks", configFields: [
     { key: "project_id", label: "Project ID", placeholder: "Enter Asana project ID", required: true },
     { key: "description_prompt", label: "Description prompt", placeholder: "Describe what info should be in each task (e.g. 'Include the action item, why it matters, and any related decisions')", required: false },
+  ] }],
+  hubspot: [{ value: "log_notes", label: "Log notes on contacts", configFields: [
+    { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },
   ] }],
   email: [{ value: "generate_draft", label: "Generate draft", configFields: [
     { key: "subject", label: "Subject", placeholder: "Optional subject line", required: false },

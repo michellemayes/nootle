@@ -153,6 +153,17 @@ pub const CATALOG: &[IntegrationSpec] = &[
         }],
     },
     IntegrationSpec {
+        integration_type: "hubspot",
+        name: "HubSpot",
+        credential_fields: &[field("token", "Private app access token (pat-...)", true)],
+        actions: &[ActionSpec {
+            action_type: "log_notes",
+            description:
+                "Log the summary as a note on each calendar attendee who is a HubSpot contact",
+            config_fields: &[TEMPLATE_ID],
+        }],
+    },
+    IntegrationSpec {
         integration_type: "email",
         name: "Email",
         credential_fields: &[],
