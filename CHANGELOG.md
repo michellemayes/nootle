@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.42.0] - 2026-11-29
+
+### Features
+
+- Log meeting notes on HubSpot contacts from a workflow (#259) ([34d79b1](https://github.com/michellemayes/nootle/commit/34d79b1ee18214aedc582b0820711fb08fac6ff9))
+
 ## [0.41.1] - 2026-11-28
 
 ### Bug Fixes
