@@ -31,16 +31,10 @@ runs:
       run: |
         set -euo pipefail
         debs=~/apt-debs
-        # Newer runner images already ship these packages, sometimes with a
-        # dependency apt can't resolve (libasound2t64 ahead of
-        # libasound2-data), so asking apt for them again only fails.
-        # shellcheck disable=SC2086
-        installed=$(dpkg-query -W -f='${db:Status-Status}\n' $PACKAGES 2>/dev/null | grep -cx installed || true)
-        if [ "$installed" -eq "$(wc -w <<< "$PACKAGES")" ]; then
-          echo "Already installed: $PACKAGES"
-          exit 0
-        fi
-        if [ "$CACHE_HIT" = true ] && sudo dpkg -i "$debs"/*.deb; then
+        # dpkg installs the cached .debs in name order, so a data package can
+        # arrive before the library it breaks (libasound2-data before
+        # libasound2t64); --auto-deconfigure lets it go ahead.
+        if [ "$CACHE_HIT" = true ] && sudo dpkg -i --auto-deconfigure "$debs"/*.deb; then
           exit 0
         fi
 
