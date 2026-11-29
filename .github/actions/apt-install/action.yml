@@ -31,7 +31,10 @@ runs:
       run: |
         set -euo pipefail
         debs=~/apt-debs
-        if [ "$CACHE_HIT" = true ] && sudo dpkg -i "$debs"/*.deb; then
+        # dpkg installs the cached .debs in name order, so a data package can
+        # arrive before the library it breaks (libasound2-data before
+        # libasound2t64); --auto-deconfigure lets it go ahead.
+        if [ "$CACHE_HIT" = true ] && sudo dpkg -i --auto-deconfigure "$debs"/*.deb; then
           exit 0
         fi
 
