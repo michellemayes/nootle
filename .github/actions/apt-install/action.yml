@@ -45,9 +45,12 @@ runs:
         # failing the update; nothing here installs from it.
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
 
+        # The image may already carry a phased update (say libasound2t64) whose
+        # sibling package apt would otherwise hold back, leaving unmet deps.
         apt_install() {
           timeout 300 sudo apt-get update &&
             timeout 300 sudo apt-get install -y \
+              -o APT::Get::Always-Include-Phased-Updates=true \
               -o Dir::Cache::Archives="$debs" -o APT::Keep-Downloaded-Packages=true $PACKAGES
         }
         mkdir -p "$debs/partial"
