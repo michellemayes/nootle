@@ -36,6 +36,7 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - '.github/workflows/ci.yml'
+              - '.github/actions/apt-install/**'
 
   # Type-checks and builds the frontend on every PR, not just Rust changes.
   check-frontend:
