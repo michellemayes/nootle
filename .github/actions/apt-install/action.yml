@@ -48,9 +48,11 @@ runs:
         # failing the update; nothing here installs from it.
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
 
+        # --fix-broken finishes whatever a failed cache restore left half
+        # configured, such as a cached package whose dependency the cache lacks.
         apt_install() {
           timeout 300 sudo apt-get update &&
-            timeout 300 sudo apt-get install -y \
+            timeout 300 sudo apt-get install -y --fix-broken \
               -o Dir::Cache::Archives="$debs" -o APT::Keep-Downloaded-Packages=true $PACKAGES
         }
         mkdir -p "$debs/partial"
