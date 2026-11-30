@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.42.1] - 2026-11-30
+
+### CI
+
+- Let apt repair a half-restored package cache (#260) ([4ebcc7f](https://github.com/michellemayes/nootle/commit/4ebcc7f42e7a82c4581580652d8fa17e17a21a1f))
+
 ## [0.42.0] - 2026-11-29
 
 ### Features
