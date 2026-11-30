@@ -48,10 +48,14 @@ runs:
         # failing the update; nothing here installs from it.
         sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
 
+        # A failed cache restore can leave packages half configured, for example
+        # one whose dependency the cache lacks. apt only repairs that when
+        # --fix-broken runs with no package names, so do that first.
         apt_install() {
+          local opts=(-y -o Dir::Cache::Archives="$debs" -o APT::Keep-Downloaded-Packages=true)
           timeout 300 sudo apt-get update &&
-            timeout 300 sudo apt-get install -y \
-              -o Dir::Cache::Archives="$debs" -o APT::Keep-Downloaded-Packages=true $PACKAGES
+            timeout 300 sudo apt-get install "${opts[@]}" --fix-broken &&
+            timeout 300 sudo apt-get install "${opts[@]}" $PACKAGES
         }
         mkdir -p "$debs/partial"
         if ! apt_install; then
