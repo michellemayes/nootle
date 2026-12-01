@@ -197,6 +197,22 @@ const PAGES = [
     prepare: emitLiveTranscript,
   },
   { route: "/help", ready: "h1" },
+  {
+    name: "help-mcp",
+    route: "/help",
+    ready: "h1",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "MCP server" }).click();
+    },
+  },
+  {
+    name: "help-llm-providers",
+    route: "/help",
+    ready: "h1",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "LLM providers" }).click();
+    },
+  },
 ];
 
 /**

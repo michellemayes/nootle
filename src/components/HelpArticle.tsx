@@ -70,7 +70,7 @@ const components: Components = {
   ),
   table: ({ children }) => (
     <div data-layout-scroll-x className="my-5 overflow-x-auto rounded-xl border">
-      <table className="w-full text-sm [&_td:first-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0">{children}</table>
+      <table className="w-full text-sm [overflow-wrap:anywhere] sm:[&_td:first-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0">{children}</table>
     </div>
   ),
   th: ({ children }) => (
@@ -125,7 +125,7 @@ export function HelpArticle({ content, afterLead }: HelpArticleProps) {
   return (
     <div ref={scrollRef} className="h-full overflow-y-auto">
       <div className="flex gap-12 px-6 py-8">
-        <article className="min-w-0 max-w-[680px] flex-1 text-[15px] text-muted-foreground [&_:not(pre)>code]:rounded-md [&_:not(pre)>code]:border [&_:not(pre)>code]:bg-muted/60 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.85em] [&_:not(pre)>code]:text-foreground">
+        <article className="min-w-0 max-w-[680px] flex-1 text-[15px] text-muted-foreground [&_:not(pre)>code]:rounded-md [&_:not(pre)>code]:border [&_:not(pre)>code]:bg-muted/60 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.85em] [&_:not(pre)>code]:text-foreground [&_:not(pre)>code]:[overflow-wrap:anywhere]">
           <div className="text-base text-foreground/80 [&>p:first-child]:mt-0">
             <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
               {lead}

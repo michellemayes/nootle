@@ -26,28 +26,28 @@ impl LlmProvider for OpenRouterProvider {
     fn available_models(&self) -> Vec<ModelInfo> {
         vec![
             ModelInfo {
-                id: "anthropic/claude-sonnet-4.6".into(),
-                name: "Claude Sonnet 4.6".into(),
+                id: "anthropic/claude-sonnet-5.5".into(),
+                name: "Claude Sonnet 5.5".into(),
                 provider: "openrouter".into(),
             },
             ModelInfo {
-                id: "anthropic/claude-haiku-4.5".into(),
-                name: "Claude Haiku 4.5".into(),
+                id: "anthropic/claude-opus-5.5".into(),
+                name: "Claude Opus 5.5".into(),
                 provider: "openrouter".into(),
             },
             ModelInfo {
-                id: "openai/gpt-5".into(),
-                name: "GPT-5".into(),
+                id: "openai/gpt-6.2-sol".into(),
+                name: "GPT-6.2 Sol".into(),
                 provider: "openrouter".into(),
             },
             ModelInfo {
-                id: "openai/gpt-4.1".into(),
-                name: "GPT-4.1".into(),
+                id: "google/gemini-4-neon".into(),
+                name: "Gemini 4 Neon".into(),
                 provider: "openrouter".into(),
             },
             ModelInfo {
-                id: "google/gemini-2.5-flash".into(),
-                name: "Gemini 2.5 Flash".into(),
+                id: "qwen/qwen3.8-flash".into(),
+                name: "Qwen 3.8 Flash".into(),
                 provider: "openrouter".into(),
             },
             ModelInfo {

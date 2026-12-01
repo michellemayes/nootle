@@ -26,13 +26,13 @@ impl LlmProvider for CodexProvider {
     fn available_models(&self) -> Vec<ModelInfo> {
         vec![
             ModelInfo {
-                id: "gpt-5-codex".into(),
-                name: "GPT-5 Codex".into(),
+                id: "gpt-6.2-sol".into(),
+                name: "GPT-6.2 Sol".into(),
                 provider: "codex".into(),
             },
             ModelInfo {
-                id: "gpt-5-codex-mini".into(),
-                name: "GPT-5 Codex Mini".into(),
+                id: "gpt-6-luna".into(),
+                name: "GPT-6 Luna".into(),
                 provider: "codex".into(),
             },
         ]

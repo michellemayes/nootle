@@ -26,23 +26,23 @@ impl LlmProvider for GoogleProvider {
     fn available_models(&self) -> Vec<ModelInfo> {
         vec![
             ModelInfo {
-                id: "gemini-2.5-flash".into(),
-                name: "Gemini 2.5 Flash".into(),
+                id: "gemini-3.8-flash".into(),
+                name: "Gemini 3.8 Flash".into(),
                 provider: "google".into(),
             },
             ModelInfo {
-                id: "gemini-2.5-pro".into(),
-                name: "Gemini 2.5 Pro".into(),
+                id: "gemini-4-neon".into(),
+                name: "Gemini 4 Neon".into(),
                 provider: "google".into(),
             },
             ModelInfo {
-                id: "gemini-2.5-flash-lite".into(),
-                name: "Gemini 2.5 Flash Lite".into(),
+                id: "gemini-4-carbon".into(),
+                name: "Gemini 4 Carbon".into(),
                 provider: "google".into(),
             },
             ModelInfo {
-                id: "gemini-3.1-pro-preview".into(),
-                name: "Gemini 3.1 Pro (Preview)".into(),
+                id: "gemini-4-argon".into(),
+                name: "Gemini 4 Argon".into(),
                 provider: "google".into(),
             },
         ]

@@ -71,7 +71,7 @@ export async function newDemoContext(browser, { theme, viewport, scale }) {
      localStorage.setItem("onboarding_complete", "true");
      localStorage.setItem("theme", ${JSON.stringify(theme)});
      localStorage.setItem("llm_provider", "anthropic");
-     localStorage.setItem("llm_model", "claude-opus-4-6");
+     localStorage.setItem("llm_model", "claude-opus-5-5");
      localStorage.setItem("meetingViewMode", "grid");
      localStorage.setItem("nootle-sidebar-collapsed", "false");`,
   );

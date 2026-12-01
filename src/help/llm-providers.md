@@ -1,69 +1,64 @@
-Nootle uses large language models to generate meeting summaries and power the chat feature. You can choose from several providers.
+Nootle uses large language models for titles, summaries, insights, and Chat. Pick the provider and model at the bottom of the sidebar; automatic work after a recording uses the same choice.
 
-## Supported Providers
+## Providers
 
-| Provider | API Key Required | Notes |
-|----------|-----------------|-------|
-| **OpenAI** | Yes | GPT-5, GPT-4.1, and other models. Get a key at [platform.openai.com](https://platform.openai.com) |
-| **Anthropic** | Yes | Claude Sonnet 4.6, Opus 4.6, and more. Get a key at [console.anthropic.com](https://console.anthropic.com) |
-| **Google** | Yes | Gemini 2.5 and 3.1 models. Get a key at [aistudio.google.com](https://aistudio.google.com) |
-| **Groq** | Yes | Fast inference with Llama and Qwen models. Get a key at [console.groq.com](https://console.groq.com) |
-| **OpenRouter** | Yes | Access 400+ models through one API. Get a key at [openrouter.ai](https://openrouter.ai) |
-| **Ollama** | No | Run models locally. Install from [ollama.com](https://ollama.com) |
-| **Claude (subscription)** | No | Uses your existing Claude subscription via the [Claude Agent SDK](https://docs.claude.com/en/api/agent-sdk/overview). Requires the `claude` CLI to be installed and logged in. |
-| **Codex (API key)** | Yes | GPT-5 Codex via the OpenAI Responses API. Uses an OpenAI key with Codex access. |
-| **Custom endpoint** | Depends | Any OpenAI-compatible API (OpenRouter, Azure, Together, LM Studio, vLLM…) with the models you list. Set it up under Settings → API keys → **Custom endpoint** |
-| **Codex CLI (subscription)** | No | Uses your existing ChatGPT Plus/Pro subscription via the [Codex CLI](https://github.com/openai/codex). Requires the `codex` CLI to be installed and logged in. |
+| Provider | Key | Models |
+|----------|-----|--------|
+| **Anthropic** | [console.anthropic.com](https://console.anthropic.com) | Claude Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.2 |
+| **OpenAI** | [platform.openai.com](https://platform.openai.com) | GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Terra, GPT-6 Luna |
+| **Google** | [aistudio.google.com](https://aistudio.google.com) | Gemini 3.8 Flash, Gemini 4 Neon, Carbon, and Argon |
+| **Groq** | [console.groq.com](https://console.groq.com) | GPT-OSS 120B and 20B, Llama 3.3 70B, Llama 3.1 8B |
+| **OpenRouter** | [openrouter.ai](https://openrouter.ai) | Claude, GPT, Gemini, Qwen, and Llama, through one key |
+| **AWS Bedrock** | A Bedrock API key | Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 |
+| **Codex (API key)** | An OpenAI key | GPT-6.2 Sol, GPT-6 Luna |
+| **Claude (subscription)** | None | Your Claude plan, through the `claude` CLI |
+| **Codex CLI (subscription)** | None | Your ChatGPT plan, through the `codex` CLI |
+| **Ollama** | None | Any model you've pulled, on your Mac |
+| **Custom endpoint** | Depends | Any OpenAI-compatible API, with the models you list |
 
-## Setting Up a Provider
+## Adding a key
 
-1. Go to **Settings** in the sidebar.
-2. Open the **API keys** tab and find the provider you want.
-3. Click **Add key** and paste your API key.
-4. The key is stored securely and never leaves your machine.
+Open **Settings → API keys**, click **Add key** beside the provider, and paste it. Keys stay on your Mac.
 
-Once at least one provider is configured, Nootle will use it for summaries and chat.
+For **AWS Bedrock**, enter the key as `region:key`, for example `us-east-1:ABSK…`. Without a region, Nootle uses `us-east-1`.
 
-## Using a Custom Endpoint
+## Custom endpoint
 
-Point Nootle at any server that speaks the OpenAI chat API to use models the built-in list doesn't offer.
+Use any server that speaks the OpenAI chat API, such as OpenRouter, Azure, Together, LM Studio, or vLLM.
 
 1. Open **Settings → API keys → Custom endpoint**.
-2. Enter the **Base URL**, e.g. `https://openrouter.ai/api/v1` or `http://localhost:1234/v1` for LM Studio. Pasting a full `…/chat/completions` URL works too.
+2. Enter the **Base URL**, e.g. `https://openrouter.ai/api/v1` or `http://localhost:1234/v1` for LM Studio. A full `…/chat/completions` URL works too.
 3. Add the API key, if the server needs one.
-4. Type each model ID and press Enter, e.g. `anthropic/claude-sonnet-4.6` or `qwen/qwen3-235b-a22b`.
-5. Click **Save**. Nootle sends a one-word test message and shows whether it worked.
+4. Type each model ID and press Enter, e.g. `anthropic/claude-sonnet-5.5` or `qwen/qwen3.8-flash`.
+5. Click **Save**. Nootle sends a test message and shows whether it worked.
 
-The models appear under the **custom** provider in the model picker. A custom endpoint counts as cloud AI, so it's off in Local-only mode.
+The models appear under **custom** in the model picker. A custom endpoint counts as cloud AI, so it's off in Local-only mode.
 
-## Cloud Transcription
+## Claude subscription
 
-Recordings are transcribed on your Mac. If your audio is noisy and a hosted model does better, **Settings → Models → Cloud transcription** sends each finished recording to an OpenAI-compatible `/audio/transcriptions` endpoint (OpenAI `whisper-1` or `gpt-4o-transcribe`, Groq `whisper-large-v3`, a self-hosted Whisper server, and so on).
+1. Install [Claude Code](https://code.claude.com/docs/en/setup).
+2. Run `claude` once and sign in.
+3. Restart Nootle. **Claude (subscription)** appears in the model picker.
 
-- The live transcript during a call is still made on your Mac. When the meeting ends, the recording is uploaded in pieces of up to 20 MB, split at pauses, and the endpoint's transcript replaces the live one. Speakers are then labelled on your Mac as usual.
-- If the endpoint fails, the transcript from your Mac stays.
-- The transcript header's **Transcribe again** button re-sends an earlier meeting's recording.
-- Cloud transcription is paused in Local-only mode.
+Nootle finds `claude` on the same `PATH` your terminal uses, including Homebrew, `~/.local/bin`, and nvm installs. Usage counts against your Claude plan.
 
-## Using Ollama (Local, No API Key)
+## Codex subscription
 
-Ollama lets you run LLMs entirely on your Mac with no API key and no data leaving your machine.
+Install the [Codex CLI](https://github.com/openai/codex), sign in with `codex`, and restart Nootle. **Codex default** uses whichever model your ChatGPT plan gives Codex.
+
+## Ollama
+
+Ollama runs models entirely on your Mac, with no key and nothing leaving your machine.
 
 1. Install Ollama from [ollama.com](https://ollama.com).
-2. Pull a model: `ollama pull llama3.2`
-3. Make sure Ollama is running (it starts a local server on port 11434).
-4. Nootle auto-detects Ollama — no API key needed.
+2. Pull a model, e.g. `ollama pull qwen3`.
+3. Keep Ollama running. Nootle finds it on its own.
 
-## Using Claude via Your Subscription (No API Key)
+## Cloud transcription
 
-If you already have a Claude subscription (Pro, Max, or Team), you can route Nootle's AI features through it using the Claude Agent SDK — no Anthropic API key required.
+Recordings are transcribed on your Mac. If your audio is noisy and a hosted model does better, **Settings → Models → Cloud transcription** sends each finished recording to an OpenAI-compatible `/audio/transcriptions` endpoint, such as OpenAI, Groq, or your own Whisper server.
 
-1. Install the Claude CLI: see [Claude Code setup](https://docs.claude.com/en/docs/claude-code/setup).
-2. Log in with `claude login` (or run `claude` once and complete the browser flow).
-3. Restart Nootle. The **Claude (subscription)** provider appears automatically when the `claude` binary is on your `PATH`. Nootle reads your login shell's `PATH` at startup (and checks common install locations such as Homebrew, `~/.local/bin`, and nvm), so a CLI that works in your terminal is found even when Nootle is opened from Finder or the Dock.
-
-Usage is metered against your Claude subscription, not an API key.
-
-## Switching Providers
-
-Nootle uses whichever provider has a configured API key. If you have multiple keys saved, Nootle picks the first available one. To switch, remove the key for the provider you don't want to use.
+- The live transcript during a call is still made on your Mac. When the meeting ends, the endpoint's transcript replaces it, and speakers are labelled on your Mac as usual.
+- If the endpoint fails, the transcript from your Mac stays.
+- **Transcribe again** in the transcript header re-sends an earlier recording.
+- Cloud transcription is paused in Local-only mode.

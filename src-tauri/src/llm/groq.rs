@@ -26,6 +26,16 @@ impl LlmProvider for GroqProvider {
     fn available_models(&self) -> Vec<ModelInfo> {
         vec![
             ModelInfo {
+                id: "openai/gpt-oss-120b".into(),
+                name: "GPT-OSS 120B".into(),
+                provider: "groq".into(),
+            },
+            ModelInfo {
+                id: "openai/gpt-oss-20b".into(),
+                name: "GPT-OSS 20B".into(),
+                provider: "groq".into(),
+            },
+            ModelInfo {
                 id: "llama-3.3-70b-versatile".into(),
                 name: "Llama 3.3 70B".into(),
                 provider: "groq".into(),
@@ -33,16 +43,6 @@ impl LlmProvider for GroqProvider {
             ModelInfo {
                 id: "llama-3.1-8b-instant".into(),
                 name: "Llama 3.1 8B".into(),
-                provider: "groq".into(),
-            },
-            ModelInfo {
-                id: "meta-llama/llama-4-scout-17b-16e-instruct".into(),
-                name: "Llama 4 Scout".into(),
-                provider: "groq".into(),
-            },
-            ModelInfo {
-                id: "qwen/qwen3-32b".into(),
-                name: "Qwen 3 32B".into(),
                 provider: "groq".into(),
             },
         ]

@@ -1,123 +1,97 @@
-Nootle includes a built-in MCP (Model Context Protocol) server that lets AI assistants like Claude access your meeting data directly.
+Nootle's MCP server lets Claude and other AI assistants search, read, and edit your meetings. It runs on your Mac, and Nootle doesn't need to be open.
 
-The quick start is filled in for your install, and Settings → About shows it too. After adding it, start a new Claude Code session and "nootle" appears under `/mcp`.
-
-The server is `nootle-cli`, which ships inside Nootle.app and never opens the app window. Setups from older versions that run `nootle --mcp` keep working.
+Run the Claude Code command in a terminal, or paste the config into any other MCP client, then start a new session. Settings → About has the same setup.
 
 ### Read-only mode
 
-Add `--read-only` to the command (`nootle-cli mcp --read-only`) to offer only tools that read: the agent can search and read meetings, but can't edit, delete, or send anything to an integration. Anyone in a meeting can influence what its transcript says, so read-only is the safer choice for agents that act on what they read.
+Add `--read-only` after `mcp` to offer only the tools that read. Anyone in a meeting can influence what its transcript says, so read-only is the safer choice for agents that act on what they read.
 
-### Claude on the web, ChatGPT, and other cloud AI apps
+## Cloud AI apps
 
-Cloud AI apps can't run `nootle-cli` on your Mac, so nootle.ai hosts a separate, read-only MCP server for meetings you've **shared**. Add `https://nootle.ai/mcp` as a custom connector (in Claude: Settings → Connectors → Add custom connector). When it asks you to sign in, paste the key from Settings → Integrations → **AI connector** (click **Create connector key** the first time). On a Claude Team or Enterprise plan, an owner adds the connector once and each member signs in with their own key. Then tick **Let AI connectors read this** in a meeting's Share menu and click **Create link** or **Update link**. Only those meetings are listed.
+Claude on the web, ChatGPT, and other cloud apps can't reach your Mac. They can read meetings you've **shared** through nootle.ai instead:
 
-Its tools are **list_shared_meetings**, **get_shared_meeting**, **search_shared_meetings**, and **read_share_link** (reads any Nootle share link you paste into the chat).
+1. In Settings → Integrations → **AI connector**, click **Create connector key**.
+2. Add `https://nootle.ai/mcp` as a custom connector in your AI app (in Claude: Settings → Connectors → Add custom connector).
+3. When it asks you to sign in, paste your key.
+4. In a meeting's Share menu, tick **Let AI connectors read this**, then click **Create link** or **Update link**.
 
-Shares stay encrypted on nootle.ai. Your key unlocks them, so treat it like a password: nootle.ai decrypts only while answering your AI and never stores the key. **Reset key** makes a new key and signs every AI app out.
+Only those meetings are listed, and the connector can't change anything. Its tools are **list_shared_meetings**, **get_shared_meeting**, **search_shared_meetings**, and **read_share_link**.
 
-## What is MCP?
+On a Claude Team or Enterprise plan, an owner adds the connector once and each member signs in with their own key. Treat the key like a password: shares stay encrypted on nootle.ai and only your key unlocks them. **Reset key** signs every AI app out.
 
-MCP (Model Context Protocol) is an open standard that lets AI assistants connect to external tools and data sources. When you enable Nootle's MCP server, Claude can search your meetings, read transcripts, and answer questions about what was discussed — all without you having to copy and paste anything.
-
-## Available Tools
+## Tools
 
 ### Meetings
 
-- **list_meetings** — recorded meetings, newest first, with their labels. Filter by title (`search`) or label (`label_id`); archived meetings appear with `include_archived`.
-- **get_meeting** — a meeting's details, notes, summaries, labels, scratch notes, Linear tickets, and transcript (`id`)
-- **search_transcripts** — full-text search across every transcript (`query`)
-- **update_meeting** — change a meeting's title, status, summary template, or notes
-- **delete_meeting** — delete a meeting with its recording and everything derived from it
-- **export_meeting** — the meeting as Markdown, a plain transcript, or SRT/VTT subtitles
-- **rename_speaker** — rename "Speaker 2" to a real name everywhere in a meeting, or merge two speakers
-- **edit_transcript_segment** — correct a line of the transcript (`get_meeting` with `include_segment_ids` shows the IDs). With auto-learn on, the fix joins your dictionary.
-- **list_labels**, **save_label**, **update_meeting_labels** — organize meetings with labels (`save_label` creates one, or with `id` changes it)
-- **add_scratch_note** — timestamped notes on a meeting
-- **list_snapshots** — screenshots of shared screens and the text read off them
-- **list_slides** — snapshots as numbered slides (what summaries cite as `[slide N]`), with when each was on screen and its recap
-- **list_dictionary**, **save_dictionary_entry**, **apply_dictionary** — the custom dictionary of names and jargon, and re-applying it to a recorded meeting
-- **list_insights** — decisions, action items, and custom insights, across all meetings or one, filtered by type, status, or text
-- **update_action_item** — mark an action item done or cancelled, or change its assignee or due date
+- **list_meetings**: meetings, newest first, filtered by title (`search`) or label (`label_id`); `include_archived` adds archived ones
+- **get_meeting**: details, notes, summaries, labels, scratch notes, Linear tickets, and transcript
+- **search_transcripts**: full-text search across every transcript
+- **update_meeting**, **delete_meeting**, **export_meeting** (Markdown, plain text, SRT, or VTT)
+- **rename_speaker**: rename "Speaker 2" everywhere in a meeting, or merge two speakers
+- **edit_transcript_segment**: fix a transcript line (`get_meeting` with `include_segment_ids` shows the IDs)
+- **list_labels**, **save_label**, **update_meeting_labels**
+- **add_scratch_note**
+- **add_meeting_annotation**, **list_meeting_annotations**, **resolve_meeting_annotation**, **delete_meeting_annotation**: comments, highlights, and flags pinned to a moment of a meeting
+- **list_snapshots**, **list_slides**: screen snapshots, and the same as numbered slides
+- **list_dictionary**, **save_dictionary_entry**, **apply_dictionary**
 
-Results come in pages so they fit in Claude's context: 50 meetings or search matches, or 300 transcript lines, at a time. Claude fetches the next page when it needs more.
+Results come in pages of 50 meetings or matches, or 300 transcript lines.
 
-Example: Ask Claude *"Find every time someone mentioned the Q3 roadmap across all my meetings."*
+### Insights and follow-through
+
+- **list_insights**, **dismiss_insights**: decisions, action items, and custom insights, across meetings or for one
+- **update_action_item**: mark it done or cancelled, or change its assignee or due date
+- **list_commitments**, **update_commitment**: action items someone owns, and whether later meetings show them done or slipped
+- **get_daily_digest**: a day's meetings, decisions, and what's due
+- **get_meeting_brief**: who's coming to an upcoming calendar meeting, open items, and last time's decisions
 
 ### AI features
 
-These send the meeting's transcript to an LLM provider, just like the same buttons in the app. Each takes an optional `provider` and `model`; without them Nootle uses the provider your automatic summaries use.
+These send the transcript to an LLM, like the same buttons in the app. Each takes an optional `provider` and `model`; **list_llm_models** shows the options.
 
-- **list_llm_models** — the providers and models available, and the default
-- **summarize_meeting** — summarize with a template, or with whatever Nootle would run after recording
-- **extract_insights** — pull out decisions, action items, and your custom insight types (`replace` redoes them)
-- **generate_slide_recap** — recap what was said while each of a meeting's slides was on screen (`replace` redoes them)
-- **ask_meeting** — answer a question about one meeting
-- **ask_meetings** — answer a question from all your meetings and your knowledge base, citing them (`scope` picks `meetings` or `knowledge` only; `tags` narrows documents). It can continue or save a conversation in the Ask view. Needs the search model, downloaded in Nootle's settings.
-- **search_knowledge** / **list_knowledge_sources** — find passages in your knowledge-base documents, and list its folders, files, and pages
-- **enrich_notes** — expand your notes and quick notes with details from the transcript, the calendar event, and related documents
-- **analyze_sentiment** — score the meeting's sentiment over time
-- **list_recipes**, **create_recipe**, **update_recipe**, **run_recipe** — reusable prompts like `/email`, run on a meeting
+- **summarize_meeting**, **extract_insights**, **generate_slide_recap**
+- **ask_meeting**: a question about one meeting
+- **ask_meetings**: a question across all meetings and your knowledge base, with citations (needs the search model from Settings → Models)
+- **search_knowledge**, **list_knowledge_sources**
+- **enrich_notes**, **analyze_sentiment**
+- **generate_audio_recap**: a spoken recap, a voice per speaker
+- **list_recipes**, **create_recipe**, **update_recipe**, **run_recipe**: slash commands like `/email`
 
 ### Analytics, search index, and conversations
 
-- **get_meeting_analytics** — talk time, turns, interruptions, engagement, and saved sentiment (computed the first time if needed)
-- **get_embedding_status** / **embed_meetings** — how many meetings are indexed for **ask_meetings**, and index the rest (archived meetings are skipped unless indexed one by one)
-- **list_conversations**, **get_conversation**, **rename_conversation** — your saved Ask conversations
+- **get_meeting_analytics**: talk time, turns, interruptions, engagement, and sentiment
+- **get_embedding_status**, **embed_meetings**: the index **ask_meetings** searches
+- **list_conversations**, **get_conversation**, **rename_conversation**: saved Chat conversations
 
-### Settings
+### Settings and automations
 
-- **get_settings** / **set_setting** — noise reduction, call detection, dictionary auto-learn, and which provider automatic summaries use. Claude can read but not change URL control for recording or snapshots; change those in Nootle.
+- **get_settings**, **set_setting**: noise reduction, call detection, dictionary auto-learn, and the provider automatic summaries use
+- **get_automation_catalog**: integration types, their fields and actions, and `{{placeholders}}`
+- **list_automations**
+- **create_integration**, **update_integration**: Slack, Notion, GitHub, and the rest; credentials are never returned
+- **create_workflow**, **update_workflow**, **run_workflow**, **list_workflow_runs**
+- **create_template**, **update_template**: summary templates, including auto-run
+- **create_insight_type**, **update_insight_type**
 
-### Automations
-
-Claude can also set up automations for you: the same integrations, workflows, summary templates, and insight types you manage under Automations and Settings.
-
-- **get_automation_catalog** — the integration types, their credential fields and actions, each action's config fields, and the `{{placeholders}}` text fields accept
-- **list_automations** — your integrations, workflows, templates, and insight types
-- **create_integration** / **update_integration** — connect Slack, Notion, GitHub, and the rest. Credentials are stored locally and never returned.
-- **create_workflow** / **update_workflow** — send a meeting's summary or action items to an integration; enable or disable a workflow
-- **run_workflow** — run a workflow on a meeting now
-- **list_workflow_runs** — past runs for a meeting
-- **create_template** / **update_template** — summary templates, including auto-run
-- **create_insight_type** / **update_insight_type** — custom things to extract from every transcript
 ### Deleting
 
-- **delete_meeting** — a meeting with its recording and everything derived from it
-- **delete** — anything else by `kind`: an integration (with its workflows), workflow, template, insight type, recipe, label, dictionary entry, scratch note, snapshot, or conversation
-
-Claude asks before anything that deletes data.
-
-Every input is validated, and errors say what's allowed so Claude can fix its request. If Nootle is open, reopen the page to see changes Claude made.
-
-Example: Ask Claude *"Set up a workflow that opens GitHub issues in acme/app for my action items."*
+**delete_meeting** removes a meeting and everything from it. **delete** removes anything else by `kind`: integration, workflow, template, insight type, recipe, label, dictionary entry, scratch note, snapshot, or conversation. Claude asks before deleting.
 
 ## Resources
 
-Nootle also exposes meeting transcripts as MCP resources using the URI pattern:
+Transcripts are also MCP resources at `nootle://meetings/{id}/transcript`.
 
-```
-nootle://meetings/{id}/transcript
-```
-
-This lets Claude fetch raw transcript text for any meeting by its ID.
-
-## Example Queries
-
-Once connected, try asking Claude:
+## Things to ask
 
 - *"Summarize my last three meetings."*
 - *"What did the team decide about the deployment timeline?"*
-- *"Search my meetings for discussions about hiring."*
-- *"Compare what was discussed in Monday's standup versus Friday's."*
 - *"What action items came out of the product review? Mark the deploy one done."*
 - *"Rename Speaker 2 in yesterday's standup to Priya and label it Engineering."*
-- *"Make a 1:1 template with Wins, Blockers, and Feedback sections and run it on every meeting."*
-- *"Connect my Obsidian vault and add a workflow that saves meeting notes to the Meetings folder."*
+- *"Set up a workflow that opens GitHub issues in acme/app for my action items."*
 
-## Troubleshooting MCP
+## Troubleshooting
 
-- **Claude doesn't see Nootle:** Make sure the path in your config points to the actual Nootle binary. If you installed to a non-standard location, update the `command` path.
-- **"Server not responding":** Ensure Nootle is installed (the binary must exist on disk). The MCP server runs as a separate process — it doesn't require the Nootle GUI to be open.
-- **The Nootle app opens instead of serving MCP:** update Nootle. Current versions serve MCP whenever a client launches them.
-- **No meetings returned:** You need to have recorded at least one meeting in Nootle first.
+- **Nootle isn't under `/mcp`:** start a new Claude Code session. If you moved Nootle out of Applications, copy the command again so the path matches.
+- **The Nootle window opens instead:** update Nootle.
+- **No meetings come back:** record a meeting first.
+- **Changes don't show in the app:** reopen the page.

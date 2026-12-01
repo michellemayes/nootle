@@ -1,16 +1,15 @@
-Common issues and how to fix them.
+Fixes for the most common problems.
 
 ## Audio Not Recording
 
 **Microphone not captured:**
 - Open System Settings → Privacy & Security → Microphone and confirm Nootle is allowed.
 - If you just granted the permission, restart Nootle.
-- Try a quick test recording to confirm audio is working.
 
 **System audio not captured:**
 - System audio requires Screen Recording permission. Go to System Settings → Privacy & Security → Screen Recording and enable Nootle.
 - Restart Nootle after granting this permission.
-- Note: System audio capture uses macOS CoreAudio and works with most virtual meeting apps (Zoom, Teams, Google Meet, etc).
+- System audio works with Zoom, Teams, Google Meet, and most other call apps.
 
 ## Transcription Issues
 
@@ -25,30 +24,31 @@ Common issues and how to fix them.
 - Speaker identification works best with 2-4 distinct speakers.
 
 **Speakers aren't named from the call:**
-- Nootle reads names off the call window only when it has Screen Recording permission (Settings → Permissions) and **Names from the call** is on (Settings → Recording). It checks when a recording starts, so after allowing Screen Recording, quit and reopen Nootle before your next call.
+- Nootle reads names off the call window only when it has Screen Recording permission and **Names from the call** is on (both in Settings → General). It checks when a recording starts, so after allowing Screen Recording, quit and reopen Nootle before your next call.
 - Keep people's names showing in the call window (Zoom's gallery or speaker view both work). The window can be covered by other windows or full screen in its own Space, but not minimised. Names on a shared screen are ignored, and so are names cut short to fit a small tile ("Christopher Aber…"), so make the window bigger in a large call.
 - A speaker is named automatically only when it's certain: in a 1:1, everything said on the far end gets the other person's name (even without the Speaker Diarization model); in a bigger call, the last voice is named once everyone else's voice is remembered. Otherwise click the speaker's name in the transcript and pick a name from the call. With **Remember voices** on, they're named for you next time.
 - Still nothing? After the call, look for the line starting `Call names for meeting` in `~/Library/Logs/Nootle/nootle.log`. It says how many names were read and how many looks found no call window to read.
 
 ## LLM Provider Errors
 
-**"No LLM provider configured":**
-- Go to Settings and add an API key for at least one provider, or install Ollama.
+**"No LLM provider available":**
+- Add a key in Settings → API keys, sign in to the `claude` or `codex` CLI, or run Ollama. See the **LLM providers** tab.
 
 **Summary generation fails:**
 - Verify your API key is valid and has available credits/quota.
 - Check that you have internet connectivity (not needed for Ollama).
-- Try a different provider to isolate whether the issue is provider-specific.
+- Try another model in the sidebar picker to see whether it's the provider.
+- A model you picked before an update may have been retired. Pick one from the current list.
 
 ## MCP Server Issues
 
-See the **MCP Server** tab for detailed MCP troubleshooting.
+See the **MCP server** tab.
 
 ## General
 
 **App won't start:**
-- Make sure you're running macOS 14 or later.
-- Try deleting the app preferences: `~/Library/Application Support/Nootle/` and relaunching.
+- Nootle needs macOS 14 or later.
+- Check `~/Library/Logs/Nootle/nootle.log` for the error.
 
 **Data location:**
 - Database: `~/Library/Application Support/Nootle/nootle.db`
