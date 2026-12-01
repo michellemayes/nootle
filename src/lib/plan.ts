@@ -25,9 +25,9 @@ export interface PriceOption {
 }
 
 export const PRICES: PriceOption[] = [
-  { interval: "monthly", label: "Monthly", price: 5, cadence: "/month" },
-  { interval: "yearly", label: "Yearly", price: 40, cadence: "/year" },
-  { interval: "lifetime", label: "Lifetime", price: 99, cadence: "once" },
+  { interval: "monthly", label: "Monthly", price: 2.99, cadence: "/month" },
+  { interval: "yearly", label: "Yearly", price: 29.99, cadence: "/year" },
+  { interval: "lifetime", label: "Lifetime", price: 49.99, cadence: "once" },
 ];
 
 export const intervalLabel = (interval: PlanInterval) =>
@@ -73,4 +73,6 @@ export const PRO_FEATURES: Record<ProFeatureId, ProFeature> = {
 
 export const PRO_FEATURE_IDS = Object.keys(PRO_FEATURES) as ProFeatureId[];
 
-export const monthlyEquivalent = (p: PriceOption) => `$${(p.price / 12).toFixed(2)}`;
+export const usd = (amount: number) => `$${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
+
+export const monthlyEquivalent = (p: PriceOption) => usd(Math.floor((p.price / 12) * 100) / 100);

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/Toaster";
 import { usePlan, useUpgradeRequests } from "@/hooks/usePlan";
-import { PRICES, PRO_FEATURE_IDS, PRO_FEATURES, monthlyEquivalent, type PlanInterval, type ProFeatureId } from "@/lib/plan";
+import { PRICES, PRO_FEATURE_IDS, PRO_FEATURES, monthlyEquivalent, usd, type PlanInterval, type ProFeatureId } from "@/lib/plan";
 import { cn } from "@/lib/utils";
 
 /** Mounted once; `openUpgrade()` opens it. */
@@ -68,7 +68,7 @@ export function UpgradeDialog() {
                   )}
                 </span>
                 <span className="mt-1 flex items-baseline gap-1">
-                  <span className="text-2xl font-semibold tabular-nums">${p.price}</span>
+                  <span className="text-2xl font-semibold tabular-nums">{usd(p.price)}</span>
                   <span className="text-xs text-muted-foreground">{p.cadence}</span>
                 </span>
                 <span className="text-xs text-muted-foreground">

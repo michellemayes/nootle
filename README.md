@@ -33,7 +33,7 @@ Nootle records your meetings (microphone and system audio), transcribes them on 
 
 ## Features
 
-Recording, transcription, summaries, search, sharing, the CLI and the MCP server are free forever. Features marked *(Pro)* are part of Nootle Pro ($5 a month, $40 a year or $99 once), which every install can try free for 14 days, no card needed.
+Recording, transcription, summaries, search, sharing, the CLI and the MCP server are free forever. Features marked *(Pro)* are part of Nootle Pro ($2.99 a month, $29.99 a year or $49.99 once), which every install can try free for 14 days, no card needed.
 
 - **No bot in the call.** Records mic and system audio from Zoom, Meet, Teams, or anything else, and can pop up when a call starts.
 - **Live transcript with speakers.** Transcribed on your Mac with Parakeet, or Underdog Bark 3.0 Plus: a 210 MB English model that's as accurate (better on meetings). For noisy audio, you can send finished recordings to any OpenAI-compatible transcription API instead. Speakers are told apart and named after whoever the call shows talking. Nootle can also learn voices and recognize them in later meetings.
@@ -72,7 +72,7 @@ See [every feature in detail](docs/features.md).
 | Answers from your own docs, live in the call (local knowledge base) | ✅ | ❌ | ❌ | ❌ |
 | MCP server and CLI for agents | ✅ (read-only mode available) | MCP on paid plans | MCP (enterprise) | — |
 | Open source | ✅ MIT | ❌ | ❌ | Open core |
-| Price | Core free forever; Pro $5 a month, $40 a year or $99 once (14-day trial) | Free / $14 a month | Free / from $8.33 a month | Free / about $10 a month |
+| Price | Core free forever; Pro $2.99 a month, $29.99 a year or $49.99 once (14-day trial) | Free / $14 a month | Free / from $8.33 a month | Free / about $10 a month |
 
 Competitor details are as of October 2026 and change often; check their sites.
 
