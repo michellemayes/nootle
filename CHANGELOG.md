@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.43.0] - 2026-12-01
+
+### Features
+
+- Let Ask Nootle log meeting notes in HubSpot (#261) ([8dde994](https://github.com/michellemayes/nootle/commit/8dde99478ba062c98854cdec534abae43d3672d8))
+
 ## [0.42.1] - 2026-11-30
 
 ### CI
