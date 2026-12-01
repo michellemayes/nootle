@@ -199,8 +199,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
     *app.state::<MenuBarState>().record_item.lock().unwrap() = Some(record_item);
 
     TrayIconBuilder::with_id(TRAY_ID)
-        .icon(Image::from_bytes(IDLE_ICON)?)
-        .icon_as_template(true)
+        .icon_templated(Image::from_bytes(IDLE_ICON)?)
         .tooltip("Nootle")
         .menu(&menu)
         // Left click opens the popover; the menu is for right click.
@@ -265,8 +264,11 @@ async fn refresh(app: &AppHandle) {
         return;
     }
     if let Ok(icon) = Image::from_bytes(mode.icon()) {
-        let _ = tray.set_icon(Some(icon));
-        let _ = tray.set_icon_as_template(mode.is_template());
+        let _ = if mode.is_template() {
+            tray.set_icon_templated(Some(icon))
+        } else {
+            tray.set_icon(Some(icon))
+        };
     }
     let _ = tray.set_tooltip(Some(mode.tooltip()));
     if let Some(item) = state.record_item.lock().unwrap().as_ref() {
