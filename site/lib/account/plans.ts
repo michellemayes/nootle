@@ -3,7 +3,6 @@ import type { PlanInterval } from "@/lib/account/types";
 export interface PriceOption {
   interval: PlanInterval;
   label: string;
-  /** Whole US dollars. */
   price: number;
   cadence: string;
   /** Product ids come from the env so sandbox and production use the same code. */
@@ -11,9 +10,9 @@ export interface PriceOption {
 }
 
 export const PRICES: PriceOption[] = [
-  { interval: "monthly", label: "Monthly", price: 5, cadence: "/mo", productEnv: "POLAR_PRODUCT_MONTHLY" },
-  { interval: "yearly", label: "Yearly", price: 40, cadence: "/yr", productEnv: "POLAR_PRODUCT_YEARLY" },
-  { interval: "lifetime", label: "Lifetime", price: 99, cadence: "once", productEnv: "POLAR_PRODUCT_LIFETIME" },
+  { interval: "monthly", label: "Monthly", price: 2.99, cadence: "/mo", productEnv: "POLAR_PRODUCT_MONTHLY" },
+  { interval: "yearly", label: "Yearly", price: 29.99, cadence: "/yr", productEnv: "POLAR_PRODUCT_YEARLY" },
+  { interval: "lifetime", label: "Lifetime", price: 49.99, cadence: "once", productEnv: "POLAR_PRODUCT_LIFETIME" },
 ];
 
 /** Percent off a referred friend's first payment. */
