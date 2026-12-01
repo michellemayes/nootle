@@ -47,13 +47,13 @@ impl LlmProvider for CodexCliProvider {
                 provider: "codex-cli".into(),
             },
             ModelInfo {
-                id: "gpt-5-codex".into(),
-                name: "GPT-5 Codex (API key only)".into(),
+                id: "gpt-6.2-sol".into(),
+                name: "GPT-6.2 Sol (API key only)".into(),
                 provider: "codex-cli".into(),
             },
             ModelInfo {
-                id: "gpt-5-codex-mini".into(),
-                name: "GPT-5 Codex Mini (API key only)".into(),
+                id: "gpt-6-luna".into(),
+                name: "GPT-6 Luna (API key only)".into(),
                 provider: "codex-cli".into(),
             },
         ]

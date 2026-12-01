@@ -172,7 +172,7 @@ fn normalize_models(kind: Kind, models: &[String]) -> Result<Vec<String>> {
         }
     }
     if out.is_empty() {
-        bail!("Enter a model name, e.g. openai/gpt-5");
+        bail!("Enter a model name, e.g. openai/gpt-6.2-sol");
     }
     match kind {
         Kind::Transcription if out.len() > 1 => bail!("Pick one transcription model"),

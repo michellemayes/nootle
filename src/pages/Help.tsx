@@ -1,5 +1,5 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HelpArticle } from "@/components/HelpArticle";
 import { PageHeader } from "@/components/PageHeader";
 import { McpSetup } from "@/components/McpSetup";
@@ -10,14 +10,11 @@ import llmProvidersMd from "@/help/llm-providers.md?raw";
 import troubleshootingMd from "@/help/troubleshooting.md?raw";
 import cliToolMd from "@/help/cli-tool.md?raw";
 
-function McpQuickStart() {
+function McpSetupCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Quick start</CardTitle>
-        <CardDescription>
-          Connect Nootle to Claude Code or any other MCP client.
-        </CardDescription>
+        <CardTitle>Set up</CardTitle>
       </CardHeader>
       <CardContent>
         <McpSetup />
@@ -28,7 +25,7 @@ function McpQuickStart() {
 
 const tabs = [
   { value: "getting-started", label: "Getting started", content: gettingStartedMd },
-  { value: "mcp-server", label: "MCP server", content: mcpServerMd, quickStart: true },
+  { value: "mcp-server", label: "MCP server", content: mcpServerMd, afterLead: <McpSetupCard /> },
   { value: "cli-tool", label: "CLI tool", content: cliToolMd },
   { value: "llm-providers", label: "LLM providers", content: llmProvidersMd },
   { value: "troubleshooting", label: "Troubleshooting", content: troubleshootingMd },
@@ -60,7 +57,7 @@ export function HelpPage() {
           >
             <HelpArticle
               content={tab.content}
-              afterLead={"quickStart" in tab && tab.quickStart && <McpQuickStart />}
+              afterLead={"afterLead" in tab ? tab.afterLead : undefined}
             />
           </TabsContent>
         ))}

@@ -26,33 +26,23 @@ impl LlmProvider for OpenAiProvider {
     fn available_models(&self) -> Vec<ModelInfo> {
         vec![
             ModelInfo {
-                id: "gpt-5".into(),
-                name: "GPT-5".into(),
+                id: "gpt-6.2-sol".into(),
+                name: "GPT-6.2 Sol".into(),
                 provider: "openai".into(),
             },
             ModelInfo {
-                id: "gpt-5-mini".into(),
-                name: "GPT-5 Mini".into(),
+                id: "gpt-6.2-astra".into(),
+                name: "GPT-6.2 Astra".into(),
                 provider: "openai".into(),
             },
             ModelInfo {
-                id: "gpt-4.1".into(),
-                name: "GPT-4.1".into(),
+                id: "gpt-6.1-terra".into(),
+                name: "GPT-6.1 Terra".into(),
                 provider: "openai".into(),
             },
             ModelInfo {
-                id: "gpt-4.1-mini".into(),
-                name: "GPT-4.1 Mini".into(),
-                provider: "openai".into(),
-            },
-            ModelInfo {
-                id: "gpt-4.1-nano".into(),
-                name: "GPT-4.1 Nano".into(),
-                provider: "openai".into(),
-            },
-            ModelInfo {
-                id: "o4-mini".into(),
-                name: "o4 Mini".into(),
+                id: "gpt-6-luna".into(),
+                name: "GPT-6 Luna".into(),
                 provider: "openai".into(),
             },
         ]

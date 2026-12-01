@@ -1,4 +1,5 @@
 pub mod anthropic;
+mod anthropic_compat;
 pub mod bedrock;
 pub mod claude_agent;
 pub mod codex;

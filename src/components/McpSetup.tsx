@@ -16,13 +16,14 @@ const DEFAULT_COMMAND: McpCommand = {
 // The command can't change while the app runs, so fetch it once.
 let commandPromise: Promise<McpCommand | null> | undefined;
 
-function CodeSnippet({ code }: { code: string }) {
+function CodeSnippet({ title, code }: { title: string; code: string }) {
   return (
-    <div className="relative">
-      <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 pr-24 font-mono text-xs">
-        {code}
-      </pre>
-      <CopyButton variant="button" text={code} className="absolute top-2 right-2 bg-background/80 backdrop-blur" />
+    <div className="space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">{title}</h3>
+        <CopyButton variant="button" text={code} />
+      </div>
+      <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-xs leading-5">{code}</pre>
     </div>
   );
 }
@@ -48,18 +49,8 @@ export function McpSetup() {
 
   return (
     <div className="space-y-4">
-      <div className="space-y-2">
-        <h3 className="text-sm font-medium">MCP client config</h3>
-        <p className="text-xs text-muted-foreground">
-          Add this to your MCP client's configuration to use Nootle as an MCP server.
-        </p>
-        <CodeSnippet code={mcpConfig} />
-      </div>
-      <div className="space-y-2">
-        <h3 className="text-sm font-medium">Claude Code</h3>
-        <p className="text-xs text-muted-foreground">Or add it with one command:</p>
-        <CodeSnippet code={claudeCommand} />
-      </div>
+      <CodeSnippet title="Claude Code" code={claudeCommand} />
+      <CodeSnippet title="Other MCP clients" code={mcpConfig} />
     </div>
   );
 }

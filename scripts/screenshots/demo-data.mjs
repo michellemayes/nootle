@@ -100,7 +100,7 @@ const AUDIO_RECAP = {
   meeting_id: "m1",
   audio_path: "/demo/m1.recap.wav",
   provider: "anthropic",
-  model: "claude-opus-4-6",
+  model: "claude-opus-5-5",
   created_at: "2026-07-28T18:05:00Z",
   lines: [
     recapLine("Narrator", "Samantha", "Here's your recap of the onboarding design review. Three of you looked at where the rebuilt flow is losing people, and settled two changes.", 0, 9_400),
@@ -175,7 +175,7 @@ const SUMMARIES = [
     meeting_id: "m1",
     template_id: "tpl-standard",
     provider: "anthropic",
-    model: "claude-opus-4-6",
+    model: "claude-opus-5-5",
     content: SUMMARY_CONTENT,
     created_at: day(28, 17, 40),
   },
@@ -773,10 +773,10 @@ Speaker 1's item is already marked done.`,
 };
 
 const MODELS = [
-  { id: "claude-opus-4-6", name: "Claude Opus 4.6", provider: "anthropic" },
-  { id: "claude-sonnet-4-6", name: "Claude Sonnet 4.6", provider: "anthropic" },
-  { id: "gpt-5.2", name: "GPT-5.2", provider: "openai" },
-  { id: "gemini-3-pro", name: "Gemini 3 Pro", provider: "google" },
+  { id: "claude-opus-5-5", name: "Claude Opus 5.5", provider: "anthropic" },
+  { id: "claude-sonnet-5-5", name: "Claude Sonnet 5.5", provider: "anthropic" },
+  { id: "gpt-6.2-sol", name: "GPT-6.2 Sol", provider: "openai" },
+  { id: "gemini-4-neon", name: "Gemini 4 Neon", provider: "google" },
   { id: "llama3.3:70b", name: "Llama 3.3 70B", provider: "ollama" },
   { id: "qwen3:14b", name: "Qwen 3 14B", provider: "ollama" },
 ];
@@ -1246,7 +1246,7 @@ export const FIXTURES = {
     meeting_id: "m1",
     template_id: "tpl-email",
     provider: "anthropic",
-    model: "claude-opus-4-6",
+    model: "claude-opus-5-5",
     content:
       "Subject: Onboarding rebuild — next steps\n\nHi all,\n\nThanks for the review today. We're shipping the inline permissions explainer this sprint and moving calendar access out of onboarding. Copy variants land Thursday.\n\nBest,",
     created_at: day(28, 18, 10),
@@ -1329,7 +1329,7 @@ export const FIXTURES = {
   get_custom_endpoint: {
     chat: {
       base_url: "https://openrouter.ai/api/v1",
-      models: ["openai/gpt-5", "qwen/qwen3-235b-a22b", "meta-llama/llama-4-maverick"],
+      models: ["openai/gpt-6.2-sol", "qwen/qwen3.8-flash", "meta-llama/llama-3.3-70b-instruct"],
       has_key: true,
     },
     transcription: {

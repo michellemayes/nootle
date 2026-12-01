@@ -1,8 +1,8 @@
-Welcome to Nootle — your local AI meeting recorder and assistant. This guide walks you through recording your first meeting.
+Nootle records your meetings, transcribes them on your Mac, and turns them into notes, summaries, and action items.
 
 ## Permissions
 
-Nootle needs three macOS permissions to work properly:
+Nootle asks for these macOS permissions:
 
 - **Microphone** — captures your voice and other participants via speakers. Grant when prompted or go to System Settings → Privacy & Security → Microphone.
 - **Screen Recording** — required for system audio capture (hearing what others say in virtual meetings), and for Snapshots. Go to System Settings → Privacy & Security → Screen Recording.
@@ -64,7 +64,11 @@ Already have a recording, like a voice memo, a Zoom cloud recording, or a video?
 | ⌘1 – ⌘8 | Meetings, Insights, People, Chat, Knowledge, Automations, Settings, Help |
 | ⌘, | Settings |
 | / | Search the meeting library |
-| ⌘⇧N | Add a scratch note while recording |
+| ⌘⇧N | Add a quick note while recording |
+| ⌘⇧H | Highlight what was just said |
+| ⌘F | Find in a meeting's transcript |
+| Space | Play or pause a meeting's recording |
+| ? | Show every shortcut |
 
 ## Streaks
 
@@ -72,30 +76,22 @@ The top of the Meetings page tracks your momentum: a streak of consecutive workd
 
 ## Reviewing a Meeting
 
-Open any meeting from the library to see:
+Open any meeting from the library. The transcript sits beside the meeting's tabs, with speaker labels and timestamps; click a line to jump there, or double-click a word to fix it.
 
-- **Transcript** — the full text with speaker labels and timestamps. Click any segment to jump to that point.
-- **Summary** — click **Generate Summary** to create an AI-powered summary using your configured LLM provider. You can customize the summary style under **Prompts**.
-- **Chat** — ask follow-up questions about the meeting. For example: "What action items were discussed?" or "Summarize what Alice said about the budget."
-- **Export** — click **Export** at the top of the meeting to save it as Markdown (summaries, action items, notes, and transcript), a plain-text transcript, or SRT / WebVTT subtitles.
+- **Summaries**: written after the meeting by your auto-run templates. Pick another template and click **Generate summary** for a different take.
+- **Notes**: your notes, enriched from the transcript, plus snapshots.
+- **Insights**: decisions, action items, and key moments. Click **Extract insights** to run them again.
+- **Analytics**: talk time, turns, interruptions, and sentiment.
+- **Workflows**: send the meeting to Slack, Notion, and your other integrations.
+- **Listen**: a spoken recap of the meeting.
 
-## Insights
+Click **Ask Nootle** to ask about the meeting, and **Export** to save it as Markdown, plain text, or SRT / WebVTT subtitles.
 
-Open any meeting and switch to the **Insights** tab to extract structured information:
+## Automations
 
-- **Decisions** — key decisions made during the meeting
-- **Action Items** — tasks assigned with optional assignee and due date
-- **Key Moments** — important highlights from the conversation
+The **Automations** page holds **Templates** (what summaries cover and how they're written), **Slash commands** (reusable prompts like `/email`), and **Workflows** (where meetings go after they end). Custom insight types live in **Settings → Insight types**.
 
-Select your LLM provider and model, then click **Extract Insights**.
-
-## Customizing Summaries
-
-- **Prompts** (sidebar → Prompts) — control *what the AI focuses on* and *how it writes*. A prompt is a set of instructions like "extract action items, keep it concise, use bullet points." Different prompts produce different styles of summary from the same meeting.
-
-## Auto-Titling
-
-After a recording ends, Nootle automatically generates a title from the transcript content. You can click the title on any meeting detail page to rename it.
+Nootle titles each recording from its transcript. Click the title on a meeting to rename it.
 
 ## Staying Up to Date
 

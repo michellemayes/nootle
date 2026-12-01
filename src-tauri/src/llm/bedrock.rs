@@ -1,11 +1,7 @@
-//! AWS Bedrock provider using long-lived Bedrock API keys (Bearer auth).
-//!
-//! Auth: AWS issues "Bedrock API keys" that work as bearer tokens against
-//! `https://bedrock-runtime.{region}.amazonaws.com`. No SigV4 signing needed.
-//!
-//! Currently scoped to Anthropic Claude models on Bedrock — they're the most
-//! commonly used and share Anthropic's request schema, just with a Bedrock
-//! `anthropic_version` and the model ID specified in the URL path.
+//! AWS Bedrock provider using Bedrock API keys (Bearer auth), against Claude
+//! in Amazon Bedrock's Messages API at
+//! `https://bedrock-mantle.{region}.api.aws/anthropic/v1/messages`.
+//! No SigV4 signing needed.
 //!
 //! API key storage encodes the AWS region: the user supplies `<region>:<key>`
 //! (e.g. `us-east-1:xxxxxxxx`) so the existing single-string api_keys table
@@ -25,7 +21,7 @@ impl BedrockProvider {
         let (region, api_key) = parse_region_key(&api_key_with_region);
         let client = reqwest::Client::builder()
             .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
+            .timeout(Duration::from_secs(300))
             .build()
             .expect("Failed to build HTTP client");
         Self {
@@ -54,77 +50,34 @@ impl LlmProvider for BedrockProvider {
     fn available_models(&self) -> Vec<ModelInfo> {
         vec![
             ModelInfo {
-                id: "anthropic.claude-sonnet-4-20250514-v1:0".into(),
-                name: "Claude Sonnet 4 (Bedrock)".into(),
+                id: "anthropic.claude-opus-5-5".into(),
+                name: "Claude Opus 5.5 (Bedrock)".into(),
                 provider: "bedrock".into(),
             },
             ModelInfo {
-                id: "anthropic.claude-opus-4-20250514-v1:0".into(),
-                name: "Claude Opus 4 (Bedrock)".into(),
+                id: "anthropic.claude-sonnet-5-5".into(),
+                name: "Claude Sonnet 5.5 (Bedrock)".into(),
                 provider: "bedrock".into(),
             },
             ModelInfo {
-                id: "anthropic.claude-3-5-sonnet-20241022-v2:0".into(),
-                name: "Claude 3.5 Sonnet v2 (Bedrock)".into(),
-                provider: "bedrock".into(),
-            },
-            ModelInfo {
-                id: "anthropic.claude-3-5-haiku-20241022-v1:0".into(),
-                name: "Claude 3.5 Haiku (Bedrock)".into(),
+                id: "anthropic.claude-haiku-5-5".into(),
+                name: "Claude Haiku 5.5 (Bedrock)".into(),
                 provider: "bedrock".into(),
             },
         ]
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {
-        let system = messages
-            .iter()
-            .find(|m| m.role == "system")
-            .map(|m| m.content.clone());
-
-        let user_messages: Vec<serde_json::Value> = messages
-            .iter()
-            .filter(|m| m.role != "system")
-            .map(|m| serde_json::json!({"role": m.role, "content": m.content}))
-            .collect();
-
-        let mut body = serde_json::json!({
-            "anthropic_version": "bedrock-2023-05-31",
-            "max_tokens": 4096,
-            "messages": user_messages,
-        });
-        if let Some(sys) = system {
-            body["system"] = serde_json::Value::String(sys);
-        }
-
         let url = format!(
-            "https://bedrock-runtime.{}.amazonaws.com/model/{}/invoke",
-            self.region, model
+            "https://bedrock-mantle.{}.api.aws/anthropic/v1/messages",
+            self.region
         );
-        let resp = self
+        let request = self
             .client
             .post(&url)
             .bearer_auth(&self.api_key)
-            .header("content-type", "application/json")
-            .json(&body)
-            .send()
-            .await?;
-
-        let status = resp.status();
-        let body: serde_json::Value = resp.json().await?;
-
-        if !status.is_success() {
-            let error_msg = body["message"]
-                .as_str()
-                .or_else(|| body["Message"].as_str())
-                .unwrap_or("Unknown API error");
-            anyhow::bail!("Bedrock API error ({}): {}", status, error_msg);
-        }
-
-        Ok(body["content"][0]["text"]
-            .as_str()
-            .unwrap_or("")
-            .to_string())
+            .header("anthropic-version", "2026-10-21");
+        super::anthropic_compat::complete(request, "Bedrock", model, messages).await
     }
 }
 

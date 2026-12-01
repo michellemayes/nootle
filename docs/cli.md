@@ -103,10 +103,11 @@ Credentials are stored locally and never printed. If the app is open, reopen the
 
 ### Claude Code skill
 
-Install the skill so Claude can query your meetings and manage automations:
+From a checkout of this repo, install the skill so Claude Code can query your meetings and manage automations:
 
 ```bash
-claude skill add --global --file "$(dirname $(which nootle-cli))/../skills/nootle-cli.md"
+mkdir -p ~/.claude/skills/nootle-cli
+cp src-tauri/skills/nootle-cli.md ~/.claude/skills/nootle-cli/SKILL.md
 ```
 
 ## MCP server

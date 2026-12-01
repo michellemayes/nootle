@@ -18,7 +18,7 @@ const COPY: Record<
     title: "Custom endpoint",
     description: "Any OpenAI-compatible API. Its models join the model picker.",
     removeDescription: "Its models leave the model picker, and its API key is deleted.",
-    modelPlaceholder: "openai/gpt-5",
+    modelPlaceholder: "openai/gpt-6.2-sol",
     urls: [
       "https://openrouter.ai/api/v1",
       "https://api.openai.com/v1",

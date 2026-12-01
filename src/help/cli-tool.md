@@ -1,4 +1,4 @@
-Nootle includes a command-line tool (`nootle-cli`) for querying your meeting data and managing automations from the terminal. It reads and writes the Nootle database directly — the app doesn't need to be running.
+`nootle-cli` queries and edits your meetings and automations from the terminal. It reads the Nootle database directly, so the app doesn't need to be open.
 
 ## Install
 
@@ -95,6 +95,7 @@ Credentials and API keys are never printed. If Nootle is open, reopen the page t
 | `meetings get <id>` | Get a meeting by ID |
 | `meetings transcript <id>` | Get the transcript for a meeting |
 | `meetings export <id> --format md\|txt\|srt\|vtt [--output FILE]` | Export a meeting as Markdown, plain text, or subtitles |
+| `meetings export-all --dir <folder>` | Write every meeting into a folder as Markdown files |
 | `meetings list --label <label>` | Only meetings with a label (ID or name) |
 | `meetings get <id> --full` | Include labels, summaries, and scratch notes |
 | `meetings rename-speaker <id> <from> <to>` | Rename a speaker throughout a meeting |
@@ -106,6 +107,10 @@ Credentials and API keys are never printed. If Nootle is open, reopen the page t
 | `meetings summarize <id> [--template <id>]` | Summarize with a template (LLM) |
 | `meetings ask <id> <question>` | Ask about one meeting (LLM) |
 | `meetings enrich-notes <id>` | Merge your notes with details from the transcript (LLM) |
+| `meetings annotate <id> <text> --at 14:32 [--to 15:10] [--kind comment\|highlight\|flag]` | Pin a note to a moment or range of a meeting |
+| `meetings annotations <id>` / `resolve-annotation <id>` / `delete-annotation <id>` | List, resolve (`--reopen` to undo), or delete annotations |
+| `meetings slides <id>` / `slide-recap <id> [--replace]` | List a meeting's slides, or recap what was said on each (LLM) |
+| `meetings listen <id> [--regenerate]` | A spoken recap of the meeting, a voice per speaker (LLM) |
 | `ask <question>` | Ask across all meetings (LLM; `--label`, `--from`, `--to`, `--save` to keep it as a conversation) |
 | `search <query>` | Full-text search across all transcripts |
 | `insights list` | List insights (supports `--type`, `--status`, `--search`) |
@@ -114,6 +119,10 @@ Credentials and API keys are never printed. If Nootle is open, reopen the page t
 | `insights extract <meeting-id> [--replace]` | Extract insights from a transcript (LLM) |
 | `actions list` | List action items (supports `--status`) |
 | `actions update <id>` | Set `--status open\|done\|cancelled`, `--assignee`, or `--due-date` |
+| `commitments list` / `update <id> --status <status>` | Follow owned action items across meetings: open, done, slipped, or dropped |
+| `commitments check <meeting-id>` | Check earlier commitments against a meeting (LLM) |
+| `digest [--date YYYY-MM-DD]` | A day's meetings, decisions, and what's due |
+| `brief [--event <id>]` | Brief for an upcoming calendar meeting (needs calendar access) |
 | `labels list` / `create` / `update <id>` / `delete <id>` | Manage labels (`--name`, `--color #rrggbb`, `--icon`) |
 | `scratch-notes list <meeting-id>` / `add <meeting-id> <text>` / `delete <id>` | Manage a meeting's scratch notes |
 | `snapshots list <meeting-id>` / `delete <id>` | List or delete screen snapshots |
@@ -138,6 +147,7 @@ Credentials and API keys are never printed. If Nootle is open, reopen the page t
 | `api-keys list` / `set <provider>` / `delete <provider>` | Manage API keys; `set` reads the key from stdin or `--key @file` |
 | `record start [--title T]` / `stop` / `toggle` | Control recording in the running app (needs Settings → Recording → Allow URL control) |
 | `calendar [--hours N]` | Upcoming calendar events (needs calendar access) |
+| `mcp [--read-only]` | Run the MCP server (see the **MCP server** tab) |
 | `catalog` | Integration types, actions, config fields, and placeholders |
 | `integrations list` | List integrations (credentials hidden) |
 | `integrations create` / `update <id>` / `delete <id>` | Manage integrations |
@@ -157,27 +167,12 @@ By default, `nootle-cli` reads from `~/Library/Application Support/Nootle/nootle
 - `--db /path/to/nootle.db`
 - `NOOTLE_DB=/path/to/nootle.db`
 
-## Claude Code Skill
-
-Install the Nootle skill so Claude can query your meetings and manage automations:
-
-```bash
-claude skill add --global --file "$(dirname $(which nootle-cli))/../skills/nootle-cli.md"
-```
-
-Once installed, ask Claude things like:
-- *"What meetings did I have this week?"*
-- *"Search my transcripts for discussions about the Q3 roadmap."*
-- *"Show me open action items."*
-- *"Add a workflow that saves meeting notes to my Obsidian vault."*
-
 ## CLI vs MCP Server
 
 | | CLI (`nootle-cli`) | MCP Server (`nootle-cli mcp`) |
 |---|---|---|
 | **Use case** | Terminal queries, scripts, piping | AI assistant integration |
-| **Data access** | All data (meetings, insights, chat, etc.) | Meetings, transcripts, search |
 | **API keys, recording, calendar** | Yes | No |
 | **Automations** | Create, update, run, delete | Create, update, run, delete |
 | **Output** | JSON (or `--pretty`) | MCP protocol |
-| **Requires app** | No | No |
+| **Needs the app open** | No | No |
