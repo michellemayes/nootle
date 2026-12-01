@@ -67,7 +67,12 @@ pub async fn execute_workflow(
         "obsidian" => execute_obsidian(workflow, integration, context).await,
         "hubspot" => {
             HubSpotApi::from_integration(integration)?
-                .log_note(context)
+                .log_note(
+                    &context.attendees,
+                    &context.meeting_title,
+                    &context.meeting_date,
+                    &render_default_summary_body(context),
+                )
                 .await
         }
         other => Err(format!("Unknown integration type: {other}")),
@@ -145,10 +150,7 @@ pub async fn run_workflow_for_meeting(
         summary: summary_text,
         template_summary,
         action_items,
-        attendees: db
-            .get_meeting_calendar_context(meeting_id)?
-            .map(|c| c.attendees)
-            .unwrap_or_default(),
+        attendees: meeting_attendees(db, meeting_id)?,
     };
 
     let run = db.create_workflow_run(meeting_id, workflow_id)?;
@@ -1158,19 +1160,22 @@ impl HubSpotApi {
         Ok(contact.filter(|c| !c.id.is_empty()))
     }
 
-    /// Logs the meeting's summary and action items as one note on every
-    /// attendee who is a contact.
+    /// Logs `markdown` as one note, headed by the meeting's title and dated
+    /// by its start, on every attendee who is a contact.
     async fn log_note(
         &self,
-        context: &WorkflowContext,
+        attendees: &[String],
+        meeting_title: &str,
+        meeting_date: &str,
+        markdown: &str,
     ) -> std::result::Result<WorkflowResult, String> {
         /// HubSpot's association type for a note on a contact.
         const NOTE_TO_CONTACT: u32 = 202;
-        if context.attendees.is_empty() {
+        if attendees.is_empty() {
             return Err("This meeting has no calendar attendees to find in HubSpot.".into());
         }
         let mut contacts: Vec<HubSpotContact> = Vec::new();
-        for attendee in &context.attendees {
+        for attendee in attendees {
             if let Some(contact) = self.find_contact(attendee).await? {
                 if !contacts.iter().any(|c| c.id == contact.id) {
                     contacts.push(contact);
@@ -1180,16 +1185,16 @@ impl HubSpotApi {
         if contacts.is_empty() {
             return Err(format!(
                 "None of this meeting's attendees are HubSpot contacts: {}",
-                context.attendees.join(", ")
+                attendees.join(", ")
             ));
         }
-        let timestamp = chrono::DateTime::parse_from_rfc3339(&context.meeting_date)
+        let timestamp = chrono::DateTime::parse_from_rfc3339(meeting_date)
             .map(|d| d.timestamp_millis())
             .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
         let body = format!(
             "<h2>{}</h2>{}",
-            xhtml_text(&context.meeting_title),
-            storage_format(&render_default_summary_body(context))
+            xhtml_text(meeting_title),
+            storage_format(markdown)
         );
         let associations: Vec<_> = contacts
             .iter()
@@ -1214,6 +1219,33 @@ impl HubSpotApi {
             output: None,
         })
     }
+}
+
+/// The names or emails on the meeting's calendar invite.
+fn meeting_attendees(db: &crate::db::Database, meeting_id: &str) -> anyhow::Result<Vec<String>> {
+    Ok(db
+        .get_meeting_calendar_context(meeting_id)?
+        .map(|c| c.attendees)
+        .unwrap_or_default())
+}
+
+/// Logs `markdown` as a note on the meeting's attendees who are contacts in
+/// the connected HubSpot, and says who it went on.
+pub async fn log_hubspot_note(
+    db: &crate::db::Database,
+    meeting_id: &str,
+    markdown: &str,
+) -> std::result::Result<String, String> {
+    let integration = db
+        .get_integration_by_type("hubspot")
+        .map_err(|e| e.to_string())?
+        .ok_or("Connect HubSpot in Settings first")?;
+    let meeting = db.get_meeting(meeting_id).map_err(|e| e.to_string())?;
+    let attendees = meeting_attendees(db, meeting_id).map_err(|e| e.to_string())?;
+    HubSpotApi::from_integration(&integration)?
+        .log_note(&attendees, &meeting.title, &meeting.start_time, markdown)
+        .await
+        .map(|r| r.message)
 }
 
 pub(crate) fn sanitize_filename(name: &str) -> String {
@@ -1686,7 +1718,15 @@ mod tests {
         ])
         .await;
         let context = hubspot_context(&["Dana Kim", "lee@acme.com", "Sam"]);
-        let result = hubspot(&api, "pat-1").log_note(&context).await.unwrap();
+        let result = hubspot(&api, "pat-1")
+            .log_note(
+                &context.attendees,
+                &context.meeting_title,
+                &context.meeting_date,
+                &render_default_summary_body(&context),
+            )
+            .await
+            .unwrap();
         assert_eq!(
             result.message,
             "Logged a note in HubSpot on Dana Kim, lee@acme.com"
@@ -1707,13 +1747,13 @@ mod tests {
     #[tokio::test]
     async fn hubspot_needs_an_attendee_who_is_a_contact() {
         let none = hubspot("http://127.0.0.1:9", "t")
-            .log_note(&hubspot_context(&[]))
+            .log_note(&[], "Kickoff", "", "x")
             .await;
         assert!(none.unwrap_err().contains("no calendar attendees"));
 
         let (api, _requests) = crate::test_http::serve(vec![(200, r#"{"results": []}"#)]).await;
         let missing = hubspot(&api, "t")
-            .log_note(&hubspot_context(&["Pat Doe"]))
+            .log_note(&["Pat Doe".to_string()], "Kickoff", "", "x")
             .await;
         assert!(missing.unwrap_err().contains("Pat Doe"));
     }

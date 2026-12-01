@@ -5655,7 +5655,8 @@ impl Database {
         let conn = self.lock_conn()?;
         let mut stmt = conn.prepare(
             "SELECT id, integration_type, name, credentials_json, created_at
-             FROM integrations WHERE integration_type = ?1 LIMIT 1",
+             FROM integrations WHERE integration_type = ?1
+             ORDER BY created_at DESC LIMIT 1",
         )?;
 
         let integration = stmt
