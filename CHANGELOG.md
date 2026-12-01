@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.44.0] - 2026-12-01
+
+### Features
+
+- Lower Pro prices to $2.99, $29.99 and $49.99 (#262) ([bdb4712](https://github.com/michellemayes/nootle/commit/bdb4712e8d6c730708b877bcf15d4a4ce77569bd))
+
 ## [0.43.0] - 2026-12-01
 
 ### Features
