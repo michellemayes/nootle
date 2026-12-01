@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@gsap/react": "2.1.2",
-    "@sentry/nextjs": "^10.76.2",
+    "@sentry/nextjs": "^11.21.0",
     "@vercel/analytics": "^1.6.1",
     "@vercel/blob": "^2.8.2",
     "framer-motion": "^12.34.3",
