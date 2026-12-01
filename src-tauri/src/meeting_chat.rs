@@ -2,7 +2,8 @@
 //! the user asks, changes it the way the CLI and MCP server can (notes, title,
 //! labels, action items, summaries, speakers, timeline comments), files a
 //! Linear issue when Linear is connected, or adds a page to Notion or
-//! Confluence when a workflow for it names where pages go. The library-wide
+//! Confluence when a workflow for it names where pages go, or logs a note on
+//! the meeting's attendees in HubSpot when HubSpot is connected. The library-wide
 //! Ask view can do the sending part too, through `outbound_guide` and
 //! `send_requested`.
 //!
@@ -85,6 +86,9 @@ pub enum ChatAction {
     },
     CreateConfluencePage {
         title: String,
+        markdown: String,
+    },
+    LogHubspotNote {
         markdown: String,
     },
 }
@@ -257,6 +261,14 @@ Linear is connected. When the user asks for an issue or ticket ("file that in Li
 
 Nootle files it in their default Linear team and links it under your reply."###;
 
+const HUBSPOT_GUIDE: &str = r###"## Notes in HubSpot
+
+HubSpot is connected. When the user asks to log or save something in HubSpot or their CRM ("log this call in HubSpot", "put the next steps on their HubSpot record"), add this to the block once:
+
+  {"action": "log_hubspot_note", "markdown": "the note as Markdown (short headings, bullet lists), written from what was discussed"}
+
+Nootle logs it as one note, titled with the meeting's name, on each calendar attendee who is a HubSpot contact, and says who under your reply."###;
+
 /// How to add a page to `wiki`, which a workflow already writes pages to.
 fn wiki_guide(wiki: Wiki) -> String {
     let (name, place) = (wiki.name(), wiki.place());
@@ -310,22 +322,33 @@ fn outbound_tools(db: &Database) -> Vec<String> {
     tools
 }
 
+/// What can be sent from inside a meeting: everything the library-wide Ask
+/// can send, plus HubSpot notes, which go on the meeting's attendees.
+fn meeting_tools(db: &Database) -> Vec<String> {
+    let mut tools = outbound_tools(db);
+    let hubspot = matches!(db.get_integration_by_type("hubspot"), Ok(Some(_)));
+    if hubspot && ensure_may_act(db).is_ok() {
+        tools.push(HUBSPOT_GUIDE.to_string());
+    }
+    tools
+}
+
 /// `intro` followed by what can be sent, or `None` when nothing can be.
-fn with_tools(db: &Database, intro: &str) -> Option<String> {
-    let tools = outbound_tools(db);
+fn with_tools(intro: &str, tools: Vec<String>) -> Option<String> {
     (!tools.is_empty())
         .then(|| format!("{intro}\n\n{}\n\n{ONLY_WHAT_WAS_ASKED}", tools.join("\n\n")))
 }
 
 /// What the library-wide Ask can send, or `None` when it can send nothing.
 pub fn outbound_guide(db: &Database) -> Option<String> {
-    with_tools(db, OUTBOUND_GUIDE)
+    with_tools(OUTBOUND_GUIDE, outbound_tools(db))
 }
 
 /// The changes the model may ask for: always the meeting's own, plus what it
 /// can send to other tools.
 fn actions_guide(db: &Database) -> String {
-    with_tools(db, ACTIONS_GUIDE).unwrap_or_else(|| format!("{ACTIONS_GUIDE}\n{NO_SENDING}"))
+    with_tools(ACTIONS_GUIDE, meeting_tools(db))
+        .unwrap_or_else(|| format!("{ACTIONS_GUIDE}\n{NO_SENDING}"))
 }
 
 /// The meeting as it stands, for the model to act on: title, labels, notes,
@@ -570,6 +593,9 @@ async fn run(
         | ChatAction::CreateConfluencePage { .. }) => {
             return send(db, linear, action, &source_note(db, meeting_id)?).await;
         }
+        ChatAction::LogHubspotNote { markdown } => {
+            return log_hubspot_note(db, meeting_id, &markdown).await;
+        }
     };
     Ok(Done {
         summary,
@@ -595,6 +621,9 @@ async fn send(
         }
         ChatAction::CreateConfluencePage { title, markdown } => {
             create_wiki_page(db, note, Wiki::Confluence, &title, &markdown).await
+        }
+        ChatAction::LogHubspotNote { .. } => {
+            bail!("HubSpot notes go on a meeting's attendees, so log them from Ask Nootle inside that meeting")
         }
         _ => bail!("Changes to a meeting only work in Ask Nootle inside that meeting"),
     }
@@ -669,6 +698,24 @@ async fn create_wiki_page(
     Ok(Done {
         summary: format!("Added “{title}” to {name}"),
         url: page.output,
+        events: &[],
+    })
+}
+
+/// Logs `markdown` as a note on the meeting's attendees who are HubSpot
+/// contacts.
+async fn log_hubspot_note(db: &Database, meeting_id: &str, markdown: &str) -> Result<Done> {
+    let markdown = markdown.trim();
+    if markdown.is_empty() {
+        bail!("Skipped an empty HubSpot note");
+    }
+    ensure_may_act(db).map_err(|e| anyhow!(e))?;
+    let summary = crate::workflows::log_hubspot_note(db, meeting_id, markdown)
+        .await
+        .map_err(|e| anyhow!(e))?;
+    Ok(Done {
+        summary,
+        url: None,
         events: &[],
     })
 }
@@ -930,5 +977,60 @@ mod tests {
         assert!(outcomes[0].summary.contains("inside that meeting"));
         assert!(outcomes[1].summary.contains("Notion workflow"));
         assert!(outcomes.iter().all(|o| !o.ok));
+    }
+
+    #[test]
+    fn hubspot_is_offered_only_inside_a_meeting() {
+        let db = Database::new_in_memory().unwrap();
+        let offers = |db: &Database| actions_guide(db).contains("log_hubspot_note");
+        assert!(!offers(&db));
+
+        db.create_integration("hubspot", "CRM", r#"{"token": "pat-1"}"#)
+            .unwrap();
+        assert!(offers(&db));
+        assert!(outbound_guide(&db).is_none());
+
+        db.set_setting(crate::llm::LOCAL_ONLY_SETTING, "true")
+            .unwrap();
+        assert!(!offers(&db));
+    }
+
+    #[tokio::test]
+    async fn hubspot_notes_need_a_connection_and_an_attendee() {
+        let (_, actions) = split_actions(
+            "```nootle-actions\n[{\"action\": \"log_hubspot_note\", \"markdown\": \"- Send pricing\"}]\n```",
+        );
+        assert_eq!(
+            actions[0].as_ref().unwrap(),
+            &ChatAction::LogHubspotNote {
+                markdown: "- Send pricing".into()
+            }
+        );
+
+        let db = Database::new_in_memory().unwrap();
+        let id = meeting(&db);
+        let empty = log_hubspot_note(&db, &id, " ").await;
+        assert!(empty.unwrap_err().to_string().contains("empty"));
+        let unconnected = log_hubspot_note(&db, &id, "- Send pricing").await;
+        assert!(unconnected
+            .unwrap_err()
+            .to_string()
+            .contains("Connect HubSpot"));
+
+        db.create_integration("hubspot", "CRM", r#"{"token": "pat-1"}"#)
+            .unwrap();
+        let no_attendees = log_hubspot_note(&db, &id, "- Send pricing").await;
+        assert!(no_attendees
+            .unwrap_err()
+            .to_string()
+            .contains("no calendar attendees"));
+
+        let (_, outcomes) = send_requested(
+            &db,
+            "```nootle-actions\n[{\"action\": \"log_hubspot_note\", \"markdown\": \"x\"}]\n```",
+            "",
+        )
+        .await;
+        assert!(outcomes[0].summary.contains("HubSpot notes go on"));
     }
 }
