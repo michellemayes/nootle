@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.44.2] - 2026-12-01
+
+### Bug Fixes
+
+- **deps:** Patch all open Dependabot alerts (#264) ([1f3b905](https://github.com/michellemayes/nootle/commit/1f3b905a09024591700bb40d7c321f15b4200232))
+
 ## [0.44.0] - 2026-12-01
 
 ### Features
