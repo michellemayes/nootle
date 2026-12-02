@@ -67,19 +67,22 @@ export function PageMotion({ children, ...props }: ComponentProps<"main">) {
         });
 
         // The buttons transition `transform` for their own hover; that would smear the squash, so it's off meanwhile.
+        // GSAP 3.15 throws "render is not a function" when a staggered keyframes tween has no targets.
         const jellies = q("[data-jelly] > *");
-        hero.to(
-          jellies,
-          {
-            keyframes: { scaleX: [1, 1.12, 0.94, 1.03, 1], scaleY: [1, 0.88, 1.06, 0.98, 1] },
-            duration: 0.7,
-            ease: "none",
-            stagger: 0.1,
-            onStart: () => gsap.set(jellies, { transition: "none" }),
-            onComplete: () => gsap.set(jellies, { clearProps: "transition,transform" }),
-          },
-          "<",
-        );
+        if (jellies.length) {
+          hero.to(
+            jellies,
+            {
+              keyframes: { scaleX: [1, 1.12, 0.94, 1.03, 1], scaleY: [1, 0.88, 1.06, 0.98, 1] },
+              duration: 0.7,
+              ease: "none",
+              stagger: 0.1,
+              onStart: () => gsap.set(jellies, { transition: "none" }),
+              onComplete: () => gsap.set(jellies, { clearProps: "transition,transform" }),
+            },
+            "<",
+          );
+        }
 
         hero.fromTo(
           q("[data-wiggle]"),
