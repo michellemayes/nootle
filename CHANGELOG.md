@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.44.3] - 2026-12-02
+
+### Bug Fixes
+
+- Lead the MCP help with the nootle.ai/mcp connector (#265) ([5f85882](https://github.com/michellemayes/nootle/commit/5f85882ee145b922f19b085b41b0c4c409dfaadc))
+
 ## [0.44.2] - 2026-12-01
 
 ### Bug Fixes
