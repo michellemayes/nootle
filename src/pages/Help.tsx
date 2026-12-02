@@ -1,8 +1,9 @@
+import type { ReactNode } from "react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { HelpArticle } from "@/components/HelpArticle";
 import { PageHeader } from "@/components/PageHeader";
-import { McpSetup } from "@/components/McpSetup";
+import { McpSetup, RemoteMcpSetup } from "@/components/McpSetup";
 
 import gettingStartedMd from "@/help/getting-started.md?raw";
 import mcpServerMd from "@/help/mcp-server.md?raw";
@@ -10,26 +11,37 @@ import llmProvidersMd from "@/help/llm-providers.md?raw";
 import troubleshootingMd from "@/help/troubleshooting.md?raw";
 import cliToolMd from "@/help/cli-tool.md?raw";
 
-function McpSetupCard() {
+function SetupCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Set up</CardTitle>
+        <CardTitle>{title}</CardTitle>
       </CardHeader>
-      <CardContent>
-        <McpSetup />
-      </CardContent>
+      <CardContent>{children}</CardContent>
     </Card>
   );
 }
 
-const tabs = [
+const mcpEmbeds = {
+  remote: (
+    <SetupCard title="Connect">
+      <RemoteMcpSetup />
+    </SetupCard>
+  ),
+  local: (
+    <SetupCard title="Set up on your Mac">
+      <McpSetup />
+    </SetupCard>
+  ),
+};
+
+const tabs: { value: string; label: string; content: string; embeds?: Record<string, ReactNode> }[] = [
   { value: "getting-started", label: "Getting started", content: gettingStartedMd },
-  { value: "mcp-server", label: "MCP server", content: mcpServerMd, afterLead: <McpSetupCard /> },
+  { value: "mcp-server", label: "MCP server", content: mcpServerMd, embeds: mcpEmbeds },
   { value: "cli-tool", label: "CLI tool", content: cliToolMd },
   { value: "llm-providers", label: "LLM providers", content: llmProvidersMd },
   { value: "troubleshooting", label: "Troubleshooting", content: troubleshootingMd },
-] as const;
+];
 
 export function HelpPage() {
   return (
@@ -57,7 +69,7 @@ export function HelpPage() {
           >
             <HelpArticle
               content={tab.content}
-              afterLead={"afterLead" in tab ? tab.afterLead : undefined}
+              embeds={tab.embeds}
             />
           </TabsContent>
         ))}

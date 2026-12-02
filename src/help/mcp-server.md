@@ -1,25 +1,31 @@
-Nootle's MCP server lets Claude and other AI assistants search, read, and edit your meetings. It runs on your Mac, and Nootle doesn't need to be open.
+Add `https://nootle.ai/mcp` as a custom connector in Claude, ChatGPT, or any other AI app that supports MCP, and it can read the meetings you share with it.
 
-Run the Claude Code command in a terminal, or paste the config into any other MCP client, then start a new session. Settings → About has the same setup.
+@embed remote
+
+## Connect an AI app
+
+1. In Settings → Integrations → **AI connector**, click **Create connector key**.
+2. Add the server URL above as a custom connector. In Claude, that's Settings → Connectors → **Add custom connector**. In Claude Code, run the command above, then `/mcp` to sign in.
+3. When it asks you to sign in, paste your key.
+4. In a meeting's Share menu, tick **Let AI connectors read this**, then click **Create link** or **Update link**.
+
+The connector lists only those meetings and can't change anything. Its tools are **list_shared_meetings**, **get_shared_meeting**, **search_shared_meetings**, and **read_share_link**.
+
+On a Claude Team or Enterprise plan, an owner adds the connector once and each member signs in with their own key. Treat the key like a password. **Reset key** signs every AI app out.
+
+## Local server
+
+For full access to every meeting, including edits, summaries, and automations, run the MCP server on your Mac. It works with Claude Code, Claude Desktop, and other apps on your Mac, and Nootle doesn't need to be open.
+
+@embed local
+
+Start a new session after adding it. Settings → About has the same setup.
 
 ### Read-only mode
 
 Add `--read-only` after `mcp` to offer only the tools that read. Anyone in a meeting can influence what its transcript says, so read-only is the safer choice for agents that act on what they read.
 
-## Cloud AI apps
-
-Claude on the web, ChatGPT, and other cloud apps can't reach your Mac. They can read meetings you've **shared** through nootle.ai instead:
-
-1. In Settings → Integrations → **AI connector**, click **Create connector key**.
-2. Add `https://nootle.ai/mcp` as a custom connector in your AI app (in Claude: Settings → Connectors → Add custom connector).
-3. When it asks you to sign in, paste your key.
-4. In a meeting's Share menu, tick **Let AI connectors read this**, then click **Create link** or **Update link**.
-
-Only those meetings are listed, and the connector can't change anything. Its tools are **list_shared_meetings**, **get_shared_meeting**, **search_shared_meetings**, and **read_share_link**.
-
-On a Claude Team or Enterprise plan, an owner adds the connector once and each member signs in with their own key. Treat the key like a password: shares stay encrypted on nootle.ai and only your key unlocks them. **Reset key** signs every AI app out.
-
-## Tools
+## Local server tools
 
 ### Meetings
 
@@ -91,6 +97,8 @@ Transcripts are also MCP resources at `nootle://meetings/{id}/transcript`.
 
 ## Troubleshooting
 
+- **The connector finds no meetings:** tick **Let AI connectors read this** in the meeting's Share menu, then click **Update link**.
+- **Sign-in rejects the key:** copy it again from Settings → Integrations → AI connector. After **Reset key**, use the new one.
 - **Nootle isn't under `/mcp`:** start a new Claude Code session. If you moved Nootle out of Applications, copy the command again so the path matches.
 - **The Nootle window opens instead:** update Nootle.
 - **No meetings come back:** record a meeting first.
