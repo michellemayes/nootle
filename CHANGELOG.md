@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.45.1] - 2026-12-03
+
+### CI
+
+- Cap GITHUB_TOKEN permissions in every workflow (#269) ([b6a7758](https://github.com/michellemayes/nootle/commit/b6a7758e702b35709dd4b6d2b881223e751eb3b0))
+
 ## [0.45.0] - 2026-12-03
 
 ### Bug Fixes
