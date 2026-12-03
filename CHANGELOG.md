@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.45.2] - 2026-12-03
+
+### Build
+
+- **deps:** Bump cookie (#268) ([bb65417](https://github.com/michellemayes/nootle/commit/bb6541750384d4e6662e23ffff0e1bee508bf4b7))
+
 ## [0.45.1] - 2026-12-03
 
 ### CI
