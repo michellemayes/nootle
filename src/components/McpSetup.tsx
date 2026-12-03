@@ -13,6 +13,8 @@ const DEFAULT_COMMAND: McpCommand = {
   args: ["mcp"],
 };
 
+const REMOTE_MCP_URL = "https://nootle.ai/mcp";
+
 // The command can't change while the app runs, so fetch it once.
 let commandPromise: Promise<McpCommand | null> | undefined;
 
@@ -24,6 +26,16 @@ function CodeSnippet({ title, code }: { title: string; code: string }) {
         <CopyButton variant="button" text={code} />
       </div>
       <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-xs leading-5">{code}</pre>
+    </div>
+  );
+}
+
+/** The hosted server for cloud AI apps, which reads only meetings shared to AI connectors. */
+export function RemoteMcpSetup() {
+  return (
+    <div className="space-y-4">
+      <CodeSnippet title="Server URL" code={REMOTE_MCP_URL} />
+      <CodeSnippet title="Claude Code" code={`claude mcp add --transport http nootle ${REMOTE_MCP_URL}`} />
     </div>
   );
 }

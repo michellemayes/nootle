@@ -82,16 +82,20 @@ const components: Components = {
 
 interface HelpArticleProps {
   content: string;
-  /** Rendered between the guide's opening paragraph and its first section. */
-  afterLead?: ReactNode;
+  /** Components placed where the guide has a line `@embed <name>`. */
+  embeds?: Record<string, ReactNode>;
 }
 
+const EMBED_LINE = /^@embed (\S+)$/m;
+
 /** A help guide set as a readable article, with an "On this page" outline that tracks scrolling. */
-export function HelpArticle({ content, afterLead }: HelpArticleProps) {
+export function HelpArticle({ content, embeds }: HelpArticleProps) {
   const [lead, body] = useMemo(() => {
     const end = content.indexOf("\n\n");
     return end === -1 ? [content, ""] : [content.slice(0, end), content.slice(end)];
   }, [content]);
+  // split() with a capture group alternates markdown and embed names.
+  const parts = useMemo(() => body.split(EMBED_LINE), [body]);
   const headings = useMemo(() => sectionHeadings(content), [content]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeId, setActiveId] = useState(headings[0]?.id);
@@ -131,12 +135,17 @@ export function HelpArticle({ content, afterLead }: HelpArticleProps) {
               {lead}
             </ReactMarkdown>
           </div>
-          {afterLead && <div className="my-8">{afterLead}</div>}
-          <div>
-            <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
-              {body}
-            </ReactMarkdown>
-          </div>
+          {parts.map((part, i) =>
+            i % 2 ? (
+              <div key={i} className="my-8">
+                {embeds?.[part]}
+              </div>
+            ) : (
+              <ReactMarkdown key={i} remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} components={components}>
+                {part}
+              </ReactMarkdown>
+            ),
+          )}
           <div className="h-16" />
         </article>
 
