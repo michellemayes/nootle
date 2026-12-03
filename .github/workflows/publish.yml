@@ -10,8 +10,10 @@ on:
       - "Casks/**"
   workflow_dispatch:
 
+# Read-only by default; only the jobs that create, publish or delete the
+# release, or push the cask bump, get write access.
 permissions:
-  contents: write
+  contents: read
 
 # One publish at a time, so two runs can't claim the same version. While one
 # runs, further pushes wait as a single pending run that each newer push
@@ -41,6 +43,8 @@ jobs:
         run: cd src-tauri && cargo test --features system-audio
 
   build:
+    permissions:
+      contents: write
     runs-on: macos-latest
     timeout-minutes: 45
     outputs:
@@ -191,6 +195,8 @@ jobs:
   # Publish the draft once both the build and the tests have passed. A draft
   # has no git tag yet, so publishing it is also what claims the version.
   release:
+    permissions:
+      contents: write
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -245,6 +251,8 @@ jobs:
   # run's draft for the same version starts clean. A timed-out job counts as
   # cancelled, which failure() misses.
   discard-draft:
+    permissions:
+      contents: write
     needs: [test, build]
     if: >-
       always() && needs.build.outputs.tag != '' &&

@@ -27,6 +27,15 @@ jobs:
       rust: ${{ steps.filter.outputs.rust }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      # Code scanning flags any workflow that doesn't cap its GITHUB_TOKEN.
+      - name: Require a top-level permissions block in every workflow
+        run: |
+          missing=$(grep -L '^permissions:' .github/workflows/*.yml || true)
+          if [ -n "$missing" ]; then
+            echo "::error::Add a top-level 'permissions:' block (least privilege, e.g. contents: read) to:"
+            echo "$missing"
+            exit 1
+          fi
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
         with:
