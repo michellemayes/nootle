@@ -145,6 +145,13 @@ jobs:
         run: pnpm install
       - name: Check formatting
         run: cd src-tauri && cargo fmt --check
+      - name: Keep TLS post-quantum (no native-tls or ring)
+        run: |
+          cd src-tauri
+          for crate in native-tls ring; do
+            found=$(cargo tree -e normal -i "$crate" --target all --all-features 2>/dev/null)
+            if [ -n "$found" ]; then echo "::error::$crate is back in the app's dependencies (docs/security.md)"; echo "$found"; exit 1; fi
+          done
       - name: Clippy (default features)
         run: cd src-tauri && cargo clippy --all-targets -- -D warnings
       - name: Clippy (system-audio)

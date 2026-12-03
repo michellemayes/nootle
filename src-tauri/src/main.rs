@@ -27,6 +27,7 @@ fn stdin_is_pipe() -> bool {
 }
 
 fn main() {
+    nootle_app_lib::http::install_tls_crypto();
     // The `nootle-cli` launcher runs this binary under that name, so the CLI
     // and the app share one copy of the code in Nootle.app.
     let arg0 = std::env::args_os().next();
