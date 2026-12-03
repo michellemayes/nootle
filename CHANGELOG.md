@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.45.0] - 2026-12-03
+
+### Bug Fixes
+
+- **site:** Stop the pricing page gsap crash (#266) ([d457a11](https://github.com/michellemayes/nootle/commit/d457a11749d9e6e83172c9d1ea8d4238760432e7))
+
+### Features
+
+- **security:** Use hybrid post-quantum TLS for every connection the app makes (#267) ([181455d](https://github.com/michellemayes/nootle/commit/181455dab5fe505907437f420502191df9726d90))
+
 ## [0.44.3] - 2026-12-02
 
 ### Bug Fixes
