@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.46.0] - 2026-12-04
+
+### Features
+
+- Log meetings in Salesforce from a workflow (#270) ([74cd09f](https://github.com/michellemayes/nootle/commit/74cd09f4caab7300789664ce98d15c62e00853c5))
+
 ## [0.45.2] - 2026-12-03
 
 ### Build
