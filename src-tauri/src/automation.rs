@@ -164,6 +164,21 @@ pub const CATALOG: &[IntegrationSpec] = &[
         }],
     },
     IntegrationSpec {
+        integration_type: "salesforce",
+        name: "Salesforce",
+        credential_fields: &[
+            field("domain", "My Domain URL (acme.my.salesforce.com)", true),
+            field("client_id", "External client app consumer key", true),
+            field("client_secret", "External client app consumer secret", true),
+        ],
+        actions: &[ActionSpec {
+            action_type: "log_tasks",
+            description:
+                "Log the meeting as a completed task on each calendar attendee who is a Salesforce contact or open lead",
+            config_fields: &[TEMPLATE_ID],
+        }],
+    },
+    IntegrationSpec {
         integration_type: "email",
         name: "Email",
         credential_fields: &[],

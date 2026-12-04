@@ -59,6 +59,16 @@ export const INTEGRATION_TYPES = [
     tokenUrl: "https://developers.hubspot.com/docs/api/private-apps",
     tokenHint: "In HubSpot, open Settings → Integrations → Private Apps, create an app with the crm.objects.contacts read and write scopes, and copy its access token.",
   },
+  {
+    type: "salesforce", name: "Salesforce",
+    fields: [
+      { key: "domain", label: "My Domain", placeholder: "acme.my.salesforce.com" },
+      { key: "client_id", label: "Key", placeholder: "Consumer key (3MVG9...)" },
+      { key: "client_secret", label: "Secret", placeholder: "Consumer secret" },
+    ],
+    tokenUrl: "https://developer.salesforce.com/blogs/2023/03/using-the-client-credentials-flow-for-easier-api-authentication",
+    tokenHint: "In Setup → External Client App Manager, create an app with the api scope and the client credentials flow on. Under its policies, pick a run-as user who can read contacts and leads and create tasks, then copy the consumer key and secret.",
+  },
   { type: "email", name: "Email", fields: [] },
   { type: "obsidian", name: "Obsidian", fields: [{ key: "vault_path", label: "Vault path", placeholder: "/path/to/vault" }] },
 ] as const;
@@ -91,6 +101,9 @@ export const ACTION_TYPES_BY_INTEGRATION: Record<string, { value: string; label:
     { key: "description_prompt", label: "Description prompt", placeholder: "Describe what info should be in each task (e.g. 'Include the action item, why it matters, and any related decisions')", required: false },
   ] }],
   hubspot: [{ value: "log_notes", label: "Log notes on contacts", configFields: [
+    { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },
+  ] }],
+  salesforce: [{ value: "log_tasks", label: "Log tasks on contacts and leads", configFields: [
     { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },
   ] }],
   email: [{ value: "generate_draft", label: "Generate draft", configFields: [
