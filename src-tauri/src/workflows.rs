@@ -75,6 +75,16 @@ pub async fn execute_workflow(
                 )
                 .await
         }
+        "salesforce" => {
+            SalesforceApi::from_integration(integration)?
+                .log_task(
+                    &context.attendees,
+                    &context.meeting_title,
+                    &context.meeting_date,
+                    &render_default_summary_body(context),
+                )
+                .await
+        }
         other => Err(format!("Unknown integration type: {other}")),
     }
 }
@@ -1062,11 +1072,86 @@ async fn execute_asana(
     })
 }
 
-/// A HubSpot contact a note is logged on.
+/// A CRM contact or lead a meeting is logged on.
 #[derive(Debug, PartialEq)]
-struct HubSpotContact {
+struct CrmPerson {
     id: String,
     name: String,
+}
+
+fn no_attendees(crm: &str) -> String {
+    format!("This meeting has no calendar attendees to find in {crm}.")
+}
+
+/// The people on record for `attendees`, each once, found by `find`. Fails
+/// when there are no attendees or none of them is on record as `records`.
+async fn people_on_record<F, Fut>(
+    attendees: &[String],
+    crm: &str,
+    records: &str,
+    mut find: F,
+) -> std::result::Result<Vec<CrmPerson>, String>
+where
+    F: FnMut(String) -> Fut,
+    Fut: std::future::Future<Output = std::result::Result<Option<CrmPerson>, String>>,
+{
+    if attendees.is_empty() {
+        return Err(no_attendees(crm));
+    }
+    let mut people: Vec<CrmPerson> = Vec::new();
+    for attendee in attendees {
+        if let Some(person) = find(attendee.trim().to_string()).await? {
+            if !people.iter().any(|p| p.id == person.id) {
+                people.push(person);
+            }
+        }
+    }
+    if people.is_empty() {
+        return Err(format!(
+            "None of this meeting's attendees are {records}: {}",
+            attendees.join(", ")
+        ));
+    }
+    Ok(people)
+}
+
+fn names(people: Vec<CrmPerson>) -> String {
+    people
+        .into_iter()
+        .map(|p| p.name)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// When the meeting started, or now when its start can't be read.
+fn meeting_start(date: &str) -> chrono::DateTime<chrono::Local> {
+    chrono::DateTime::parse_from_rfc3339(date)
+        .map(|d| d.with_timezone(&chrono::Local))
+        .unwrap_or_else(|_| chrono::Local::now())
+}
+
+/// Sends a CRM request and reads its JSON reply, explaining a refusal with
+/// `refused`.
+async fn send_crm(
+    request: reqwest::RequestBuilder,
+    crm: &str,
+    refused: &str,
+) -> std::result::Result<serde_json::Value, String> {
+    let resp = request
+        .send()
+        .await
+        .map_err(|e| format!("{crm} API error: {e}"))?;
+    match resp.status() {
+        s if s.is_success() => resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse {crm} response: {e}")),
+        reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN => Err(refused.into()),
+        _ => Err(format!(
+            "{crm} error: {}",
+            resp.text().await.unwrap_or_default()
+        )),
+    }
 }
 
 /// HubSpot's CRM API with a private app's access token.
@@ -1093,34 +1178,20 @@ impl HubSpotApi {
         path: &str,
         body: serde_json::Value,
     ) -> std::result::Result<serde_json::Value, String> {
-        let resp = crate::http::CLIENT
-            .post(format!("{}{path}", self.base))
-            .bearer_auth(&self.token)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("HubSpot API error: {e}"))?;
-        match resp.status() {
-            s if s.is_success() => resp
-                .json()
-                .await
-                .map_err(|e| format!("Failed to parse HubSpot response: {e}")),
-            reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN => Err(
-                "HubSpot turned down the token. Check that the private app has the contacts read and write scopes.".into(),
-            ),
-            _ => Err(format!(
-                "HubSpot error: {}",
-                resp.text().await.unwrap_or_default()
-            )),
-        }
+        send_crm(
+            crate::http::CLIENT
+                .post(format!("{}{path}", self.base))
+                .bearer_auth(&self.token)
+                .json(&body),
+            "HubSpot",
+            "HubSpot turned down the token. Check that the private app has the contacts read and write scopes.",
+        )
+        .await
     }
 
     /// The contact for a calendar attendee: by email when the attendee is
     /// one, otherwise the contact whose full name matches exactly.
-    async fn find_contact(
-        &self,
-        attendee: &str,
-    ) -> std::result::Result<Option<HubSpotContact>, String> {
+    async fn find_contact(&self, attendee: &str) -> std::result::Result<Option<CrmPerson>, String> {
         let attendee = attendee.trim();
         let properties = ["firstname", "lastname", "email"];
         let by_email = attendee.contains('@');
@@ -1148,7 +1219,7 @@ impl HubSpotApi {
                 .trim()
                 .to_string();
                 let matches = by_email || name.eq_ignore_ascii_case(attendee);
-                matches.then(|| HubSpotContact {
+                matches.then(|| CrmPerson {
                     id: c["id"].as_str().unwrap_or_default().to_string(),
                     name: if name.is_empty() {
                         attendee.to_string()
@@ -1171,26 +1242,11 @@ impl HubSpotApi {
     ) -> std::result::Result<WorkflowResult, String> {
         /// HubSpot's association type for a note on a contact.
         const NOTE_TO_CONTACT: u32 = 202;
-        if attendees.is_empty() {
-            return Err("This meeting has no calendar attendees to find in HubSpot.".into());
-        }
-        let mut contacts: Vec<HubSpotContact> = Vec::new();
-        for attendee in attendees {
-            if let Some(contact) = self.find_contact(attendee).await? {
-                if !contacts.iter().any(|c| c.id == contact.id) {
-                    contacts.push(contact);
-                }
-            }
-        }
-        if contacts.is_empty() {
-            return Err(format!(
-                "None of this meeting's attendees are HubSpot contacts: {}",
-                attendees.join(", ")
-            ));
-        }
-        let timestamp = chrono::DateTime::parse_from_rfc3339(meeting_date)
-            .map(|d| d.timestamp_millis())
-            .unwrap_or_else(|_| chrono::Utc::now().timestamp_millis());
+        let contacts = people_on_record(attendees, "HubSpot", "HubSpot contacts", |a| async move {
+            self.find_contact(&a).await
+        })
+        .await?;
+        let timestamp = meeting_start(meeting_date).timestamp_millis();
         let body = format!(
             "<h2>{}</h2>{}",
             xhtml_text(meeting_title),
@@ -1213,9 +1269,8 @@ impl HubSpotApi {
             }),
         )
         .await?;
-        let names: Vec<_> = contacts.into_iter().map(|c| c.name).collect();
         Ok(WorkflowResult {
-            message: format!("Logged a note in HubSpot on {}", names.join(", ")),
+            message: format!("Logged a note in HubSpot on {}", names(contacts)),
             output: None,
         })
     }
@@ -1246,6 +1301,202 @@ pub async fn log_hubspot_note(
         .log_note(&attendees, &meeting.title, &meeting.start_time, markdown)
         .await
         .map(|r| r.message)
+}
+
+/// Salesforce's REST API through an external client app's client
+/// credentials flow, which signs in as the app's run-as user.
+struct SalesforceApi {
+    base: String,
+    client_id: String,
+    client_secret: String,
+}
+
+/// Quotes `text` as a SOQL string literal.
+fn soql_string(text: &str) -> String {
+    format!("'{}'", text.replace('\\', "\\\\").replace('\'', "\\'"))
+}
+
+impl SalesforceApi {
+    const VERSION: &'static str = "v62.0";
+
+    fn from_integration(integration: &crate::db::Integration) -> std::result::Result<Self, String> {
+        let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
+            .map_err(|e| format!("Invalid credentials: {e}"))?;
+        let field = |key: &str, label: &str| {
+            creds[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(String::from)
+                .ok_or(format!("Missing {label} in Salesforce credentials"))
+        };
+        let domain = field("domain", "My Domain URL")?;
+        let base = if domain.contains("://") {
+            domain
+        } else {
+            format!("https://{domain}")
+        };
+        Ok(Self {
+            base: base.trim_end_matches('/').to_string(),
+            client_id: field("client_id", "consumer key")?,
+            client_secret: field("client_secret", "consumer secret")?,
+        })
+    }
+
+    /// Signs in, returning the instance URL and access token.
+    async fn sign_in(&self) -> std::result::Result<(String, String), String> {
+        let form = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("grant_type", "client_credentials")
+            .append_pair("client_id", &self.client_id)
+            .append_pair("client_secret", &self.client_secret)
+            .finish();
+        let resp = crate::http::CLIENT
+            .post(format!("{}/services/oauth2/token", self.base))
+            .header(
+                reqwest::header::CONTENT_TYPE,
+                "application/x-www-form-urlencoded",
+            )
+            .body(form)
+            .send()
+            .await
+            .map_err(|e| format!("Salesforce sign-in error: {e}"))?;
+        let ok = resp.status().is_success();
+        let body: serde_json::Value = resp.json().await.unwrap_or_default();
+        if !ok {
+            return Err(format!(
+                "Salesforce turned down the consumer key and secret: {}. Check that the client credentials flow is on and has a run-as user.",
+                body["error_description"].as_str().unwrap_or("no reason given")
+            ));
+        }
+        let token = body["access_token"]
+            .as_str()
+            .ok_or("Salesforce sent no access token")?;
+        let instance = body["instance_url"].as_str().unwrap_or(&self.base);
+        Ok((
+            instance.trim_end_matches('/').to_string(),
+            token.to_string(),
+        ))
+    }
+
+    async fn send(
+        request: reqwest::RequestBuilder,
+    ) -> std::result::Result<serde_json::Value, String> {
+        send_crm(
+            request,
+            "Salesforce",
+            "Salesforce turned down the request. Check that the run-as user can read contacts and leads and create tasks.",
+        )
+        .await
+    }
+
+    /// The contact, or failing that the open lead, for a calendar attendee:
+    /// by email when the attendee is one, otherwise by exact full name.
+    async fn find_person(
+        instance: &str,
+        token: &str,
+        attendee: &str,
+    ) -> std::result::Result<Option<CrmPerson>, String> {
+        let field = if attendee.contains('@') {
+            "Email"
+        } else {
+            "Name"
+        };
+        for (object, extra) in [("Contact", ""), ("Lead", " AND IsConverted = false")] {
+            let soql = format!(
+                "SELECT Id, Name FROM {object} WHERE {field} = {}{extra} LIMIT 1",
+                soql_string(attendee)
+            );
+            let found = Self::send(
+                crate::http::CLIENT
+                    .get(format!("{instance}/services/data/{}/query", Self::VERSION))
+                    .bearer_auth(token)
+                    .query(&[("q", soql)]),
+            )
+            .await?;
+            if let Some(record) = found["records"].as_array().and_then(|r| r.first()) {
+                let id = record["Id"].as_str().unwrap_or_default();
+                if !id.is_empty() {
+                    return Ok(Some(CrmPerson {
+                        id: id.to_string(),
+                        name: record["Name"].as_str().unwrap_or(attendee).to_string(),
+                    }));
+                }
+            }
+        }
+        Ok(None)
+    }
+
+    /// Logs the meeting as a completed task, dated by its start, on every
+    /// attendee who is a contact or an open lead.
+    async fn log_task(
+        &self,
+        attendees: &[String],
+        meeting_title: &str,
+        meeting_date: &str,
+        markdown: &str,
+    ) -> std::result::Result<WorkflowResult, String> {
+        if attendees.is_empty() {
+            return Err(no_attendees("Salesforce"));
+        }
+        let (instance, token) = self.sign_in().await?;
+        let people = people_on_record(
+            attendees,
+            "Salesforce",
+            "Salesforce contacts or leads",
+            |a| {
+                let (instance, token) = (&instance, &token);
+                async move { Self::find_person(instance, token, &a).await }
+            },
+        )
+        .await?;
+        let date = meeting_start(meeting_date).format("%Y-%m-%d").to_string();
+        let subject: String = format!("Meeting: {meeting_title}")
+            .chars()
+            .take(255)
+            .collect();
+        let description: String = markdown.chars().take(32_000).collect();
+        let records: Vec<_> = people
+            .iter()
+            .map(|p| {
+                serde_json::json!({
+                    "attributes": { "type": "Task" },
+                    "Subject": subject,
+                    "Description": description,
+                    "ActivityDate": date,
+                    "Status": "Completed",
+                    "WhoId": p.id,
+                })
+            })
+            .collect();
+        let created = Self::send(
+            crate::http::CLIENT
+                .post(format!(
+                    "{instance}/services/data/{}/composite/sobjects",
+                    Self::VERSION
+                ))
+                .bearer_auth(&token)
+                .json(&serde_json::json!({ "allOrNone": true, "records": records })),
+        )
+        .await?;
+        let failed: Vec<_> = created
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|r| r["success"] == false)
+            .flat_map(|r| r["errors"].as_array().cloned().unwrap_or_default())
+            .filter_map(|e| e["message"].as_str().map(String::from))
+            .collect();
+        if !failed.is_empty() {
+            return Err(format!(
+                "Salesforce didn't log the meeting: {}",
+                failed.join("; ")
+            ));
+        }
+        Ok(WorkflowResult {
+            message: format!("Logged the meeting in Salesforce on {}", names(people)),
+            output: None,
+        })
+    }
 }
 
 pub(crate) fn sanitize_filename(name: &str) -> String {
@@ -1756,6 +2007,110 @@ mod tests {
             .log_note(&["Pat Doe".to_string()], "Kickoff", "", "x")
             .await;
         assert!(missing.unwrap_err().contains("Pat Doe"));
+    }
+
+    fn salesforce(base: &str) -> SalesforceApi {
+        SalesforceApi {
+            base: base.into(),
+            client_id: "key-1".into(),
+            client_secret: "secret-1".into(),
+        }
+    }
+
+    #[tokio::test]
+    async fn salesforce_tasks_go_on_attendees_who_are_contacts_or_leads() {
+        let (api, requests) = crate::test_http::serve(vec![
+            (200, r#"{"access_token": "tok-1"}"#),
+            (200, r#"{"records": [{"Id": "003A", "Name": "Dana O'Kim"}]}"#),
+            (200, r#"{"records": []}"#),
+            (200, r#"{"records": [{"Id": "00QB", "Name": "Lee Park"}]}"#),
+            (200, r#"{"records": []}"#),
+            (200, r#"{"records": []}"#),
+            (
+                200,
+                r#"[{"id": "00TA", "success": true, "errors": []}, {"id": "00TB", "success": true, "errors": []}]"#,
+            ),
+        ])
+        .await;
+        let context = hubspot_context(&["Dana O'Kim", "lee@acme.com", "Sam"]);
+        let result = salesforce(&api)
+            .log_task(
+                &context.attendees,
+                &context.meeting_title,
+                &context.meeting_date,
+                &render_default_summary_body(&context),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            result.message,
+            "Logged the meeting in Salesforce on Dana O'Kim, Lee Park"
+        );
+
+        let requests = requests.await.unwrap();
+        assert!(requests[0].starts_with("POST /services/oauth2/token "));
+        assert!(requests[0]
+            .contains("grant_type=client_credentials&client_id=key-1&client_secret=secret-1"));
+        assert!(requests[1].contains("authorization: Bearer tok-1"));
+        assert!(requests[1].contains("FROM+Contact+WHERE+Name+%3D+%27Dana+O%5C%27Kim%27"));
+        assert!(
+            requests[3].contains("FROM+Lead+WHERE+Email+%3D+%27lee%40acme.com%27+AND+IsConverted")
+        );
+        let task = &requests[6];
+        assert!(task.starts_with("POST /services/data/v62.0/composite/sobjects "));
+        assert!(task.contains(r#""allOrNone":true"#) && task.contains(r#""type":"Task""#));
+        assert!(task.contains(r#""WhoId":"003A""#) && task.contains(r#""WhoId":"00QB""#));
+        assert!(task.contains(r#""Subject":"Meeting: Renewal call""#));
+        assert!(task.contains(r#""ActivityDate":"2026-11-20""#));
+        assert!(task.contains(r#""Status":"Completed""#));
+        assert!(task.contains("## Decisions\\n- Renew for a year"));
+    }
+
+    #[tokio::test]
+    async fn salesforce_needs_credentials_and_an_attendee_on_record() {
+        let none = salesforce("http://127.0.0.1:9")
+            .log_task(&[], "Kickoff", "", "x")
+            .await;
+        assert!(none.unwrap_err().contains("no calendar attendees"));
+
+        let (api, _requests) = crate::test_http::serve(vec![(
+            400,
+            r#"{"error": "invalid_client", "error_description": "invalid client credentials"}"#,
+        )])
+        .await;
+        let refused = salesforce(&api)
+            .log_task(&["Pat Doe".to_string()], "Kickoff", "", "x")
+            .await;
+        assert!(refused.unwrap_err().contains("invalid client credentials"));
+
+        let (api, _requests) = crate::test_http::serve(vec![
+            (200, r#"{"access_token": "t"}"#),
+            (200, r#"{"records": []}"#),
+            (200, r#"{"records": []}"#),
+        ])
+        .await;
+        let missing = salesforce(&api)
+            .log_task(&["Pat Doe".to_string()], "Kickoff", "", "x")
+            .await;
+        assert!(missing.unwrap_err().contains("Pat Doe"));
+    }
+
+    #[test]
+    fn salesforce_credentials_accept_a_bare_domain() {
+        let integration = |creds: &str| crate::db::Integration {
+            id: "i".into(),
+            integration_type: "salesforce".into(),
+            name: "CRM".into(),
+            credentials_json: creds.into(),
+            created_at: String::new(),
+        };
+        let api = SalesforceApi::from_integration(&integration(
+            r#"{"domain": "acme.my.salesforce.com/", "client_id": "k", "client_secret": "s"}"#,
+        ))
+        .unwrap();
+        assert_eq!(api.base, "https://acme.my.salesforce.com");
+        let missing = SalesforceApi::from_integration(&integration(r#"{"domain": "acme"}"#));
+        assert!(missing.err().unwrap().contains("consumer key"));
     }
 
     #[test]

@@ -51,7 +51,7 @@ Recording, transcription, summaries, search, sharing, the CLI and the MCP server
 - **Your notes, expanded.** Jot shorthand while recording, and highlight the moments that matter in one click (⌘⇧H). Nootle fills your notes out from the transcript afterwards, and summaries give your highlights extra attention.
 - **Note suggestions.** As you write notes, during the call or after, the model you picked suggests how each line goes on from what was said, with sub-points nested under it. Press Tab to take it.
 - **Snapshots.** Captures shared slides and screens into your notes, and reads the text on them. They line up in a filmstrip as the meeting records, so you can look back at a slide without waiting for it to end. Summaries cite slides as clickable thumbnails, and a slide recap says what was said while each was up.
-- **Workflows.** *(Pro)* Send recaps and action items to Slack, Notion, Linear, GitHub, Asana, Confluence, Obsidian, or email, and log them as notes on the HubSpot contacts you met with.
+- **Workflows.** *(Pro)* Send recaps and action items to Slack, Notion, Linear, GitHub, Asana, Confluence, Obsidian, or email, and log them on the HubSpot or Salesforce contacts you met with.
 - **Share links.** End-to-end encrypted `nootle.ai` links to a meeting's notes.
 - **AI connector.** *(Pro)* Claude, ChatGPT and other cloud AI apps connect to `nootle.ai/mcp` and read the shared meetings you pick. Each person signs in with their own key, so it works for Claude Team workspaces too.
 - **Continue in Claude.** One click opens a meeting in Claude, ChatGPT, Codex, Perplexity, or any app that takes a prompt in a link, with your own icon if you like.
