@@ -3,7 +3,7 @@
 //! labels, action items, summaries, speakers, timeline comments), files a
 //! Linear issue when Linear is connected, or adds a page to Notion or
 //! Confluence when a workflow for it names where pages go, or logs a note on
-//! the meeting's attendees in HubSpot when HubSpot is connected. The library-wide
+//! the meeting's attendees in HubSpot or Salesforce when either is connected. The library-wide
 //! Ask view can do the sending part too, through `outbound_guide` and
 //! `send_requested`.
 //!
@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{AnnotationKind, Database, NewMeetingAnnotation};
 use crate::llm::{ChatMessage, LlmRegistry};
 use crate::ops;
-use crate::workflows::Wiki;
+use crate::workflows::{Crm, Wiki};
 
 /// The fence that opens a block of changes in the model's reply.
 const ACTIONS_FENCE: &str = "```nootle-actions";
@@ -89,6 +89,9 @@ pub enum ChatAction {
         markdown: String,
     },
     LogHubspotNote {
+        markdown: String,
+    },
+    LogSalesforceTask {
         markdown: String,
     },
 }
@@ -261,13 +264,27 @@ Linear is connected. When the user asks for an issue or ticket ("file that in Li
 
 Nootle files it in their default Linear team and links it under your reply."###;
 
-const HUBSPOT_GUIDE: &str = r###"## Notes in HubSpot
+/// How to log the meeting in `crm`.
+fn crm_guide(crm: Crm) -> String {
+    let name = crm.name();
+    let (action, what, on) = match crm {
+        Crm::HubSpot => ("log_hubspot_note", "one note", "HubSpot contact"),
+        Crm::Salesforce => (
+            "log_salesforce_task",
+            "a completed task",
+            "Salesforce contact or open lead",
+        ),
+    };
+    format!(
+        r###"## Logging in {name}
 
-HubSpot is connected. When the user asks to log or save something in HubSpot or their CRM ("log this call in HubSpot", "put the next steps on their HubSpot record"), add this to the block once:
+{name} is connected. When the user asks to log or save something in {name} or their CRM ("log this call in {name}", "put the next steps on their {name} record"), add this to the block once:
 
-  {"action": "log_hubspot_note", "markdown": "the note as Markdown (short headings, bullet lists), written from what was discussed"}
+  {{"action": "{action}", "markdown": "the note as Markdown (short headings, bullet lists), written from what was discussed"}}
 
-Nootle logs it as one note, titled with the meeting's name, on each calendar attendee who is a HubSpot contact, and says who under your reply."###;
+Nootle logs it as {what}, titled with the meeting's name, on each calendar attendee who is a {on}, and says who under your reply."###
+    )
+}
 
 /// How to add a page to `wiki`, which a workflow already writes pages to.
 fn wiki_guide(wiki: Wiki) -> String {
@@ -323,12 +340,16 @@ fn outbound_tools(db: &Database) -> Vec<String> {
 }
 
 /// What can be sent from inside a meeting: everything the library-wide Ask
-/// can send, plus HubSpot notes, which go on the meeting's attendees.
+/// can send, plus CRM logging, which goes on the meeting's attendees.
 fn meeting_tools(db: &Database) -> Vec<String> {
     let mut tools = outbound_tools(db);
-    let hubspot = matches!(db.get_integration_by_type("hubspot"), Ok(Some(_)));
-    if hubspot && ensure_may_act(db).is_ok() {
-        tools.push(HUBSPOT_GUIDE.to_string());
+    if ensure_may_act(db).is_ok() {
+        tools.extend(
+            [Crm::HubSpot, Crm::Salesforce]
+                .into_iter()
+                .filter(|c| c.is_connected(db))
+                .map(crm_guide),
+        );
     }
     tools
 }
@@ -594,7 +615,10 @@ async fn run(
             return send(db, linear, action, &source_note(db, meeting_id)?).await;
         }
         ChatAction::LogHubspotNote { markdown } => {
-            return log_hubspot_note(db, meeting_id, &markdown).await;
+            return log_in_crm(db, Crm::HubSpot, meeting_id, &markdown).await;
+        }
+        ChatAction::LogSalesforceTask { markdown } => {
+            return log_in_crm(db, Crm::Salesforce, meeting_id, &markdown).await;
         }
     };
     Ok(Done {
@@ -622,8 +646,8 @@ async fn send(
         ChatAction::CreateConfluencePage { title, markdown } => {
             create_wiki_page(db, note, Wiki::Confluence, &title, &markdown).await
         }
-        ChatAction::LogHubspotNote { .. } => {
-            bail!("HubSpot notes go on a meeting's attendees, so log them from Ask Nootle inside that meeting")
+        ChatAction::LogHubspotNote { .. } | ChatAction::LogSalesforceTask { .. } => {
+            bail!("CRM logging goes on a meeting's attendees, so log it from Ask Nootle inside that meeting")
         }
         _ => bail!("Changes to a meeting only work in Ask Nootle inside that meeting"),
     }
@@ -702,15 +726,14 @@ async fn create_wiki_page(
     })
 }
 
-/// Logs `markdown` as a note on the meeting's attendees who are HubSpot
-/// contacts.
-async fn log_hubspot_note(db: &Database, meeting_id: &str, markdown: &str) -> Result<Done> {
+/// Logs `markdown` in `crm` on the meeting's attendees it has on record.
+async fn log_in_crm(db: &Database, crm: Crm, meeting_id: &str, markdown: &str) -> Result<Done> {
     let markdown = markdown.trim();
     if markdown.is_empty() {
-        bail!("Skipped an empty HubSpot note");
+        bail!("Skipped an empty {} entry", crm.name());
     }
     ensure_may_act(db).map_err(|e| anyhow!(e))?;
-    let summary = crate::workflows::log_hubspot_note(db, meeting_id, markdown)
+    let summary = crate::workflows::log_in_crm(db, crm, meeting_id, markdown)
         .await
         .map_err(|e| anyhow!(e))?;
     Ok(Done {
@@ -1009,9 +1032,9 @@ mod tests {
 
         let db = Database::new_in_memory().unwrap();
         let id = meeting(&db);
-        let empty = log_hubspot_note(&db, &id, " ").await;
+        let empty = log_in_crm(&db, Crm::HubSpot, &id, " ").await;
         assert!(empty.unwrap_err().to_string().contains("empty"));
-        let unconnected = log_hubspot_note(&db, &id, "- Send pricing").await;
+        let unconnected = log_in_crm(&db, Crm::HubSpot, &id, "- Send pricing").await;
         assert!(unconnected
             .unwrap_err()
             .to_string()
@@ -1019,7 +1042,7 @@ mod tests {
 
         db.create_integration("hubspot", "CRM", r#"{"token": "pat-1"}"#)
             .unwrap();
-        let no_attendees = log_hubspot_note(&db, &id, "- Send pricing").await;
+        let no_attendees = log_in_crm(&db, Crm::HubSpot, &id, "- Send pricing").await;
         assert!(no_attendees
             .unwrap_err()
             .to_string()
@@ -1031,6 +1054,39 @@ mod tests {
             "",
         )
         .await;
-        assert!(outcomes[0].summary.contains("HubSpot notes go on"));
+        assert!(outcomes[0].summary.contains("CRM logging goes on"));
+    }
+
+    #[tokio::test]
+    async fn salesforce_is_offered_inside_a_meeting_once_connected() {
+        let db = Database::new_in_memory().unwrap();
+        let offers = |db: &Database| actions_guide(db).contains("log_salesforce_task");
+        assert!(!offers(&db));
+
+        db.create_integration(
+            "salesforce",
+            "CRM",
+            r#"{"domain": "acme.my.salesforce.com", "client_id": "k", "client_secret": "s"}"#,
+        )
+        .unwrap();
+        assert!(offers(&db));
+        assert!(!actions_guide(&db).contains("log_hubspot_note"));
+        assert!(outbound_guide(&db).is_none());
+
+        let (_, actions) = split_actions(
+            "```nootle-actions\n[{\"action\": \"log_salesforce_task\", \"markdown\": \"- Send pricing\"}]\n```",
+        );
+        assert_eq!(
+            actions[0].as_ref().unwrap(),
+            &ChatAction::LogSalesforceTask {
+                markdown: "- Send pricing".into()
+            }
+        );
+        let id = meeting(&db);
+        let no_attendees = log_in_crm(&db, Crm::Salesforce, &id, "- Send pricing").await;
+        assert!(no_attendees
+            .unwrap_err()
+            .to_string()
+            .contains("no calendar attendees to find in Salesforce"));
     }
 }
