@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.47.0] - 2026-12-05
+
+### Features
+
+- Let Ask Nootle log meetings in Salesforce (#271) ([8b68da4](https://github.com/michellemayes/nootle/commit/8b68da43fd22d66e893bdf149ce8ffbdceb33e9f))
+
 ## [0.46.0] - 2026-12-04
 
 ### Features
