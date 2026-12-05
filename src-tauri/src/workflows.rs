@@ -65,25 +65,20 @@ pub async fn execute_workflow(
             execute_asana(workflow, integration, context, llm, llm_provider, llm_model).await
         }
         "obsidian" => execute_obsidian(workflow, integration, context).await,
-        "hubspot" => {
-            HubSpotApi::from_integration(integration)?
-                .log_note(
-                    &context.attendees,
-                    &context.meeting_title,
-                    &context.meeting_date,
-                    &render_default_summary_body(context),
-                )
-                .await
-        }
-        "salesforce" => {
-            SalesforceApi::from_integration(integration)?
-                .log_task(
-                    &context.attendees,
-                    &context.meeting_title,
-                    &context.meeting_date,
-                    &render_default_summary_body(context),
-                )
-                .await
+        "hubspot" | "salesforce" => {
+            let crm = if integration.integration_type == "hubspot" {
+                Crm::HubSpot
+            } else {
+                Crm::Salesforce
+            };
+            crm.log(
+                integration,
+                &context.attendees,
+                &context.meeting_title,
+                &context.meeting_date,
+                &render_default_summary_body(context),
+            )
+            .await
         }
         other => Err(format!("Unknown integration type: {other}")),
     }
@@ -1284,23 +1279,82 @@ fn meeting_attendees(db: &crate::db::Database, meeting_id: &str) -> anyhow::Resu
         .unwrap_or_default())
 }
 
-/// Logs `markdown` as a note on the meeting's attendees who are contacts in
-/// the connected HubSpot, and says who it went on.
-pub async fn log_hubspot_note(
+/// A CRM that meetings are logged on, against the attendees it has on
+/// record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Crm {
+    HubSpot,
+    Salesforce,
+}
+
+impl Crm {
+    pub fn name(self) -> &'static str {
+        match self {
+            Crm::HubSpot => "HubSpot",
+            Crm::Salesforce => "Salesforce",
+        }
+    }
+
+    fn integration_type(self) -> &'static str {
+        match self {
+            Crm::HubSpot => "hubspot",
+            Crm::Salesforce => "salesforce",
+        }
+    }
+
+    pub fn is_connected(self, db: &crate::db::Database) -> bool {
+        matches!(
+            db.get_integration_by_type(self.integration_type()),
+            Ok(Some(_))
+        )
+    }
+
+    async fn log(
+        self,
+        integration: &crate::db::Integration,
+        attendees: &[String],
+        meeting_title: &str,
+        meeting_date: &str,
+        markdown: &str,
+    ) -> std::result::Result<WorkflowResult, String> {
+        match self {
+            Crm::HubSpot => {
+                HubSpotApi::from_integration(integration)?
+                    .log_note(attendees, meeting_title, meeting_date, markdown)
+                    .await
+            }
+            Crm::Salesforce => {
+                SalesforceApi::from_integration(integration)?
+                    .log_task(attendees, meeting_title, meeting_date, markdown)
+                    .await
+            }
+        }
+    }
+}
+
+/// Logs `markdown` in the connected `crm` on the meeting's attendees it has
+/// on record, and says who it went on.
+pub async fn log_in_crm(
     db: &crate::db::Database,
+    crm: Crm,
     meeting_id: &str,
     markdown: &str,
 ) -> std::result::Result<String, String> {
     let integration = db
-        .get_integration_by_type("hubspot")
+        .get_integration_by_type(crm.integration_type())
         .map_err(|e| e.to_string())?
-        .ok_or("Connect HubSpot in Settings first")?;
+        .ok_or(format!("Connect {} in Settings first", crm.name()))?;
     let meeting = db.get_meeting(meeting_id).map_err(|e| e.to_string())?;
     let attendees = meeting_attendees(db, meeting_id).map_err(|e| e.to_string())?;
-    HubSpotApi::from_integration(&integration)?
-        .log_note(&attendees, &meeting.title, &meeting.start_time, markdown)
-        .await
-        .map(|r| r.message)
+    crm.log(
+        &integration,
+        &attendees,
+        &meeting.title,
+        &meeting.start_time,
+        markdown,
+    )
+    .await
+    .map(|r| r.message)
 }
 
 /// Salesforce's REST API through an external client app's client
