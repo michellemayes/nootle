@@ -109,7 +109,7 @@ const groups: { heading: string; items: { title: string; body: string }[] }[] = 
   {
     heading: "Act and own",
     items: [
-      { title: "Workflows", body: "Send summaries and tasks to Slack, Notion, Confluence, Linear, GitHub, Asana, Obsidian, or email." },
+      { title: "Workflows", body: "Send summaries and tasks to Slack, Notion, Confluence, Linear, GitHub, Asana, HubSpot, Salesforce, Obsidian, or email." },
       { title: "Templates", body: "Summary formats for 1:1s, standups, or interviews that run on their own." },
       { title: "MCP server and CLI", body: "Let Claude Code and other agents read meetings and set up automations." },
       { title: "Private share links", body: "Share a meeting's notes with a link. They're end-to-end encrypted on your Mac, so only people with the link can read them, not even nootle.ai." },
