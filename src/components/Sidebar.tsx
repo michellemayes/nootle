@@ -26,24 +26,25 @@ export function Sidebar() {
 
   return (
     <aside
-      className={cn("group/sidebar flex flex-col bg-sidebar backdrop-blur-xl backdrop-saturate-[1.8] border-r border-sidebar-border transition-[width] duration-200 ease-out", isCompact ? "w-12" : "w-60")}
+      className={cn("flex flex-col bg-sidebar backdrop-blur-xl backdrop-saturate-[1.8] border-r border-sidebar-border transition-[width] duration-200 ease-out", isCompact ? "w-12" : "w-60")}
     >
-      {/* Logo. Also a window drag handle; the logo and name ignore clicks so they reach it. */}
-      <div data-tauri-drag-region className={cn("relative flex items-center px-5 pt-10 pb-4", isCompact ? "justify-center px-2" : "gap-2")}>
-        <NootleLogo className="pointer-events-none h-8 w-8 shrink-0 text-primary" aria-label="Nootle" />
-        {!isCompact && <span className="pointer-events-none text-lg font-semibold tracking-tight">Nootle</span>}
-        {!isAutoCompact && (
-          <button
-            onClick={toggleCollapsed}
-            aria-label={isCompact ? "Expand sidebar" : "Collapse sidebar"}
-            className={cn(
-              "rounded-md p-1 text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors",
-              isCompact ? "absolute right-1 top-10 opacity-0 group-hover/sidebar:opacity-100 transition-opacity" : "ml-auto",
-            )}
-            title={isCompact ? "Expand sidebar" : "Collapse sidebar"}
-          >
-            {isCompact ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-          </button>
+      {/* Window drag handle. The static logo and name ignore clicks so they reach it; when collapsed by hand, the logo is the expand button. */}
+      <div data-tauri-drag-region className={cn("flex items-center px-5 pt-10 pb-4", isCompact ? "justify-center px-2" : "gap-2")}>
+        {isCompact && !isAutoCompact ? (
+          <Button variant="ghost" size="icon-sm" onClick={toggleCollapsed} title="Expand sidebar" className="group/expand grid place-items-center text-muted-foreground">
+            <NootleLogo className="col-start-1 row-start-1 size-8 text-primary transition-opacity duration-150 group-hover/expand:opacity-0 group-focus-visible/expand:opacity-0" />
+            <PanelLeftOpen className="col-start-1 row-start-1 size-4 opacity-0 transition-opacity duration-150 group-hover/expand:opacity-100 group-focus-visible/expand:opacity-100" />
+          </Button>
+        ) : (
+          <NootleLogo className="pointer-events-none size-8 shrink-0 text-primary" aria-label="Nootle" />
+        )}
+        {!isCompact && (
+          <>
+            <span className="pointer-events-none text-lg font-semibold tracking-tight">Nootle</span>
+            <Button variant="ghost" size="icon-sm" onClick={toggleCollapsed} title="Collapse sidebar" className="ml-auto text-muted-foreground">
+              <PanelLeftClose />
+            </Button>
+          </>
         )}
       </div>
 
