@@ -61,9 +61,16 @@
     return { ...signedOut, pro: true, paidPro: false, source: "trial", trialEndsAt: trialEnds(9), trialDays: 14, trialDaysLeft: 9 };
   }
 
+  let shareAll = { enabled: false, include_transcript: false };
+
   function resolve(cmd, args) {
     if (cmd === "account_status" || cmd === "account_refresh") return accountStatus();
     if (cmd === "get_ai_connector") return mockConnector;
+    if (cmd === "get_ai_connector_share_all") return shareAll;
+    if (cmd === "set_ai_connector_share_all") {
+      shareAll = args.choice;
+      return null;
+    }
     // Conversation messages are keyed by conversation id.
     if (cmd === "list_chat_messages") {
       const byId = fixtures.list_chat_messages || {};

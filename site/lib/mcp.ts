@@ -112,7 +112,7 @@ async function callTool(meetings: ConnectorMeeting[], name: string, args: Json):
   switch (name) {
     case "list_shared_meetings": {
       if (meetings.length === 0) {
-        return text("No meetings yet. In Nootle, share a meeting and tick \"Let AI connectors read this\".");
+        return text("No meetings yet. In Nootle, share a meeting and tick \"Let AI connectors read this\", or turn on \"Share all meetings\" in Settings → Integrations → AI connector.");
       }
       return text(JSON.stringify(meetings.map(({ id, title, date }) => ({ id, title, date })), null, 2));
     }

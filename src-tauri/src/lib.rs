@@ -390,6 +390,7 @@ pub fn run() {
             // when turned on.
             brief_popup::spawn_scheduler(app_handle.clone());
             account::spawn_refresher(app_handle.clone());
+            share::spawn_share_all_sync(app.state::<Arc<db::Database>>().inner().clone());
 
             let db_for_detection = app.state::<Arc<db::Database>>().inner().clone();
 
@@ -494,6 +495,8 @@ pub fn run() {
             commands::get_ai_connector,
             commands::create_ai_connector,
             commands::delete_ai_connector,
+            commands::get_ai_connector_share_all,
+            commands::set_ai_connector_share_all,
             commands::continue_in_app,
             commands::list_upcoming_events,
             commands::store_api_key,

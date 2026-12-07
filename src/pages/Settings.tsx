@@ -204,7 +204,7 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
 
   return (
     <div className="py-3">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-2 flex-1 min-w-0">
           <span className="text-sm font-medium truncate">{connectedIntegration?.name ?? intType.name}</span>
           {isConnected ? (
@@ -258,8 +258,8 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
       <Collapsible open={expanded && !isConnected && intType.fields.length > 0}>
         <div className="mt-3 space-y-2">
               {"tokenUrl" in intType && (
-                <div className="flex items-start gap-2 rounded-md bg-muted/50 p-2">
-                  <p className="text-xs text-muted-foreground flex-1">{intType.tokenHint}</p>
+                <div className="flex flex-wrap items-start gap-2 rounded-md bg-muted/50 p-2">
+                  <p className="text-xs text-muted-foreground flex-1 min-w-40">{intType.tokenHint}</p>
                   <Button variant="outline" size="xs" onClick={() => openUrl(intType.tokenUrl)}>
                     <ExternalLink />
                     Get a token
@@ -267,10 +267,10 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
                 </div>
               )}
               {intType.fields.map((field) => (
-                <div key={field.key} className="flex items-center gap-2">
+                <div key={field.key} className="flex flex-wrap items-center gap-2">
                   <label className="text-xs text-muted-foreground w-24 shrink-0">{field.label}</label>
                   {field.key === "vault_path" ? (
-                    <div className="flex gap-2 flex-1">
+                    <div className="flex gap-2 flex-1 min-w-40">
                       <Input
                         readOnly
                         placeholder={field.placeholder}

@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/utils";
 import { useBusyAction } from "@/hooks/useBusyAction";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { ProBadge } from "@/components/ProGate";
-import type { ConnectorAccess, Meeting, MeetingShare } from "@/types";
+import type { ConnectorAccess, Meeting, MeetingShare, ShareAll } from "@/types";
 
 /**
  * Creates, refreshes, or revokes a link to the meeting's notes on nootle.ai.
@@ -24,6 +24,7 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
   const [includeTranscript, setIncludeTranscript] = useState(false);
   const [aiAccess, setAiAccess] = useState(false);
   const [hasConnector, setHasConnector] = useState(false);
+  const [sharesAll, setSharesAll] = useState(false);
   const { busy, error, setError, run: act } = useBusyAction();
   const { status } = usePlan();
 
@@ -55,6 +56,7 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
         if (!open) return;
         setError(null);
         invoke<ConnectorAccess | null>("get_ai_connector").then((access) => setHasConnector(access !== null)).catch(() => {});
+        invoke<ShareAll>("get_ai_connector_share_all").then((s) => setSharesAll(s.enabled)).catch(() => {});
       }}
     >
       <PopoverTrigger asChild>
@@ -97,25 +99,27 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
           Include the transcript
         </label>
 
-        <div className="space-y-1">
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={aiAccess} onCheckedChange={(v) => setAiAccess(v === true)} />
-            Let AI connectors read this
-          </label>
-          <p className="pl-6 text-xs text-muted-foreground">
-            {hasConnector ? (
-              "AI apps you've connected can list and read it. nootle.ai opens it only while answering them."
-            ) : (
-              <>
-                Set up the connector in{" "}
-                <Link to="/settings?tab=integrations" className="underline">
-                  Settings → Integrations
-                </Link>{" "}
-                to let Claude and other AI apps read it.
-              </>
-            )}
-          </p>
-        </div>
+        {!sharesAll && (
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm">
+              <Checkbox checked={aiAccess} onCheckedChange={(v) => setAiAccess(v === true)} />
+              Let AI connectors read this
+            </label>
+            <p className="pl-6 text-xs text-muted-foreground">
+              {hasConnector ? (
+                "AI apps you've connected can list and read it. nootle.ai opens it only while answering them."
+              ) : (
+                <>
+                  Set up the connector in{" "}
+                  <Link to="/settings?tab=integrations" className="underline">
+                    Settings → Integrations
+                  </Link>{" "}
+                  to let Claude and other AI apps read it.
+                </>
+              )}
+            </p>
+          </div>
+        )}
 
         {status && !status.paidPro && (
           <button

@@ -976,6 +976,17 @@ pub struct ConnectorMeeting {
     pub date: String,
 }
 
+/// The AI connector's own copy of a meeting, uploaded while it shares every
+/// meeting. `content_hash` is the SHA-256 of the Markdown last uploaded.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConnectorShare {
+    pub meeting_id: String,
+    pub share_id: String,
+    pub key: String,
+    pub token: String,
+    pub content_hash: String,
+}
+
 pub struct Database {
     conn: Mutex<Connection>,
     pub(crate) account: crate::account::Cache,
@@ -1870,6 +1881,16 @@ impl Database {
             "ALTER TABLE insights ADD COLUMN dismissed_at TEXT;",
             // 14: what an Ask reply sent to other tools, such as Linear.
             "ALTER TABLE chat_messages ADD COLUMN actions_json TEXT;",
+            // 15: the AI connector's own copy of each meeting while it shares
+            // every meeting, apart from public share links. A row outlives its
+            // meeting until the copy is revoked from nootle.ai.
+            "CREATE TABLE connector_shares (
+                 meeting_id TEXT PRIMARY KEY,
+                 share_id TEXT NOT NULL,
+                 key TEXT NOT NULL,
+                 token TEXT NOT NULL,
+                 content_hash TEXT NOT NULL
+             );",
         ];
 
         let current: usize =
@@ -2378,14 +2399,19 @@ impl Database {
         Ok(share)
     }
 
-    /// The shares the AI connector lists, newest meeting first.
-    pub fn list_connector_meetings(&self) -> Result<Vec<ConnectorMeeting>> {
+    /// The shares the AI connector lists, newest meeting first: its own copy
+    /// of every meeting when `all_meetings`, else the shares ticked for it.
+    pub fn list_connector_meetings(&self, all_meetings: bool) -> Result<Vec<ConnectorMeeting>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(if all_meetings {
+            "SELECT s.share_id, s.key, m.title, m.start_time
+             FROM connector_shares s JOIN meetings m ON m.id = s.meeting_id
+             ORDER BY m.start_time DESC"
+        } else {
             "SELECT s.share_id, s.key, m.title, m.start_time
              FROM meeting_shares s JOIN meetings m ON m.id = s.meeting_id
-             WHERE s.ai_access = 1 ORDER BY m.start_time DESC",
-        )?;
+             WHERE s.ai_access = 1 ORDER BY m.start_time DESC"
+        })?;
         let rows = stmt.query_map([], |row| {
             Ok(ConnectorMeeting {
                 id: row.get(0)?,
@@ -2395,6 +2421,69 @@ impl Database {
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Meetings that are no longer recording or transcribing.
+    pub fn list_finished_meeting_ids(&self) -> Result<Vec<String>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT id FROM meetings WHERE status NOT IN ('recording', 'transcribing')")?;
+        let rows = stmt.query_map([], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn connector_share_row(row: &rusqlite::Row) -> rusqlite::Result<ConnectorShare> {
+        Ok(ConnectorShare {
+            meeting_id: row.get(0)?,
+            share_id: row.get(1)?,
+            key: row.get(2)?,
+            token: row.get(3)?,
+            content_hash: row.get(4)?,
+        })
+    }
+
+    pub fn list_connector_shares(&self) -> Result<Vec<ConnectorShare>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT meeting_id, share_id, key, token, content_hash FROM connector_shares",
+        )?;
+        let rows = stmt.query_map([], Self::connector_share_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn get_connector_share(&self, meeting_id: &str) -> Result<Option<ConnectorShare>> {
+        Ok(self
+            .lock_conn()?
+            .query_row(
+                "SELECT meeting_id, share_id, key, token, content_hash
+                 FROM connector_shares WHERE meeting_id = ?1",
+                params![meeting_id],
+                Self::connector_share_row,
+            )
+            .optional()?)
+    }
+
+    pub fn save_connector_share(&self, share: &ConnectorShare) -> Result<()> {
+        self.lock_conn()?.execute(
+            "INSERT OR REPLACE INTO connector_shares (meeting_id, share_id, key, token, content_hash)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                share.meeting_id,
+                share.share_id,
+                share.key,
+                share.token,
+                share.content_hash
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_connector_share(&self, meeting_id: &str) -> Result<()> {
+        self.lock_conn()?.execute(
+            "DELETE FROM connector_shares WHERE meeting_id = ?1",
+            params![meeting_id],
+        )?;
+        Ok(())
     }
 
     pub fn delete_meeting_share(&self, meeting_id: &str) -> Result<()> {
@@ -6136,6 +6225,7 @@ mod tests {
                  DROP TABLE meeting_call_speakers;
                  ALTER TABLE insights DROP COLUMN dismissed_at;
                  ALTER TABLE chat_messages DROP COLUMN actions_json;
+                 DROP TABLE connector_shares;
                  PRAGMA user_version = 10;",
             )
             .unwrap();

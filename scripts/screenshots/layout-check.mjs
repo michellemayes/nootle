@@ -178,6 +178,15 @@ const PAGES = [
   { route: "/settings", ready: "h1" },
   { name: "settings-api-keys", route: "/settings?tab=api-keys", ready: "text=Custom endpoint" },
   { name: "settings-models", route: "/settings?tab=models", ready: "text=Cloud transcription" },
+  {
+    name: "settings-ai-connector-share-all",
+    route: "/settings?tab=integrations&mockConnector=1",
+    ready: "text=Share all meetings",
+    async prepare(page) {
+      await page.getByRole("switch", { name: "Share all meetings" }).click();
+      await page.getByText("Include transcripts").waitFor();
+    },
+  },
   { name: "settings-plan", route: "/settings?tab=plan", ready: "text=Invite friends" },
   { name: "settings-plan-ended", route: "/settings?tab=plan&mockPlan=trial-ended", ready: "text=Your Pro trial ended" },
   { name: "settings-plan-pro", route: "/settings?tab=plan&mockPlan=pro-yearly", ready: "text=Months earned" },

@@ -488,6 +488,13 @@ export interface ConnectorAccess {
   key: string;
 }
 
+export interface ShareAll {
+  enabled: boolean;
+  include_transcript: boolean;
+}
+
+export const SHARE_ALL_OFF: ShareAll = { enabled: false, include_transcript: false };
+
 export interface MeetingShare {
   meeting_id: string;
   share_id: string;
