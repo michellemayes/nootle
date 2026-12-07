@@ -32,7 +32,7 @@ const steps = [
   {
     title: "Send it where it belongs",
     description:
-      "Workflows post summaries to Slack, file Linear, GitHub, or Asana tickets, update Notion or Confluence, log calls on HubSpot or Salesforce contacts, save Markdown to Obsidian, or email a recap. Run them with one click or on every meeting.",
+      "Workflows post summaries to Slack, file Linear, GitHub, Jira, or Asana tickets, update Notion or Confluence, log calls on HubSpot or Salesforce contacts, save Markdown to Obsidian, or email a recap. Run them with one click or on every meeting.",
     color: "#34d399",
   },
 ];

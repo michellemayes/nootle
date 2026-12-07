@@ -54,6 +54,16 @@ export const INTEGRATION_TYPES = [
     tokenHint: "Create a personal access token and copy it.",
   },
   {
+    type: "jira", name: "Jira",
+    fields: [
+      { key: "base_url", label: "Site", placeholder: "acme.atlassian.net" },
+      { key: "email", label: "Email", placeholder: "you@acme.com" },
+      { key: "api_token", label: "API token", placeholder: "Atlassian API token" },
+    ],
+    tokenUrl: "https://id.atlassian.com/manage-profile/security/api-tokens",
+    tokenHint: "Create an API token, then enter it with your Atlassian email and your Jira site.",
+  },
+  {
     type: "hubspot", name: "HubSpot",
     fields: [{ key: "token", label: "Access token", placeholder: "pat-..." }],
     tokenUrl: "https://developers.hubspot.com/docs/api/private-apps",
@@ -99,6 +109,11 @@ export const ACTION_TYPES_BY_INTEGRATION: Record<string, { value: string; label:
   asana: [{ value: "create_tasks", label: "Create tasks", configFields: [
     { key: "project_id", label: "Project ID", placeholder: "Enter Asana project ID", required: true },
     { key: "description_prompt", label: "Description prompt", placeholder: "Describe what info should be in each task (e.g. 'Include the action item, why it matters, and any related decisions')", required: false },
+  ] }],
+  jira: [{ value: "create_issues", label: "Create issues", configFields: [
+    { key: "project_key", label: "Project key", placeholder: "e.g. ENG", required: true },
+    { key: "issue_type", label: "Issue type", placeholder: "Task", required: false },
+    { key: "description_prompt", label: "Description prompt", placeholder: "Describe what info should be in each issue (e.g. 'Include the action item, why it matters, and any related decisions')", required: false },
   ] }],
   hubspot: [{ value: "log_notes", label: "Log notes on contacts", configFields: [
     { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },

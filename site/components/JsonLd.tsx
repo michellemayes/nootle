@@ -34,7 +34,7 @@ const softwareApplication = JSON.stringify({
     "Search across meetings and documents",
     "Meeting detection for Zoom, Teams, Webex, Slack, FaceTime, Discord, and browser calls",
     "Import recordings and transcripts from Otter, Fathom, Granola, Zoom, Teams, and Meet",
-    "Workflows and integrations with Slack, Notion, Confluence, Linear, GitHub, Asana, HubSpot, Salesforce, Obsidian, and email",
+    "Workflows and integrations with Slack, Notion, Confluence, Linear, GitHub, Jira, Asana, HubSpot, Salesforce, Obsidian, and email",
     "Customizable summary templates that run automatically",
     "Use a Claude or ChatGPT subscription via the Claude Code and Codex CLIs",
     "CLI and developer tools",

@@ -35,7 +35,7 @@ Facts on this page are as of November 2026.
 - Import audio/video recordings and transcripts from Otter, Fathom, Granola, Zoom, Teams, or Meet
 - Meaning-based and keyword search across all meetings and documents
 - Customizable summary templates that run automatically
-- Workflows that push summaries and action items to: Slack, Notion, Linear, GitHub, Confluence, Asana, HubSpot, Salesforce, Obsidian, Email
+- Workflows that push summaries and action items to: Slack, Notion, Linear, GitHub, Confluence, Jira, Asana, HubSpot, Salesforce, Obsidian, Email
 - Export as Markdown, text, SRT, or WebVTT
 - CLI tool for querying meeting data from the terminal
 - MCP server for AI assistant integration
