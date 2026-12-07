@@ -64,6 +64,7 @@ pub async fn execute_workflow(
         "asana" => {
             execute_asana(workflow, integration, context, llm, llm_provider, llm_model).await
         }
+        "jira" => execute_jira(workflow, integration, context, llm, llm_provider, llm_model).await,
         "obsidian" => execute_obsidian(workflow, integration, context).await,
         "hubspot" | "salesforce" => {
             let crm = if integration.integration_type == "hubspot" {
@@ -1067,6 +1068,167 @@ async fn execute_asana(
     })
 }
 
+/// Jira Cloud's REST API with an Atlassian account email and API token.
+struct JiraApi {
+    base: String,
+    email: String,
+    api_token: String,
+}
+
+/// One issue to file: its summary, Markdown description and due date.
+struct JiraIssue {
+    summary: String,
+    description: String,
+    due: Option<String>,
+}
+
+/// `markdown` as an Atlassian Document Format document, keeping headings
+/// and bullet lists; Jira's v3 API takes descriptions only in this form.
+fn adf_doc(markdown: &str) -> serde_json::Value {
+    let text = |t: &str| serde_json::json!([{ "type": "text", "text": t }]);
+    let mut content: Vec<serde_json::Value> = Vec::new();
+    let mut bullets: Vec<serde_json::Value> = Vec::new();
+    let flush = |bullets: &mut Vec<serde_json::Value>, content: &mut Vec<serde_json::Value>| {
+        if !bullets.is_empty() {
+            content.push(
+                serde_json::json!({ "type": "bulletList", "content": std::mem::take(bullets) }),
+            );
+        }
+    };
+    for line in markdown.lines().map(str::trim).filter(|l| !l.is_empty()) {
+        if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
+            bullets.push(serde_json::json!({
+                "type": "listItem",
+                "content": [{ "type": "paragraph", "content": text(item.trim()) }],
+            }));
+            continue;
+        }
+        flush(&mut bullets, &mut content);
+        let hashes = line.chars().take_while(|&c| c == '#').count();
+        let heading = line[hashes..]
+            .strip_prefix(' ')
+            .filter(|_| (1..=6).contains(&hashes));
+        content.push(match heading {
+            Some(title) => serde_json::json!({
+                "type": "heading",
+                "attrs": { "level": hashes },
+                "content": text(title.trim()),
+            }),
+            None => serde_json::json!({ "type": "paragraph", "content": text(line) }),
+        });
+    }
+    flush(&mut bullets, &mut content);
+    serde_json::json!({ "type": "doc", "version": 1, "content": content })
+}
+
+impl JiraApi {
+    fn from_creds(creds: &serde_json::Value) -> std::result::Result<Self, String> {
+        let field = |key: &str, label: &str| {
+            creds[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(String::from)
+                .ok_or(format!("Missing {label} in Jira credentials"))
+        };
+        let site = field("base_url", "site URL")?;
+        let base = if site.contains("://") {
+            site
+        } else {
+            format!("https://{site}")
+        };
+        Ok(Self {
+            base: base.trim_end_matches('/').to_string(),
+            email: field("email", "email")?,
+            api_token: field("api_token", "API token")?,
+        })
+    }
+
+    /// Files each issue in `project` as `issue_type`, returning their links.
+    async fn create_issues(
+        &self,
+        project: &str,
+        issue_type: &str,
+        issues: &[JiraIssue],
+    ) -> std::result::Result<Vec<String>, String> {
+        let mut links = Vec::new();
+        for issue in issues {
+            let mut fields = serde_json::json!({
+                "project": { "key": project },
+                "issuetype": { "name": issue_type },
+                "summary": issue.summary.chars().take(255).collect::<String>(),
+                "description": adf_doc(&issue.description),
+            });
+            if let Some(due) = &issue.due {
+                fields["duedate"] = serde_json::json!(due);
+            }
+            let created = send_api(
+                crate::http::CLIENT
+                    .post(format!("{}/rest/api/3/issue", self.base))
+                    .basic_auth(&self.email, Some(&self.api_token))
+                    .json(&serde_json::json!({ "fields": fields })),
+                "Jira",
+                "Jira turned down the email and API token. Check both, and that this account can create issues in the project.",
+            )
+            .await?;
+            if let Some(key) = created["key"].as_str() {
+                links.push(format!("{}/browse/{key}", self.base));
+            }
+        }
+        Ok(links)
+    }
+}
+
+async fn execute_jira(
+    workflow: &crate::db::Workflow,
+    integration: &crate::db::Integration,
+    context: &WorkflowContext,
+    llm: Option<&crate::llm::LlmRegistry>,
+    llm_provider: Option<&str>,
+    llm_model: Option<&str>,
+) -> std::result::Result<WorkflowResult, String> {
+    let (creds, config) = parse_creds_and_config(integration, workflow)?;
+    let api = JiraApi::from_creds(&creds)?;
+    let project = config["project_key"]
+        .as_str()
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+        .ok_or("Missing project_key in workflow config")?;
+    let issue_type = config["issue_type"]
+        .as_str()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .unwrap_or("Task");
+    if context.action_items.is_empty() {
+        return Err(no_action_items_error());
+    }
+    let mut issues = Vec::new();
+    for item in &context.action_items {
+        issues.push(JiraIssue {
+            summary: item.content.clone(),
+            description: render_issue_description(
+                &config,
+                context,
+                item,
+                llm,
+                llm_provider,
+                llm_model,
+            )
+            .await,
+            due: item
+                .due_date
+                .as_deref()
+                .filter(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok())
+                .map(String::from),
+        });
+    }
+    let links = api.create_issues(project, issue_type, &issues).await?;
+    Ok(WorkflowResult {
+        message: format!("Created {} Jira issue(s)", links.len()),
+        output: Some(links.join("\n")),
+    })
+}
+
 /// A CRM contact or lead a meeting is logged on.
 #[derive(Debug, PartialEq)]
 struct CrmPerson {
@@ -1125,9 +1287,9 @@ fn meeting_start(date: &str) -> chrono::DateTime<chrono::Local> {
         .unwrap_or_else(|_| chrono::Local::now())
 }
 
-/// Sends a CRM request and reads its JSON reply, explaining a refusal with
+/// Sends a request to another tool and reads its JSON reply, explaining a refusal with
 /// `refused`.
-async fn send_crm(
+async fn send_api(
     request: reqwest::RequestBuilder,
     crm: &str,
     refused: &str,
@@ -1173,7 +1335,7 @@ impl HubSpotApi {
         path: &str,
         body: serde_json::Value,
     ) -> std::result::Result<serde_json::Value, String> {
-        send_crm(
+        send_api(
             crate::http::CLIENT
                 .post(format!("{}{path}", self.base))
                 .bearer_auth(&self.token)
@@ -1435,7 +1597,7 @@ impl SalesforceApi {
     async fn send(
         request: reqwest::RequestBuilder,
     ) -> std::result::Result<serde_json::Value, String> {
-        send_crm(
+        send_api(
             request,
             "Salesforce",
             "Salesforce turned down the request. Check that the run-as user can read contacts and leads and create tasks.",
@@ -2165,6 +2327,100 @@ mod tests {
         assert_eq!(api.base, "https://acme.my.salesforce.com");
         let missing = SalesforceApi::from_integration(&integration(r#"{"domain": "acme"}"#));
         assert!(missing.err().unwrap().contains("consumer key"));
+    }
+
+    #[test]
+    fn adf_docs_keep_headings_and_lists() {
+        let doc = adf_doc("## Why\n- Ship it\n* Soon\n\nThanks\n#tag");
+        let kinds: Vec<_> = doc["content"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|n| n["type"].as_str().unwrap())
+            .collect();
+        assert_eq!(kinds, ["heading", "bulletList", "paragraph", "paragraph"]);
+        assert_eq!(doc["content"][0]["attrs"]["level"], 2);
+        assert_eq!(
+            doc["content"][1]["content"][1]["content"][0]["content"][0]["text"],
+            "Soon"
+        );
+        assert_eq!(doc["content"][3]["content"][0]["text"], "#tag");
+    }
+
+    #[tokio::test]
+    async fn jira_files_one_issue_per_item() {
+        let (base, requests) = crate::test_http::serve(vec![
+            (201, r#"{"id": "1", "key": "ENG-7"}"#),
+            (201, r#"{"id": "2", "key": "ENG-8"}"#),
+        ])
+        .await;
+        let api = JiraApi {
+            base: base.clone(),
+            email: "pat@acme.com".into(),
+            api_token: "tok".into(),
+        };
+        let issues = [
+            JiraIssue {
+                summary: "Draft the explainer".into(),
+                description: "- by Friday".into(),
+                due: Some("2026-12-11".into()),
+            },
+            JiraIssue {
+                summary: "Book the venue".into(),
+                description: "x".into(),
+                due: None,
+            },
+        ];
+        let links = api.create_issues("ENG", "Task", &issues).await.unwrap();
+        assert_eq!(
+            links,
+            [
+                format!("{base}/browse/ENG-7"),
+                format!("{base}/browse/ENG-8")
+            ]
+        );
+
+        let requests = requests.await.unwrap();
+        let first = &requests[0];
+        assert!(first.starts_with("POST /rest/api/3/issue "));
+        assert!(first.contains("authorization: Basic cGF0QGFjbWUuY29tOnRvaw=="));
+        assert!(first.contains(r#""project":{"key":"ENG"}"#));
+        assert!(first.contains(r#""issuetype":{"name":"Task"}"#));
+        assert!(first.contains(r#""duedate":"2026-12-11""#));
+        assert!(first.contains(r#""type":"bulletList""#));
+        assert!(!requests[1].contains("duedate"));
+    }
+
+    #[tokio::test]
+    async fn jira_explains_a_refused_token() {
+        let (base, _requests) =
+            crate::test_http::serve(vec![(401, r#"{"errorMessages": ["nope"]}"#)]).await;
+        let api = JiraApi {
+            base,
+            email: "pat@acme.com".into(),
+            api_token: "bad".into(),
+        };
+        let issue = JiraIssue {
+            summary: "x".into(),
+            description: "x".into(),
+            due: None,
+        };
+        let err = api
+            .create_issues("ENG", "Task", &[issue])
+            .await
+            .unwrap_err();
+        assert!(err.contains("Jira turned down"));
+    }
+
+    #[test]
+    fn jira_credentials_accept_a_bare_site() {
+        let api = JiraApi::from_creds(&serde_json::json!({
+            "base_url": "acme.atlassian.net/", "email": "pat@acme.com", "api_token": "t"
+        }))
+        .unwrap();
+        assert_eq!(api.base, "https://acme.atlassian.net");
+        let missing = JiraApi::from_creds(&serde_json::json!({ "base_url": "acme.atlassian.net" }));
+        assert!(missing.err().unwrap().contains("email"));
     }
 
     #[test]

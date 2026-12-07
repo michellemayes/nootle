@@ -42,7 +42,7 @@ export function Introduction() {
               about anything discussed. You choose your AI provider — OpenAI, Anthropic, Google,
               Groq, OpenRouter, AWS Bedrock, a fully local model via Ollama, or the Claude Code
               and Codex CLIs. Meeting insights can be automatically pushed to
-              Slack, Notion, Linear, Confluence, GitHub, Asana, HubSpot, Salesforce, Obsidian, or email — and you
+              Slack, Notion, Linear, Confluence, GitHub, Jira, Asana, HubSpot, Salesforce, Obsidian, or email — and you
               can build custom templates and workflows so the right summary and the right
               follow-up actions run automatically for every meeting type.
             </p>

@@ -153,6 +153,24 @@ pub const CATALOG: &[IntegrationSpec] = &[
         }],
     },
     IntegrationSpec {
+        integration_type: "jira",
+        name: "Jira",
+        credential_fields: &[
+            field("base_url", "Jira site URL (acme.atlassian.net)", true),
+            field("email", "Atlassian account email", true),
+            field("api_token", "Atlassian API token", true),
+        ],
+        actions: &[ActionSpec {
+            action_type: "create_issues",
+            description: "Create one Jira issue per action item",
+            config_fields: &[
+                field("project_key", "Jira project key, e.g. ENG", true),
+                field("issue_type", "Issue type name (default Task)", false),
+                DESCRIPTION_PROMPT,
+            ],
+        }],
+    },
+    IntegrationSpec {
         integration_type: "hubspot",
         name: "HubSpot",
         credential_fields: &[field("token", "Private app access token (pat-...)", true)],
