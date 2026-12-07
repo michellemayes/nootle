@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.1] - 2026-12-07
+
+### Bug Fixes
+
+- **sidebar:** Make the collapsed logo the expand button (#274) ([22334a7](https://github.com/michellemayes/nootle/commit/22334a7ef6ae891958c8f89af4a35a5ddc720669))
+
 ## [0.48.0] - 2026-12-07
 
 ### Documentation
