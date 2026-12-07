@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.48.0] - 2026-12-07
+
+### Documentation
+
+- **site:** List HubSpot and Salesforce among the integrations (#272) ([6bf32d8](https://github.com/michellemayes/nootle/commit/6bf32d8b28121f538630c2d062f11625111036ec))
+
+### Features
+
+- File Jira issues from a meeting's action items (#273) ([06049b6](https://github.com/michellemayes/nootle/commit/06049b6b6d203f1a701776fdc4f6bdc34f4bd0d5))
+
 ## [0.47.0] - 2026-12-05
 
 ### Features
