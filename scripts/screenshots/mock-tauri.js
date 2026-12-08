@@ -213,6 +213,18 @@
       };
     }
     // Settings are keyed by name; unlisted ones are unset.
+    if (cmd === "add_meeting_label" || cmd === "remove_meeting_label") {
+      const entries = (fixtures.get_all_meeting_labels || []).filter(
+        (e) => !(e.meeting_id === args.meetingId && e.label.id === args.labelId),
+      );
+      const label = (fixtures.list_labels || []).find((l) => l.id === args.labelId);
+      if (cmd === "add_meeting_label" && label) entries.push({ meeting_id: args.meetingId, label });
+      fixtures.get_all_meeting_labels = entries;
+      return null;
+    }
+    if (cmd === "get_meeting_labels" && fixtures.get_all_meeting_labels) {
+      return fixtures.get_all_meeting_labels.filter((e) => e.meeting_id === args?.meetingId).map((e) => e.label);
+    }
     if (cmd === "get_app_setting") {
       return (fixtures.get_app_setting || {})[args?.key] ?? null;
     }

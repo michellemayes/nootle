@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { Pencil, Plus, X } from "lucide-react";
-import { labelTextColor } from "@/lib/utils";
+import { Check, Pencil, Plus, X } from "lucide-react";
+import { cn, labelTextColor } from "@/lib/utils";
+import { checkboxClassName } from "@/components/ui/checkbox";
 import type { Label } from "@/types";
 
 // Hex, because the backend only accepts #rrggbb label colors.
@@ -67,7 +67,12 @@ export function LabelEditor({
   const [draft, setDraft] = useState<Label | null>(null);
   const [editError, setEditError] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Label | null>(null);
-  const meetingLabelIds = new Set(meetingLabels.map((t) => t.id));
+  const [toggleError, setToggleError] = useState<string | null>(null);
+  // Checks show at once; the saved labels replace them when the save lands.
+  const [optimistic, setOptimistic] = useState<Map<string, boolean>>(new Map());
+  const appliedIds = new Set(meetingLabels.map((l) => l.id));
+  const isApplied = (labelId: string) => optimistic.get(labelId) ?? appliedIds.has(labelId);
+  const shownLabels = optimistic.size === 0 ? meetingLabels : allLabels.filter((l) => isApplied(l.id));
 
   const handleSaveEdit = async () => {
     const name = draft?.name.trim();
@@ -81,11 +86,23 @@ export function LabelEditor({
     }
   };
 
-  const handleToggleLabel = async (labelId: string) => {
-    if (meetingLabelIds.has(labelId)) {
-      await onRemoveLabel(meetingId, labelId);
-    } else {
-      await onAddLabel(meetingId, labelId);
+  const setOverride = (labelId: string, applied: boolean | null) =>
+    setOptimistic((prev) => {
+      const next = new Map(prev);
+      if (applied === null) next.delete(labelId);
+      else next.set(labelId, applied);
+      return next;
+    });
+
+  const setLabelApplied = async (labelId: string, applied: boolean) => {
+    setToggleError(null);
+    setOverride(labelId, applied);
+    try {
+      await (applied ? onAddLabel : onRemoveLabel)(meetingId, labelId);
+    } catch (err) {
+      setToggleError(String(err));
+    } finally {
+      setOverride(labelId, null);
     }
   };
 
@@ -95,7 +112,7 @@ export function LabelEditor({
     setCreateError(null);
     try {
       const label = await onCreateLabel(name, newLabelColor);
-      await onAddLabel(meetingId, label.id);
+      await setLabelApplied(label.id, true);
       setNewLabelName("");
       setNewLabelColor(LABEL_COLORS[0]);
     } catch (err) {
@@ -105,7 +122,7 @@ export function LabelEditor({
 
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
-      {meetingLabels.map((label) => (
+      {shownLabels.map((label) => (
         <span
           key={label.id}
           className="inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-xs font-medium"
@@ -115,8 +132,9 @@ export function LabelEditor({
           <button
             onClick={(e) => {
               e.stopPropagation();
-              onRemoveLabel(meetingId, label.id);
+              setLabelApplied(label.id, false);
             }}
+            aria-label={`Remove ${label.name}`}
             className="rounded-full p-0.5 hover:bg-black/20 transition-colors"
           >
             <X className="h-3 w-3" />
@@ -184,38 +202,52 @@ export function LabelEditor({
             ) : (
             <>
             {allLabels.length > 0 && (
-              <div className="space-y-1 max-h-40 overflow-y-auto">
-                {allLabels.map((label) => (
-                  <label
-                    key={label.id}
-                    className="group flex items-center gap-2 rounded px-2 py-1.5 hover:bg-accent cursor-pointer"
-                  >
-                    <Checkbox
-                      checked={meetingLabelIds.has(label.id)}
-                      onCheckedChange={() => handleToggleLabel(label.id)}
-                    />
-                    <span
-                      className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
-                      style={{ backgroundColor: label.color }}
-                    />
-                    <span className="text-sm truncate flex-1">{label.name}</span>
-                    <button
-                      type="button"
-                      aria-label={`Edit ${label.name}`}
-                      title="Edit label"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setDraft(label);
-                        setEditError(null);
-                      }}
-                      className="rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+              <div role="group" aria-label="Labels" className="space-y-1 max-h-40 overflow-y-auto">
+                {allLabels.map((label) => {
+                  const applied = isApplied(label.id);
+                  return (
+                    <div
+                      key={label.id}
+                      className="group flex items-center rounded hover:bg-accent focus-within:bg-accent"
                     >
-                      <Pencil className="h-3 w-3" />
-                    </button>
-                  </label>
-                ))}
+                      <button
+                        type="button"
+                        role="checkbox"
+                        aria-checked={applied}
+                        onClick={() => setLabelApplied(label.id, !applied)}
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded px-2 py-1.5 text-left outline-none cursor-pointer"
+                      >
+                        <span
+                          aria-hidden
+                          data-state={applied ? "checked" : "unchecked"}
+                          className={cn(checkboxClassName, "grid place-content-center")}
+                        >
+                          {applied && <Check className="size-3.5" />}
+                        </span>
+                        <span
+                          className="inline-block h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: label.color }}
+                        />
+                        <span className="text-sm truncate flex-1">{label.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Edit ${label.name}`}
+                        title="Edit label"
+                        onClick={() => {
+                          setDraft(label);
+                          setEditError(null);
+                        }}
+                        className="mr-1.5 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
+            {toggleError && <p className="text-xs text-destructive">{toggleError}</p>}
             <div className="border-t pt-3 space-y-2">
               <p className="text-xs text-muted-foreground">Create new label</p>
               <div className="flex gap-2">
