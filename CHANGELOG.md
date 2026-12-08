@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.49.0] - 2026-12-08
+
+### Features
+
+- Let the AI connector share every meeting (#275) ([f7af98f](https://github.com/michellemayes/nootle/commit/f7af98f14aaad2227273cd930b7f57f7f05fc8c2))
+
 ## [0.48.1] - 2026-12-07
 
 ### Bug Fixes
