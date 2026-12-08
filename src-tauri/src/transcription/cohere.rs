@@ -45,8 +45,10 @@ impl Cohere {
 
         let frontend = std::fs::read(dir.join("frontend.f32")).context("Missing frontend.f32")?;
         let mut floats: Vec<f32> = frontend
-            .chunks_exact(4)
-            .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|&b| f32::from_le_bytes(b))
             .collect();
         let n_freq = N_FFT / 2 + 1;
         if floats.len() != WINDOW_LEN + N_MELS * n_freq {
@@ -452,8 +454,10 @@ mod tests {
         let dir = std::env::var("COHERE_DIR").unwrap();
         let wav = std::fs::read(std::env::var("COHERE_WAV").unwrap()).unwrap();
         let audio: Vec<f32> = wav[44..]
-            .chunks_exact(2)
-            .map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0)
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&b| i16::from_le_bytes(b) as f32 / 32768.0)
             .collect();
         let mut model = Cohere::load(Path::new(&dir)).unwrap();
         let t = std::time::Instant::now();
