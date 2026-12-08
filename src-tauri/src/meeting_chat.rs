@@ -673,7 +673,8 @@ async fn send(
     }
 }
 
-/// Files an issue in the default Linear team, signed with `note`.
+/// Files an issue in the default Linear team (see `Linear::defaults`),
+/// signed with `note`.
 async fn create_linear_issue(
     db: &Database,
     linear: &mut Option<LinearTarget>,
@@ -698,7 +699,7 @@ async fn create_linear_issue(
         }
     };
     let issue = client
-        .create_issue(&team, project.as_deref(), title, &description)
+        .create_issue(&team, project.as_deref(), title, &description, None)
         .await;
     *linear = Some((client, team, project));
     let issue = issue.map_err(|e| anyhow!(e))?;
