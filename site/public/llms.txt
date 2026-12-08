@@ -8,7 +8,7 @@ Facts on this page are as of November 2026.
 
 - Platform: macOS 14+ on Apple Silicon (M1–M5)
 - Price: Free forever for recording, transcription, summaries, Ask, share links, export, CLI and MCP server (open source, MIT license)
-- Nootle Pro: $2.99/month, $29.99/year (about $2.49/month) or $49.99 once. Adds Live Assist and playbooks, workflows, Ask Nootle filing in Linear, Notion, Confluence, HubSpot and Salesforce, the commitment tracker, pre-meeting briefs and daily digest, Meeting Coach, Ask the Room, Translate, the AI connector (nootle.ai/mcp), and share links without Nootle branding
+- Nootle Pro: $2.99/month, $29.99/year (about $2.49/month) or $49.99 once. Adds Live Assist and playbooks, workflows, Ask Nootle filing in Linear, Jira, Notion, Confluence, HubSpot and Salesforce, the commitment tracker, pre-meeting briefs and daily digest, Meeting Coach, Ask the Room, Translate, the AI connector (nootle.ai/mcp), and share links without Nootle branding
 - Trial: every install gets 14 days of Pro, no card. After it, free features keep working and nothing is deleted
 - Payments: handled by Polar (merchant of record); cancel anytime from the billing portal
 - Pricing: https://nootle.ai/pricing

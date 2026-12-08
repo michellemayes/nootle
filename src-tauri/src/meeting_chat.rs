@@ -1,8 +1,9 @@
 //! Ask Nootle inside a meeting: answers questions about the meeting and, when
 //! the user asks, changes it the way the CLI and MCP server can (notes, title,
 //! labels, action items, summaries, speakers, timeline comments), files a
-//! Linear issue when Linear is connected, or adds a page to Notion or
-//! Confluence when a workflow for it names where pages go, or logs a note on
+//! Linear issue when Linear is connected, a Jira issue when a Jira workflow
+//! names a project, or adds a page to Notion or Confluence when a workflow
+//! for it names where pages go, or logs a note on
 //! the meeting's attendees in HubSpot or Salesforce when either is connected. The library-wide
 //! Ask view can do the sending part too, through `outbound_guide` and
 //! `send_requested`.
@@ -20,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use crate::db::{AnnotationKind, Database, NewMeetingAnnotation};
 use crate::llm::{ChatMessage, LlmRegistry};
 use crate::ops;
-use crate::workflows::{Crm, Wiki};
+use crate::workflows::{Crm, JiraTarget, Wiki};
 
 /// The fence that opens a block of changes in the model's reply.
 const ACTIONS_FENCE: &str = "```nootle-actions";
@@ -77,6 +78,10 @@ pub enum ChatAction {
         text: String,
     },
     CreateLinearIssue {
+        title: String,
+        description: Option<String>,
+    },
+    CreateJiraIssue {
         title: String,
         description: Option<String>,
     },
@@ -264,6 +269,14 @@ Linear is connected. When the user asks for an issue or ticket ("file that in Li
 
 Nootle files it in their default Linear team and links it under your reply."###;
 
+const JIRA_GUIDE: &str = r###"## Filing in Jira
+
+Jira is connected. When the user asks for a Jira issue or ticket ("file that in Jira", "open a Jira ticket for the login bug"), add this to the block, one per issue:
+
+  {"action": "create_jira_issue", "title": "under 80 characters, what needs doing", "description": "Markdown: what needs doing, why, and who owns it, from what was discussed"}
+
+Nootle files it in the project their Jira workflow uses and links it under your reply."###;
+
 /// How to log the meeting in `crm`.
 fn crm_guide(crm: Crm) -> String {
     let name = crm.name();
@@ -321,7 +334,7 @@ When the user asks you to send something to another tool, end your reply with on
 
 Above the block, say briefly what you sent, as done. Nootle sends each one and shows the user whether it worked, so don't repeat the content. You can't change meetings from here; if asked, say so and point the user to Ask Nootle inside the meeting."###;
 
-/// How to file Linear issues and add Notion or Confluence pages, for each
+/// How to file Linear or Jira issues and add Notion or Confluence pages, for each
 /// that's set up, when meetings may leave this Mac.
 fn outbound_tools(db: &Database) -> Vec<String> {
     if ensure_may_act(db).is_err() {
@@ -330,6 +343,9 @@ fn outbound_tools(db: &Database) -> Vec<String> {
     let mut tools = Vec::new();
     if crate::linear::is_connected(db) {
         tools.push(LINEAR_GUIDE.to_string());
+    }
+    if JiraTarget::find(db).is_some() {
+        tools.push(JIRA_GUIDE.to_string());
     }
     for wiki in [Wiki::Notion, Wiki::Confluence] {
         if wiki.target(db).is_some() {
@@ -610,6 +626,7 @@ async fn run(
             (format!("Pinned a comment at {at}"), &[])
         }
         action @ (ChatAction::CreateLinearIssue { .. }
+        | ChatAction::CreateJiraIssue { .. }
         | ChatAction::CreateNotionPage { .. }
         | ChatAction::CreateConfluencePage { .. }) => {
             return send(db, linear, action, &source_note(db, meeting_id)?).await;
@@ -640,6 +657,9 @@ async fn send(
         ChatAction::CreateLinearIssue { title, description } => {
             create_linear_issue(db, linear, note, &title, description.as_deref()).await
         }
+        ChatAction::CreateJiraIssue { title, description } => {
+            create_jira_issue(db, note, &title, description.as_deref()).await
+        }
         ChatAction::CreateNotionPage { title, markdown } => {
             create_wiki_page(db, note, Wiki::Notion, &title, &markdown).await
         }
@@ -666,10 +686,7 @@ async fn create_linear_issue(
         bail!("Skipped a Linear issue with no title");
     }
     ensure_may_act(db).map_err(|e| anyhow!(e))?;
-    let description = match description.map(str::trim).filter(|d| !d.is_empty()) {
-        Some(d) => format!("{d}\n\n{note}"),
-        None => note.to_string(),
-    };
+    let description = signed(description, note);
     let (client, team, project) = match linear.take() {
         Some(target) => target,
         None => {
@@ -693,6 +710,33 @@ async fn create_linear_issue(
     Ok(Done {
         summary: format!("Filed {name} “{title}”"),
         url: Some(issue.url).filter(|u| !u.is_empty()),
+        events: &[],
+    })
+}
+
+/// Files an issue in the Jira workflow's project, signed with `note`.
+async fn create_jira_issue(
+    db: &Database,
+    note: &str,
+    title: &str,
+    description: Option<&str>,
+) -> Result<Done> {
+    let title = title.trim();
+    if title.is_empty() {
+        bail!("Skipped a Jira issue with no title");
+    }
+    ensure_may_act(db).map_err(|e| anyhow!(e))?;
+    let jira = JiraTarget::find(db).ok_or_else(|| {
+        anyhow!("Set up a Jira workflow first, so Nootle knows which project to file in")
+    })?;
+    let link = jira
+        .file(title, &signed(description, note))
+        .await
+        .map_err(|e| anyhow!(e))?;
+    let key = link.rsplit('/').next().unwrap_or("a Jira issue");
+    Ok(Done {
+        summary: format!("Filed {key} “{title}”"),
+        url: Some(link),
         events: &[],
     })
 }
@@ -741,6 +785,14 @@ async fn log_in_crm(db: &Database, crm: Crm, meeting_id: &str, markdown: &str) -
         url: None,
         events: &[],
     })
+}
+
+/// `description`, if any, followed by `note`.
+fn signed(description: Option<&str>, note: &str) -> String {
+    match description.map(str::trim).filter(|d| !d.is_empty()) {
+        Some(d) => format!("{d}\n\n{note}"),
+        None => note.to_string(),
+    }
 }
 
 /// The line under anything sent out of Nootle saying which meeting it's from.
@@ -970,6 +1022,72 @@ mod tests {
         let blocked =
             create_linear_issue(&db, &mut None, "", "Write the explainer copy", None).await;
         assert!(blocked.unwrap_err().to_string().contains("Local-only"));
+    }
+
+    #[tokio::test]
+    async fn jira_issues_go_to_the_jira_workflows_project() {
+        let db = Database::new_in_memory().unwrap();
+        let id = meeting(&db);
+        let file = || ChatAction::CreateJiraIssue {
+            title: "Fix the login bug".into(),
+            description: Some("Seen on Safari".into()),
+        };
+        let offers = |db: &Database| actions_guide(db).contains("create_jira_issue");
+        assert!(!offers(&db));
+        let unset = run(
+            &db,
+            &LlmRegistry::new(),
+            &mut None,
+            &id,
+            file(),
+            "none",
+            "none",
+        )
+        .await;
+        assert!(unset.unwrap_err().to_string().contains("Jira workflow"));
+
+        let (base, requests) =
+            crate::test_http::serve(vec![(201, r#"{"id": "1", "key": "ENG-9"}"#)]).await;
+        let creds =
+            serde_json::json!({ "base_url": base, "email": "pat@acme.com", "api_token": "tok" });
+        let jira = db
+            .create_integration("jira", "Jira", &creds.to_string())
+            .unwrap();
+        db.create_workflow(
+            "Issues",
+            None,
+            None,
+            &jira.id,
+            "create_issues",
+            r#"{"project_key": "ENG"}"#,
+        )
+        .unwrap();
+        assert!(offers(&db));
+
+        let (_, actions) = split_actions(
+            "```nootle-actions\n[{\"action\": \"create_jira_issue\", \"title\": \"Fix the login bug\", \"description\": \"Seen on Safari\"}]\n```",
+        );
+        assert_eq!(actions[0].as_ref().unwrap(), &file());
+        let done = run(
+            &db,
+            &LlmRegistry::new(),
+            &mut None,
+            &id,
+            file(),
+            "none",
+            "none",
+        )
+        .await
+        .unwrap();
+        assert_eq!(done.summary, "Filed ENG-9 “Fix the login bug”");
+        assert_eq!(done.url, Some(format!("{base}/browse/ENG-9")));
+        let request = &requests.await.unwrap()[0];
+        assert!(request.contains(r#""issuetype":{"name":"Task"}"#));
+        assert!(request.contains("From the meeting “Interview” in Nootle."));
+
+        db.set_setting(crate::llm::LOCAL_ONLY_SETTING, "true")
+            .unwrap();
+        assert!(!offers(&db));
     }
 
     #[test]
