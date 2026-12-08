@@ -238,17 +238,24 @@ fn test_rename_speaker_applies_to_lines_still_being_transcribed() {
         .into_iter()
         .map(|s| s.speaker_label)
         .collect();
-    assert_eq!(labels, ["Anna", "Michelle", "Anna", "Michelle", "Speaker 2"]);
+    assert_eq!(
+        labels,
+        ["Anna", "Michelle", "Anna", "Michelle", "Speaker 2"]
+    );
 
     // Renaming back undoes it, and a fresh transcript starts over.
     db.rename_speaker(&meeting.id, "Michelle", "You").unwrap();
     assert_eq!(
-        db.create_transcript_segment(line("You", 5000)).unwrap().speaker_label,
+        db.create_transcript_segment(line("You", 5000))
+            .unwrap()
+            .speaker_label,
         "You"
     );
     db.delete_transcript(&meeting.id).unwrap();
     assert_eq!(
-        db.create_transcript_segment(line("Speaker 1", 0)).unwrap().speaker_label,
+        db.create_transcript_segment(line("Speaker 1", 0))
+            .unwrap()
+            .speaker_label,
         "Speaker 1"
     );
 }
