@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Bug Fixes
+
+- Show a meeting as shared with AI when the connector shares every meeting (#283) ([8958825](https://github.com/michellemayes/nootle/commit/8958825b8187a6bb50bdafff8f9e1274a3af2f96))
+- **transcript:** Rename speakers while a meeting is recording (#282) ([7dfd149](https://github.com/michellemayes/nootle/commit/7dfd1497d5b72fff95de6673acd8edd6f05ce6f8))
+
 ## [0.52.1] - 2026-12-08
 
 ### Bug Fixes
