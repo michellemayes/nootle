@@ -493,6 +493,12 @@ export interface ShareAll {
   include_transcript: boolean;
 }
 
+export interface MeetingAiSharing {
+  shares_all: boolean;
+  include_transcript: boolean;
+  uploaded: boolean;
+}
+
 export const SHARE_ALL_OFF: ShareAll = { enabled: false, include_transcript: false };
 
 export interface MeetingShare {

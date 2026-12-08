@@ -488,6 +488,31 @@ pub fn share_all(db: &Database) -> ShareAll {
     )
 }
 
+/// How the connector shares one meeting while it shares every meeting.
+#[derive(Debug, Default, PartialEq, serde::Serialize)]
+pub struct MeetingAiSharing {
+    pub shares_all: bool,
+    pub include_transcript: bool,
+    /// Its copy is on nootle.ai. A new or still-recording meeting's isn't yet.
+    pub uploaded: bool,
+}
+
+pub fn meeting_ai_sharing(db: &Database, meeting_id: &str) -> Result<MeetingAiSharing, String> {
+    let choice = share_all(db);
+    if !choice.enabled {
+        return Ok(MeetingAiSharing::default());
+    }
+    let uploaded = db
+        .get_connector_share(meeting_id)
+        .map_err(|e| e.to_string())?
+        .is_some();
+    Ok(MeetingAiSharing {
+        shares_all: true,
+        include_transcript: choice.include_transcript,
+        uploaded,
+    })
+}
+
 /// Saves whether the connector shares every meeting, and wakes the task that
 /// uploads or revokes its copies to match.
 pub fn set_share_all(db: &Database, choice: ShareAll) -> Result<(), String> {
@@ -908,5 +933,40 @@ mod tests {
         let done = new("Done");
         db.update_meeting_status(&done, "summarized").unwrap();
         assert_eq!(db.list_finished_meeting_ids().unwrap(), [done]);
+    }
+
+    #[test]
+    fn a_meeting_reports_its_ai_sharing() {
+        let db = Database::new_in_memory().unwrap();
+        let id = db
+            .create_meeting(crate::db::NewMeeting {
+                title: "Standup".into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap()
+            .id;
+        assert_eq!(
+            meeting_ai_sharing(&db, &id).unwrap(),
+            MeetingAiSharing::default()
+        );
+
+        db.set_setting(SHARE_ALL_SETTING, "transcript").unwrap();
+        let pending = MeetingAiSharing {
+            shares_all: true,
+            include_transcript: true,
+            uploaded: false,
+        };
+        assert_eq!(meeting_ai_sharing(&db, &id).unwrap(), pending);
+
+        db.save_connector_share(&ConnectorShare {
+            meeting_id: id.clone(),
+            share_id: "copy".into(),
+            key: "k".into(),
+            token: "t".into(),
+            content_hash: String::new(),
+        })
+        .unwrap();
+        assert!(meeting_ai_sharing(&db, &id).unwrap().uploaded);
     }
 }

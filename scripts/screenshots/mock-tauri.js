@@ -61,12 +61,16 @@
     return { ...signedOut, pro: true, paidPro: false, source: "trial", trialEndsAt: trialEnds(9), trialDays: 14, trialDaysLeft: 9 };
   }
 
-  let shareAll = { enabled: false, include_transcript: false };
+  // ?mockShareAll=1 starts with the AI connector sharing every meeting, transcripts included.
+  let shareAll = { enabled: params.has("mockShareAll"), include_transcript: params.has("mockShareAll") };
 
   function resolve(cmd, args) {
     if (cmd === "account_status" || cmd === "account_refresh") return accountStatus();
     if (cmd === "get_ai_connector") return mockConnector;
     if (cmd === "get_ai_connector_share_all") return shareAll;
+    if (cmd === "get_meeting_ai_sharing") {
+      return { shares_all: shareAll.enabled, include_transcript: shareAll.include_transcript, uploaded: shareAll.enabled };
+    }
     if (cmd === "set_ai_connector_share_all") {
       shareAll = args.choice;
       return null;

@@ -1794,6 +1794,15 @@ pub fn get_ai_connector_share_all(db: State<'_, DbState>) -> crate::share::Share
     crate::share::share_all(&db)
 }
 
+/// How the AI connector shares the meeting while it shares every meeting.
+#[tauri::command(async)]
+pub fn get_meeting_ai_sharing(
+    db: State<'_, DbState>,
+    meeting_id: String,
+) -> Result<crate::share::MeetingAiSharing, String> {
+    crate::share::meeting_ai_sharing(&db, &meeting_id)
+}
+
 #[tauri::command(async)]
 pub fn set_ai_connector_share_all(
     db: State<'_, DbState>,
