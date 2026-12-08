@@ -2582,7 +2582,17 @@ pub async fn download_model(
         mgr.finish(&cancel);
     }
 
-    result
+    result?;
+    // A model just downloaded is the one wanted next.
+    model_registry::choose_variant(model, variant)
+}
+
+/// Picks which downloaded variant runs, from the next recording on.
+#[tauri::command]
+pub async fn choose_model_variant(model_id: String, variant_id: String) -> Result<(), String> {
+    let (model, variant) = model_registry::get_variant(&model_id, &variant_id)
+        .ok_or_else(|| format!("Unknown model/variant: {model_id}/{variant_id}"))?;
+    model_registry::choose_variant(model, variant)
 }
 
 #[tauri::command]

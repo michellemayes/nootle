@@ -1523,6 +1523,7 @@ function ModelManagementCard() {
     downloadModel,
     cancelDownload,
     deleteModel,
+    chooseVariant,
   } = useModelDownload();
 
   const [selectedVariants, setSelectedVariants] = useState<
@@ -1544,6 +1545,15 @@ function ModelManagementCard() {
     const choice = selectedVariants[model.model_id];
     if (choice && model.downloadable.includes(choice)) return choice;
     return model.downloadable.includes("int8") ? "int8" : model.downloadable[0];
+  };
+
+  const handleChoose = async (modelId: string, variantId: string, name: string) => {
+    try {
+      await chooseVariant(modelId, variantId);
+      toast(`${name} will transcribe your next recording`);
+    } catch (e) {
+      toast(`Couldn't switch to ${name}: ${e}`);
+    }
   };
 
   const handleDelete = async () => {
@@ -1609,11 +1619,20 @@ function ModelManagementCard() {
                         >
                           <span className="text-xs">{name}</span>
                           {model.installed.length > 1 &&
-                            installed.variant_id === model.variant_id && (
+                            (installed.variant_id === model.variant_id ? (
                               <Badge variant="secondary" size="sm">
                                 In use
                               </Badge>
-                            )}
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="xs"
+                                disabled={isDownloading}
+                                onClick={() => handleChoose(model.model_id, installed.variant_id, name)}
+                              >
+                                Use
+                              </Button>
+                            ))}
                           <span className="ml-auto text-xs text-muted-foreground">
                             {formatBytes(installed.size_on_disk)}
                           </span>

@@ -119,8 +119,17 @@ export function useModelDownload() {
         modelId,
         variantId,
       });
+      await refresh();
     },
-    []
+    [refresh]
+  );
+
+  const chooseVariant = useCallback(
+    async (modelId: string, variantId: string) => {
+      await invoke("choose_model_variant", { modelId, variantId });
+      await refresh();
+    },
+    [refresh]
   );
 
   const cancelDownload = useCallback(async () => {
@@ -145,5 +154,6 @@ export function useModelDownload() {
     downloadModel,
     cancelDownload,
     deleteModel,
+    chooseVariant,
   };
 }

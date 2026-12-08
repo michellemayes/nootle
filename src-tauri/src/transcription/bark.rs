@@ -38,15 +38,6 @@ const MAX_PIECE: usize = WINDOWS[1] * SR - PAD;
 const FRAME_SAMPLES: usize = HOP * 8;
 const FRAME_MS: f64 = (FRAME_SAMPLES * 1000 / SR) as f64;
 
-/// Whether Bark is downloaded in `dir`. The speech detector it ships with
-/// is optional, as for Parakeet.
-pub(super) fn is_downloaded(dir: &Path) -> bool {
-    crate::model_registry::BARK_FILES
-        .iter()
-        .filter(|f| f.local_name != crate::vad::MODEL_FILE)
-        .all(|f| dir.join(f.local_name).exists())
-}
-
 /// Whether this Mac can run Bark: its Core ML encoder needs macOS 15.
 pub fn is_supported() -> bool {
     Encoder::is_supported()
@@ -136,7 +127,7 @@ fn encoder_frames(mut n: usize) -> usize {
 /// Cuts audio longer than `MAX_PIECE` at pauses: within each 5 s to 14.75 s
 /// stretch, in the middle of the quietest 200 ms (smoothed 10 ms energy), so
 /// no word is split.
-fn segments(x: &[f32]) -> Vec<&[f32]> {
+pub(super) fn segments(x: &[f32]) -> Vec<&[f32]> {
     let max = MAX_PIECE;
     let min = 5 * SR;
     if x.len() <= max {
@@ -174,16 +165,16 @@ fn segments(x: &[f32]) -> Vec<&[f32]> {
 
 /// transformers' ParakeetFeatureExtractor: preemphasis, centred STFT, slaney
 /// mel filters, log, per-utterance normalisation.
-struct Frontend {
+pub(super) struct Frontend {
     mel: Array2<f32>,
     window: Vec<f32>,
     fft: Arc<dyn Fft<f64>>,
 }
 
 impl Frontend {
-    fn new(mel: Array2<f32>) -> anyhow::Result<Self> {
+    pub(super) fn new(mel: Array2<f32>) -> anyhow::Result<Self> {
         if mel.dim() != (N_MELS, N_FFT / 2 + 1) {
-            bail!("Bark mel filters have shape {:?}", mel.dim());
+            bail!("Mel filters have shape {:?}", mel.dim());
         }
         // np.hanning(400), centred in the 512-sample frame.
         let mut window = vec![0.0; N_FFT];
@@ -200,7 +191,7 @@ impl Frontend {
     }
 
     /// Features [frames, 128] and how many frames hold audio.
-    fn features(&self, audio: &[f32]) -> (Array2<f32>, usize) {
+    pub(super) fn features(&self, audio: &[f32]) -> (Array2<f32>, usize) {
         let mut padded = vec![0.0f32; audio.len() + N_FFT];
         padded[N_FFT / 2..][..audio.len()].copy_from_slice(&apply_preemphasis(audio, PREEMPHASIS));
         let n_frames = 1 + audio.len() / HOP;

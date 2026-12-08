@@ -530,6 +530,7 @@ pub fn run() {
             commands::download_model,
             commands::cancel_download,
             commands::delete_model,
+            commands::choose_model_variant,
             commands::get_storage_usage,
             commands::clean_up_storage,
             commands::embed_meeting_cmd,
