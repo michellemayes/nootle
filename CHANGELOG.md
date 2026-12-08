@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.51.0] - 2026-12-08
+
+### Features
+
+- **transcription:** Add Cohere Transcribe 2 and 2 Nano local models (#276) ([5bfc585](https://github.com/michellemayes/nootle/commit/5bfc5857a7dd8b6f07afd94ce37a9667617b3429))
+
 ## [0.50.0] - 2026-12-08
 
 ### Features
