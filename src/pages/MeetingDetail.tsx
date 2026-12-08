@@ -46,7 +46,7 @@ import { useAnnotations } from "@/hooks/useAnnotations";
 import { useTranslations } from "@/hooks/useTranslations";
 import { TranslateMenu } from "@/components/TranslateMenu";
 import { useSnapshots } from "@/hooks/useSnapshots";
-import { useCallNames } from "@/hooks/useCallNames";
+import { SpeakerName } from "@/components/SpeakerName";
 import { SnapshotsSection } from "@/components/SnapshotsSection";
 import { useSlides } from "@/hooks/useSlides";
 import { SlideCitation, SlideDialog, SlideRecapSection } from "@/components/SlideRecap";
@@ -1153,8 +1153,6 @@ export function MeetingDetail() {
   const [chatOpen, setChatOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
-  // The transcript line whose speaker name is being edited.
-  const [speakerEdit, setSpeakerEdit] = useState<{ segmentId: string; draft: string } | null>(null);
   const [pickedTemplate, setPickedTemplate] = useState("");
   // Until one is picked here, the template chosen while recording, so the
   // summary is generated with it rather than the first one in the list.
@@ -1264,24 +1262,6 @@ export function MeetingDetail() {
     await refreshMeeting();
     setEditingTitle(false);
   }, [meeting, titleDraft, refreshMeeting]);
-
-  // Names read off the call window, offered while renaming a speaker.
-  const speakerSuggestions = useCallNames(id ?? null, speakerEdit !== null);
-
-  const handleSpeakerRename = useCallback(async (name?: string) => {
-    if (!speakerEdit) return;
-    const { segmentId, draft } = speakerEdit;
-    setSpeakerEdit(null);
-    const from = segments.find((s) => s.id === segmentId)?.speaker_label;
-    if (from === undefined) return;
-    const to = (name ?? draft).trim();
-    if (!to || to === from) return;
-    try {
-      await renameSpeaker(from, to);
-    } catch (err) {
-      console.error("Failed to rename speaker:", err);
-    }
-  }, [speakerEdit, segments, renameSpeaker]);
 
   // Stream the recording straight from disk; the webview fetches ranges on
   // demand instead of the whole WAV crossing IPC as base64.
@@ -1837,48 +1817,12 @@ export function MeetingDetail() {
                             seg={seg}
                             original={translation && segments[i].text}
                             speaker={
-                              speakerEdit?.segmentId === seg.id ? (
-                              <>
-                              <Input
-                                value={speakerEdit.draft}
-                                onChange={(e) => setSpeakerEdit({ ...speakerEdit, draft: e.target.value })}
-                                onBlur={() => handleSpeakerRename()}
-                                onKeyDown={(e) => {
-                                  if (e.key === "Enter") handleSpeakerRename();
-                                  if (e.key === "Escape") setSpeakerEdit(null);
-                                }}
-                                aria-label={`Rename ${seg.speaker_label}`}
-                                className={`inline-flex font-semibold ${speakerColor} mr-1.5 h-6 w-32 px-1 py-0 text-sm`}
-                                autoFocus
+                              <SpeakerName
+                                meetingId={id!}
+                                label={seg.speaker_label}
+                                onRename={renameSpeaker}
+                                className={`${speakerColor} mr-1.5`}
                               />
-                              {speakerSuggestions.map((name) => (
-                                <Button
-                                  key={name}
-                                  variant="outline"
-                                  size="xs"
-                                  // Before the input's blur saves the draft.
-                                  onMouseDown={(e) => {
-                                    e.preventDefault();
-                                    handleSpeakerRename(name);
-                                  }}
-                                  title={`Seen in the call: rename ${seg.speaker_label} to ${name}`}
-                                  className="mr-1.5"
-                                >
-                                  {name}
-                                </Button>
-                              ))}
-                              </>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setSpeakerEdit({ segmentId: seg.id, draft: seg.speaker_label })}
-                                  onDoubleClick={(e) => e.stopPropagation()}
-                                title={`Rename ${seg.speaker_label} everywhere in this meeting`}
-                                className={`font-semibold ${speakerColor} mr-1.5 rounded-sm hover:underline decoration-dotted underline-offset-2`}
-                              >
-                                {seg.speaker_label}:
-                              </button>
-                            )
                             }
                             query={trimmedFind}
                             onSave={saveSegmentEdit}

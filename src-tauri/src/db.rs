@@ -1891,6 +1891,14 @@ impl Database {
                  token TEXT NOT NULL,
                  content_hash TEXT NOT NULL
              );",
+            // 16: speakers renamed while their meeting is still being
+            // transcribed, so lines that arrive later get the new name.
+            "CREATE TABLE speaker_renames (
+                 meeting_id TEXT NOT NULL,
+                 from_label TEXT NOT NULL,
+                 to_label TEXT NOT NULL,
+                 PRIMARY KEY (meeting_id, from_label)
+             );",
         ];
 
         let current: usize =
@@ -2308,6 +2316,10 @@ impl Database {
         )?;
         conn.execute(
             "DELETE FROM meeting_call_speakers WHERE meeting_id = ?1",
+            params![id],
+        )?;
+        conn.execute(
+            "DELETE FROM speaker_renames WHERE meeting_id = ?1",
             params![id],
         )?;
 
@@ -3122,32 +3134,9 @@ impl Database {
         &self,
         new: NewTranscriptSegment,
     ) -> Result<TranscriptSegment> {
-        let conn = self.lock_conn()?;
-        let id = uuid::Uuid::new_v4().to_string();
-
-        conn.execute(
-            "INSERT INTO transcripts (id, meeting_id, speaker_label, text, start_ms, end_ms, confidence)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-            params![
-                id,
-                new.meeting_id,
-                new.speaker_label,
-                new.text,
-                new.start_ms,
-                new.end_ms,
-                new.confidence
-            ],
-        )?;
-
-        Ok(TranscriptSegment {
-            id,
-            meeting_id: new.meeting_id,
-            speaker_label: new.speaker_label,
-            text: new.text,
-            start_ms: new.start_ms,
-            end_ms: new.end_ms,
-            confidence: new.confidence,
-        })
+        self.create_transcript_segments(vec![new])?
+            .pop()
+            .ok_or_else(|| NootleError::Other("Transcript segment not stored".into()))
     }
 
     /// Stores several segments in one transaction.
@@ -3159,16 +3148,23 @@ impl Database {
         let tx = conn.transaction()?;
         let mut stored = Vec::with_capacity(new.len());
         {
+            let mut renamed = tx.prepare_cached(
+                "SELECT to_label FROM speaker_renames WHERE meeting_id = ?1 AND from_label = ?2",
+            )?;
             let mut stmt = tx.prepare_cached(
                 "INSERT INTO transcripts (id, meeting_id, speaker_label, text, start_ms, end_ms, confidence)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )?;
             for n in new {
                 let id = uuid::Uuid::new_v4().to_string();
+                let speaker_label = renamed
+                    .query_row(params![n.meeting_id, n.speaker_label], |r| r.get(0))
+                    .optional()?
+                    .unwrap_or(n.speaker_label);
                 stmt.execute(params![
                     id,
                     n.meeting_id,
-                    n.speaker_label,
+                    speaker_label,
                     n.text,
                     n.start_ms,
                     n.end_ms,
@@ -3177,7 +3173,7 @@ impl Database {
                 stored.push(TranscriptSegment {
                     id,
                     meeting_id: n.meeting_id,
-                    speaker_label: n.speaker_label,
+                    speaker_label,
                     text: n.text,
                     start_ms: n.start_ms,
                     end_ms: n.end_ms,
@@ -3191,14 +3187,27 @@ impl Database {
 
     /// Relabel every transcript line spoken by `from` in a meeting. Renaming
     /// onto an existing label merges the two speakers. Returns lines changed.
-    /// Renames a speaker in one meeting. Search chunks quote speaker names,
-    /// so they are dropped for the next embedding pass to rebuild.
+    /// Lines still to be transcribed as `from` are stored under `to` too.
+    /// Search chunks quote speaker names, so they are dropped for the next
+    /// embedding pass to rebuild.
     pub fn rename_speaker(&self, meeting_id: &str, from: &str, to: &str) -> Result<usize> {
         let mut conn = self.lock_conn()?;
         let tx = conn.transaction()?;
         let changed = tx.execute(
             "UPDATE transcripts SET speaker_label = ?3 WHERE meeting_id = ?1 AND speaker_label = ?2",
             params![meeting_id, from, to],
+        )?;
+        tx.execute(
+            "UPDATE speaker_renames SET to_label = ?3 WHERE meeting_id = ?1 AND to_label = ?2",
+            params![meeting_id, from, to],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO speaker_renames (meeting_id, from_label, to_label) VALUES (?1, ?2, ?3)",
+            params![meeting_id, from, to],
+        )?;
+        tx.execute(
+            "DELETE FROM speaker_renames WHERE meeting_id = ?1 AND from_label = to_label",
+            params![meeting_id],
         )?;
         if changed > 0 {
             Self::delete_meeting_chunks_with(&tx, meeting_id)?;
@@ -3245,6 +3254,11 @@ impl Database {
         let tx = conn.transaction()?;
         tx.execute(
             "DELETE FROM transcripts WHERE meeting_id = ?1",
+            params![meeting_id],
+        )?;
+        // A new transcript numbers its speakers afresh.
+        tx.execute(
+            "DELETE FROM speaker_renames WHERE meeting_id = ?1",
             params![meeting_id],
         )?;
         Self::delete_meeting_chunks_with(&tx, meeting_id)?;
@@ -6226,6 +6240,7 @@ mod tests {
                  ALTER TABLE insights DROP COLUMN dismissed_at;
                  ALTER TABLE chat_messages DROP COLUMN actions_json;
                  DROP TABLE connector_shares;
+                 DROP TABLE speaker_renames;
                  PRAGMA user_version = 10;",
             )
             .unwrap();

@@ -1210,6 +1210,8 @@ const COACH_TRENDS = [
  * is enough for the fire-and-forget commands the screenshots never trigger.
  */
 export const FIXTURES = {
+  // Names read off the call window, offered when renaming a speaker.
+  get_call_names: ["Alex Chen", "Priya Shah", "Jordan Lee"],
   "plugin:app|version": latestRelease(),
   "plugin:window|inner_size": { width: 1440, height: 900 },
   "plugin:window|current_monitor": {
