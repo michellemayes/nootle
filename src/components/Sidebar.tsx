@@ -29,7 +29,7 @@ export function Sidebar() {
       className={cn("flex flex-col bg-sidebar backdrop-blur-xl backdrop-saturate-[1.8] border-r border-sidebar-border transition-[width] duration-200 ease-out", isCompact ? "w-12" : "w-60")}
     >
       {/* Window drag handle. The static logo and name ignore clicks so they reach it; when collapsed by hand, the logo is the expand button. */}
-      <div data-tauri-drag-region className={cn("flex items-center px-5 pt-10 pb-4", isCompact ? "justify-center px-2" : "gap-2")}>
+      <div data-tauri-drag-region className={cn("flex items-center pt-10", isCompact ? "justify-center px-2 pb-3" : "gap-2 px-5 pb-4")}>
         {isCompact && !isAutoCompact ? (
           <Button variant="ghost" size="icon-sm" onClick={toggleCollapsed} title="Expand sidebar" className="group/expand grid place-items-center text-muted-foreground">
             <NootleLogo className="col-start-1 row-start-1 size-8 text-primary transition-opacity duration-150 group-hover/expand:opacity-0 group-focus-visible/expand:opacity-0" />
@@ -48,49 +48,45 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* New Recording Button */}
-      <div className="space-y-1.5 px-3 pb-2">
+      <div className={cn("flex flex-col pb-3", isCompact ? "items-center gap-1 px-2" : "gap-1.5 px-3")}>
         <Button
+          variant={isRecording ? "ghost" : "default"}
+          size={isCompact ? "icon-sm" : "default"}
           className={cn(
-            isCompact ? "w-full aspect-square justify-center" : "w-full justify-start gap-2",
-            isRecording && "bg-destructive hover:bg-destructive/90 text-white",
+            !isCompact && "w-full justify-start gap-2",
+            isRecording && "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
           )}
           onClick={() => navigate("/recording")}
           title={isRecording ? "Back to recording" : "New recording (⌘N)"}
         >
-          {isRecording ? (
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" />
-          ) : (
-            <Circle className="h-4 w-4" />
-          )}
+          {isRecording ? <LiveDot /> : <Circle />}
           {!isCompact && (isRecording ? "Back to recording" : "New recording")}
           {!isCompact && !isRecording && (
             <Kbd onSolid className="ml-auto">⌘N</Kbd>
           )}
         </Button>
-        <button
-          type="button"
-          onClick={toggleCommandPalette}
-          title="Search or jump to… (⌘K)"
-          className={cn(
-            "flex w-full items-center rounded-md border border-sidebar-border text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground",
-            isCompact ? "justify-center py-2" : "gap-2 px-2.5 py-1.5",
-          )}
-        >
-          <Search className="h-3.5 w-3.5 shrink-0" />
-          {!isCompact && (
-            <>
-              <span className="flex-1 text-left">Search or jump to…</span>
-              <Kbd>⌘K</Kbd>
-            </>
-          )}
-        </button>
+        {isCompact ? (
+          <Button variant="ghost" size="icon-sm" onClick={toggleCommandPalette} title="Search or jump to… (⌘K)" className="text-muted-foreground">
+            <Search />
+          </Button>
+        ) : (
+          <button
+            type="button"
+            onClick={toggleCommandPalette}
+            title="Search or jump to… (⌘K)"
+            className="flex w-full items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
+          >
+            <Search className="h-3.5 w-3.5 shrink-0" />
+            <span className="flex-1 text-left">Search or jump to…</span>
+            <Kbd>⌘K</Kbd>
+          </button>
+        )}
       </div>
 
       <Separator />
 
       {/* Navigation */}
-      <nav className="flex flex-1 flex-col gap-1 px-3 pt-3">
+      <nav className={cn("flex flex-1 flex-col gap-1 pt-3", isCompact ? "items-center px-2" : "px-3")}>
         {navItems.map((item, i) => (
           <NavLink
             key={item.to}
@@ -100,7 +96,7 @@ export function Sidebar() {
             className={({ isActive }) =>
               cn(
                 "flex items-center rounded-md transition-colors",
-                isCompact ? "justify-center px-2 py-2" : "gap-3 px-3 py-2",
+                isCompact ? "size-8 justify-center" : "gap-3 px-3 py-2",
                 "text-sm font-medium",
                 isActive
                   ? "bg-accent text-accent-foreground"
@@ -175,5 +171,14 @@ export function Sidebar() {
         </div>
       )}
     </aside>
+  );
+}
+
+function LiveDot() {
+  return (
+    <span className="relative flex size-2.5 shrink-0">
+      <span className="absolute inset-0 animate-ping rounded-full bg-destructive opacity-60 motion-reduce:animate-none" />
+      <span className="relative size-2.5 rounded-full bg-destructive" />
+    </span>
   );
 }
