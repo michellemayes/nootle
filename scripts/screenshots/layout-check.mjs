@@ -134,7 +134,11 @@ const PAGES = [
     ready: "text=Live transcript",
     async prepare(page) {
       await emitLiveTranscript(page);
-      await page.getByLabel("Meeting notes").fill("Permissions screen");
+      const notes = page.getByLabel("Meeting notes");
+      await notes.fill("Permissions screen\nOpen questions: who owns the copy?");
+      await notes.evaluate((el) => el.setSelectionRange(18, 18));
+      await page.keyboard.type(" ");
+      await page.keyboard.press("Backspace");
       await page.locator(".note-ghost").waitFor();
     },
   },

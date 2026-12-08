@@ -50,6 +50,9 @@ export function GhostTextarea({
 }) {
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
+  const beforeRef = useRef<HTMLSpanElement>(null);
+  const ghostSpanRef = useRef<HTMLSpanElement>(null);
+  const afterRef = useRef<HTMLSpanElement>(null);
   const [ghost, setGhostState] = useState<Ghost | null>(null);
   const [pending, setPending] = useState<{ at: number; value: string } | null>(null);
   const ghostRef = useRef<Ghost | null>(null);
@@ -99,12 +102,55 @@ export function GhostTextarea({
 
   useLayoutEffect(() => {
     const el = textareaRef.current;
-    if (el && pendingCaret.current !== null) {
+    if (!el) return;
+    if (pendingCaret.current !== null) {
       el.setSelectionRange(pendingCaret.current, pendingCaret.current);
       pendingCaret.current = null;
     }
-    if (overlayRef.current && el) overlayRef.current.scrollTop = el.scrollTop;
+    if (overlayRef.current) overlayRef.current.scrollTop = el.scrollTop;
   });
+
+  /** Pads the textarea by the ghost's extra height so both scroll alike, and
+   * scrolls the ghost into view. */
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    const overlay = overlayRef.current;
+    const span = ghostSpanRef.current;
+    if (!el || !overlay || !span) return;
+    const extra = overlay.scrollHeight - el.scrollHeight;
+    const basePadding = parseFloat(getComputedStyle(el).paddingBottom);
+    const top = span.offsetTop;
+    const bottom = top + span.offsetHeight;
+    if (extra > 0) el.style.paddingBottom = `${basePadding + extra}px`;
+    if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = Math.min(top, bottom - el.clientHeight);
+    overlay.scrollTop = el.scrollTop;
+    return () => {
+      el.style.paddingBottom = "";
+    };
+  }, [ghost?.at, ghost?.text]);
+
+  /** The value index under a point, read from the overlay, which is laid out
+   * with the ghost in place while the textarea is not. */
+  const indexAtPoint = (ghost: Ghost, x: number, y: number): number => {
+    const overlay = overlayRef.current;
+    if (!overlay) return ghost.at;
+    overlay.style.pointerEvents = "auto";
+    let node: Node | null = null;
+    let offset = 0;
+    if (document.caretPositionFromPoint) {
+      const pos = document.caretPositionFromPoint(x, y);
+      node = pos?.offsetNode ?? null;
+      offset = pos?.offset ?? 0;
+    } else if (document.caretRangeFromPoint) {
+      const range = document.caretRangeFromPoint(x, y);
+      node = range?.startContainer ?? null;
+      offset = range?.startOffset ?? 0;
+    }
+    overlay.style.pointerEvents = "";
+    if (beforeRef.current?.contains(node)) return offset;
+    if (afterRef.current?.contains(node)) return ghost.at + offset;
+    return ghost.at;
+  };
 
   const dismiss = () => {
     runner.cancel();
@@ -165,6 +211,17 @@ export function GhostTextarea({
           if (ghost && lineEndCaret(e.currentTarget) !== ghost.at) dismiss();
           props.onSelect?.(e);
         }}
+        onMouseDown={(e) => {
+          if (ghost && e.button === 0 && !e.shiftKey) {
+            e.preventDefault();
+            const at = indexAtPoint(ghost, e.clientX, e.clientY);
+            if (at !== ghost.at) {
+              dismiss();
+              pendingCaret.current = at;
+            }
+          }
+          props.onMouseDown?.(e);
+        }}
         onBlur={(e) => {
           dismiss();
           props.onBlur?.(e);
@@ -173,7 +230,11 @@ export function GhostTextarea({
           if (overlayRef.current) overlayRef.current.scrollTop = e.currentTarget.scrollTop;
           props.onScroll?.(e);
         }}
-        className={cn("[scrollbar-gutter:stable]", className)}
+        className={cn(
+          "[scrollbar-gutter:stable]",
+          className,
+          ghost && "text-transparent caret-foreground placeholder:text-transparent",
+        )}
       />
       {overlayAt !== null && overlayAt <= value.length && (
         <div
@@ -181,15 +242,19 @@ export function GhostTextarea({
           aria-hidden="true"
           className={cn(
             className,
-            "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-transparent [scrollbar-gutter:stable]",
+            "pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words [scrollbar-gutter:stable]",
+            !ghost && "text-transparent",
           )}
         >
-          {value.slice(0, overlayAt)}
+          <span ref={beforeRef}>{value.slice(0, overlayAt)}</span>
           {ghost ? (
-            <span className="note-ghost">
-              {ghost.text}
-              <Kbd className="note-ghost-key">Tab</Kbd>
-            </span>
+            <>
+              <span ref={ghostSpanRef} className="note-ghost">
+                {ghost.text}
+                <Kbd className="note-ghost-key">Tab</Kbd>
+              </span>
+              <span ref={afterRef}>{value.slice(overlayAt)}</span>
+            </>
           ) : (
             <span className="note-ghost-pending" />
           )}
