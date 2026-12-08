@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.50.0] - 2026-12-08
+
+### Features
+
+- Let Ask Nootle file Jira issues from a meeting (#277) ([4c7c7d9](https://github.com/michellemayes/nootle/commit/4c7c7d9aefb8461fd49be8a95d346fc4c312f650))
+
 ## [0.49.0] - 2026-12-08
 
 ### Features
