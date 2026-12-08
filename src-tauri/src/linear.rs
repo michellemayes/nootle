@@ -1,4 +1,5 @@
 use crate::http::CLIENT;
+use crate::workflows::looks_like_uuid;
 use serde::{Deserialize, Serialize};
 
 /// A Linear key pasted in Settings, if there is one.
@@ -120,8 +121,9 @@ impl Linear {
         Self::for_integration(db, &integration).await
     }
 
-    /// Where new issues go: the default team and project from Settings, or
-    /// the only team there is.
+    /// Where new issues go: the default team and project from Settings,
+    /// else the team and project of the newest Linear workflow, else the
+    /// only team there is.
     pub async fn defaults(
         &self,
         db: &crate::db::Database,
@@ -134,6 +136,9 @@ impl Linear {
         let project = setting("default_project_id")?;
         if let Some(team) = setting("default_team_id")? {
             return Ok((team, project));
+        }
+        if let Some((team, project)) = crate::workflows::linear_workflow_target(db) {
+            return Ok((self.team_id(&team).await?, project));
         }
         match self.list_teams().await?.as_slice() {
             [team] => Ok((team.id.clone(), project)),
@@ -203,24 +208,20 @@ impl Linear {
         project_id: Option<&str>,
         title: &str,
         description: &str,
+        due: Option<&str>,
     ) -> Result<LinearIssueResult, String> {
+        let issue = IssueInput {
+            team_id,
+            project_id,
+            title,
+            description,
+            due: due.filter(|d| chrono::NaiveDate::parse_from_str(d, "%Y-%m-%d").is_ok()),
+        };
         let session = match self {
-            Self::Api(key) => {
-                return create_issue(key, team_id, project_id, title, description)
-                    .await
-                    .map_err(|e| e.to_string())
-            }
+            Self::Api(key) => return create_issue(key, &issue).await.map_err(|e| e.to_string()),
             Self::Mcp(session) => session,
         };
-        let mut args = serde_json::json!({
-            "title": title,
-            "team": team_id,
-            "description": description,
-        });
-        if let Some(pid) = project_id {
-            args["project"] = serde_json::json!(pid);
-        }
-        let result = session.call("save_issue", args).await?;
+        let result = session.call("save_issue", issue.mcp_args()).await?;
         let field = |key| crate::connectors::find_str(&result, key).unwrap_or_default();
         Ok(LinearIssueResult {
             id: field("id"),
@@ -228,6 +229,15 @@ impl Linear {
             url: field("url"),
             title: title.to_string(),
         })
+    }
+
+    /// `input` as a team ID: kept when it already is one, else looked up.
+    pub async fn team_id(&self, input: &str) -> Result<String, String> {
+        if looks_like_uuid(input) {
+            Ok(input.to_string())
+        } else {
+            self.resolve_team_id(input).await
+        }
     }
 
     /// Resolves a team key (e.g. "MIC"), name, or ID to the team's ID.
@@ -338,31 +348,52 @@ async fn list_projects(api_key: &str, team_id: &str) -> anyhow::Result<Vec<Linea
         .collect())
 }
 
-async fn create_issue(
-    api_key: &str,
-    team_id: &str,
-    project_id: Option<&str>,
-    title: &str,
-    description: &str,
-) -> anyhow::Result<LinearIssueResult> {
-    let client = &*CLIENT;
+/// A new issue: where it goes, what it says and when it's due.
+struct IssueInput<'a> {
+    team_id: &'a str,
+    project_id: Option<&'a str>,
+    title: &'a str,
+    description: &'a str,
+    due: Option<&'a str>,
+}
 
-    let mut input = serde_json::json!({
-        "teamId": team_id,
-        "title": title,
-        "description": description,
-    });
-
-    if let Some(pid) = project_id {
+impl IssueInput<'_> {
+    fn graphql_input(&self) -> serde_json::Value {
+        let mut input = serde_json::json!({
+            "teamId": self.team_id,
+            "title": self.title,
+            "description": self.description,
+        });
+        if let Some(pid) = self.project_id {
+            input["projectId"] = serde_json::json!(pid);
+        }
+        if let Some(due) = self.due {
+            input["dueDate"] = serde_json::json!(due);
+        }
         input
-            .as_object_mut()
-            .unwrap()
-            .insert("projectId".into(), serde_json::json!(pid));
     }
 
+    fn mcp_args(&self) -> serde_json::Value {
+        let mut args = serde_json::json!({
+            "title": self.title,
+            "team": self.team_id,
+            "description": self.description,
+        });
+        if let Some(pid) = self.project_id {
+            args["project"] = serde_json::json!(pid);
+        }
+        if let Some(due) = self.due {
+            args["dueDate"] = serde_json::json!(due);
+        }
+        args
+    }
+}
+
+async fn create_issue(api_key: &str, issue: &IssueInput<'_>) -> anyhow::Result<LinearIssueResult> {
+    let client = &*CLIENT;
     let body = serde_json::json!({
         "query": "mutation CreateIssue($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url title } } }",
-        "variables": { "input": input }
+        "variables": { "input": issue.graphql_input() }
     });
 
     let resp = client
@@ -396,4 +427,38 @@ async fn create_issue(
         url: issue.url,
         title: issue.title,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn issues_carry_their_due_date_both_ways() {
+        let issue = IssueInput {
+            team_id: "team-1",
+            project_id: Some("proj-1"),
+            title: "Draft the explainer",
+            description: "x",
+            due: Some("2026-12-11"),
+        };
+        let gql = issue.graphql_input();
+        assert_eq!(
+            (&gql["teamId"], &gql["projectId"], &gql["dueDate"]),
+            (&"team-1".into(), &"proj-1".into(), &"2026-12-11".into())
+        );
+        let mcp = issue.mcp_args();
+        assert_eq!(
+            (&mcp["team"], &mcp["project"], &mcp["dueDate"]),
+            (&"team-1".into(), &"proj-1".into(), &"2026-12-11".into())
+        );
+
+        let undated = IssueInput {
+            due: None,
+            project_id: None,
+            ..issue
+        };
+        assert!(undated.graphql_input().get("dueDate").is_none());
+        assert!(undated.mcp_args().get("project").is_none());
+    }
 }

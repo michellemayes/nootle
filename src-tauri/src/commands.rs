@@ -2398,7 +2398,7 @@ pub async fn create_linear_ticket(
     crate::llm::ensure_may_send_to_integrations(&db)?;
     let issue = crate::linear::Linear::connected(&db)
         .await?
-        .create_issue(&team_id, project_id.as_deref(), &title, &description)
+        .create_issue(&team_id, project_id.as_deref(), &title, &description, None)
         .await?;
 
     let ticket = db
@@ -2487,7 +2487,13 @@ pub async fn create_ticket_from_action_item(
     crate::llm::ensure_may_send_to_integrations(&db)?;
     let issue = crate::linear::Linear::connected(&db)
         .await?
-        .create_issue(&team_id, project_id.as_deref(), &title, &description)
+        .create_issue(
+            &team_id,
+            project_id.as_deref(),
+            &title,
+            &description,
+            item.due_date.as_deref(),
+        )
         .await?;
 
     // Update the action item with the ticket ID

@@ -276,7 +276,7 @@ fn no_action_items_error() -> String {
     "No action items found for this meeting. Generate a summary on the Summaries tab and run insight extraction first — the workflow needs action items to push.".to_string()
 }
 
-fn looks_like_uuid(s: &str) -> bool {
+pub(crate) fn looks_like_uuid(s: &str) -> bool {
     let bytes = s.as_bytes();
     if bytes.len() != 36 {
         return false;
@@ -602,6 +602,22 @@ impl Wiki {
             }
         }
     }
+}
+
+/// The team (an ID or key) and project of the newest Linear workflow that
+/// names a team.
+pub fn linear_workflow_target(db: &crate::db::Database) -> Option<(String, Option<String>)> {
+    workflows_for(db, "linear").into_iter().find_map(|(_, w)| {
+        let config: serde_json::Value = serde_json::from_str(&w.config_json).ok()?;
+        let text = |key: &str| {
+            config[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|v| !v.is_empty())
+                .map(String::from)
+        };
+        Some((text("team_id")?, text("project_id")))
+    })
 }
 
 /// The workflows that send to a connected `integration_type`, in
@@ -994,20 +1010,20 @@ async fn execute_linear(
     }
 
     let linear = crate::linear::Linear::for_integration(db, integration).await?;
-    // Issues need a team ID. Users often enter the team key (e.g. "MIC")
-    // instead, so look the team up if the input doesn't already look like one.
-    let team_id = if looks_like_uuid(team_input) {
-        team_input.to_string()
-    } else {
-        linear.resolve_team_id(team_input).await?
-    };
+    let team_id = linear.team_id(team_input).await?;
 
     let mut created = Vec::new();
     for item in &context.action_items {
         let description =
             render_issue_description(&config, context, item, llm, llm_provider, llm_model).await;
         let issue = linear
-            .create_issue(&team_id, project_id, &item.content, &description)
+            .create_issue(
+                &team_id,
+                project_id,
+                &item.content,
+                &description,
+                item.due_date.as_deref(),
+            )
             .await
             .map_err(|e| format!("Linear error: {e}"))?;
         created.push(format!("{}: {}", issue.identifier, issue.url));
@@ -2411,6 +2427,26 @@ mod tests {
             "Soon"
         );
         assert_eq!(doc["content"][3]["content"][0]["text"], "#tag");
+    }
+
+    #[test]
+    fn linear_ask_falls_back_to_the_workflows_team() {
+        let db = crate::db::Database::new_in_memory().unwrap();
+        assert_eq!(linear_workflow_target(&db), None);
+        let linear = db.create_integration("linear", "Linear", "{}").unwrap();
+        db.create_workflow("No team", None, None, &linear.id, "create_issues", "{}")
+            .unwrap();
+        assert_eq!(linear_workflow_target(&db), None);
+        db.create_workflow(
+            "Issues",
+            None,
+            None,
+            &linear.id,
+            "create_issues",
+            r#"{"team_id": " ENG ", "project_id": ""}"#,
+        )
+        .unwrap();
+        assert_eq!(linear_workflow_target(&db), Some(("ENG".into(), None)));
     }
 
     #[tokio::test]
