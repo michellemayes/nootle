@@ -63,6 +63,10 @@
 
   let shareAll = { enabled: false, include_transcript: false };
 
+  const speakerRenames = new Map(); // meeting id -> Map(from label -> to label)
+  const transcripts = () => (fixtures.get_transcript ||= {});
+  const transcriptOf = (meetingId) => transcripts()[meetingId] || [];
+
   function resolve(cmd, args) {
     if (cmd === "account_status" || cmd === "account_refresh") return accountStatus();
     if (cmd === "get_ai_connector") return mockConnector;
@@ -77,9 +81,17 @@
       return byId[args?.conversationId] || [];
     }
     // Transcripts are keyed by meeting id; the live recording's arrive as events.
-    if (cmd === "get_transcript") {
-      const byId = fixtures.get_transcript || {};
-      return byId[args?.meetingId] || [];
+    if (cmd === "get_transcript") return transcriptOf(args?.meetingId);
+    // Like the backend, later lines from a renamed speaker arrive renamed.
+    if (cmd === "rename_speaker") {
+      const { meetingId, from, to } = args;
+      const renames = speakerRenames.get(meetingId) || new Map();
+      for (const [k, v] of renames) if (v === from) renames.set(k, to);
+      renames.set(from, to);
+      speakerRenames.set(meetingId, renames);
+      return (transcripts()[meetingId] = transcriptOf(meetingId).map((s) =>
+        s.speaker_label === from ? { ...s, speaker_label: to } : s,
+      ));
     }
     // Annotations are keyed by meeting id, and can be added, resolved, or deleted.
     const annotations = fixtures.list_meeting_annotations || {};
@@ -281,6 +293,13 @@
 
   /** Fires a backend event at every registered listener. */
   window.__NOOTLE_EMIT__ = (event, payload) => {
+    if (event === "transcript-update") {
+      payload = payload.map((s) => {
+        const to = speakerRenames.get(s.meeting_id)?.get(s.speaker_label);
+        return to ? { ...s, speaker_label: to } : s;
+      });
+      for (const s of payload) transcripts()[s.meeting_id] = [...transcriptOf(s.meeting_id), s];
+    }
     for (const id of listeners.get(event) || []) {
       window.__TAURI_INTERNALS__.runCallback(id, { event, id, payload });
     }

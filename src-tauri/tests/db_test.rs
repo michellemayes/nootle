@@ -200,6 +200,67 @@ fn test_rename_speaker() {
 }
 
 #[test]
+fn test_rename_speaker_applies_to_lines_still_being_transcribed() {
+    let db = Database::new_in_memory().unwrap();
+    let meeting = db
+        .create_meeting(NewMeeting {
+            title: "Live".into(),
+            calendar_event_id: None,
+            template_id: None,
+        })
+        .unwrap();
+    let line = |speaker: &str, start_ms: i64| NewTranscriptSegment {
+        meeting_id: meeting.id.clone(),
+        speaker_label: speaker.into(),
+        text: "Hello".into(),
+        start_ms,
+        end_ms: start_ms + 1000,
+        confidence: 0.9,
+    };
+    db.create_transcript_segments(vec![line("Speaker 1", 0), line("You", 1000)])
+        .unwrap();
+    db.rename_speaker(&meeting.id, "Speaker 1", "Ana").unwrap();
+    db.rename_speaker(&meeting.id, "You", "Michelle").unwrap();
+    db.rename_speaker(&meeting.id, "Ana", "Anna").unwrap();
+
+    let stored = db
+        .create_transcript_segments(vec![
+            line("Speaker 1", 2000),
+            line("You", 3000),
+            line("Speaker 2", 4000),
+        ])
+        .unwrap();
+    let labels: Vec<_> = stored.iter().map(|s| s.speaker_label.as_str()).collect();
+    assert_eq!(labels, ["Anna", "Michelle", "Speaker 2"]);
+    let labels: Vec<_> = db
+        .get_transcript(&meeting.id)
+        .unwrap()
+        .into_iter()
+        .map(|s| s.speaker_label)
+        .collect();
+    assert_eq!(
+        labels,
+        ["Anna", "Michelle", "Anna", "Michelle", "Speaker 2"]
+    );
+
+    // Renaming back undoes it, and a fresh transcript starts over.
+    db.rename_speaker(&meeting.id, "Michelle", "You").unwrap();
+    assert_eq!(
+        db.create_transcript_segment(line("You", 5000))
+            .unwrap()
+            .speaker_label,
+        "You"
+    );
+    db.delete_transcript(&meeting.id).unwrap();
+    assert_eq!(
+        db.create_transcript_segment(line("Speaker 1", 0))
+            .unwrap()
+            .speaker_label,
+        "Speaker 1"
+    );
+}
+
+#[test]
 fn test_summaries() {
     let db = Database::new_in_memory().unwrap();
     let meeting = db

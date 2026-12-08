@@ -10,6 +10,7 @@ import { useTranscript } from "@/hooks/useTranscripts";
 import { useSnapshots, useSnapshotsEnabled } from "@/hooks/useSnapshots";
 import { LiveSnapshots } from "@/components/LiveSnapshots";
 import { PanelToggle } from "@/components/PanelToggle";
+import { SpeakerName } from "@/components/SpeakerName";
 import { usePersistedToggle } from "@/hooks/usePersistedToggle";
 import type { MeetingAnnotation, TranscriptSegment } from "@/types";
 import { HighlightLineButton, highlightsByStart } from "@/components/Annotations";
@@ -38,12 +39,14 @@ const LiveSegment = memo(function LiveSegment({
   mine,
   onHighlight,
   onRemove,
+  onRename,
 }: {
   seg: TranscriptSegment;
   /** Your highlight on this line, if any. */
   mine: MeetingAnnotation | undefined;
   onHighlight: (seg: TranscriptSegment) => Promise<void>;
   onRemove: (id: string) => Promise<void>;
+  onRename: (from: string, to: string) => Promise<void>;
 }) {
   return (
     <div
@@ -53,7 +56,12 @@ const LiveSegment = memo(function LiveSegment({
       )}
     >
       <p className="min-w-0 flex-1">
-        <span className="font-medium text-primary">{seg.speaker_label}:</span>{" "}
+        <SpeakerName
+          meetingId={seg.meeting_id}
+          label={seg.speaker_label}
+          onRename={onRename}
+          className="font-medium text-primary"
+        />{" "}
         <span className="text-foreground">{seg.text}</span>
       </p>
       <HighlightLineButton mine={mine} onHighlight={() => onHighlight(seg)} onRemove={onRemove} />
@@ -250,7 +258,7 @@ export function RecordingView() {
   // Live transcript (loads what's already there when resuming), plus whether
   // transcription runs at all. Imports transcribing in the background send
   // these events too, so both are matched to this recording's meeting.
-  const { segments } = useTranscript(currentMeeting?.id ?? "");
+  const { segments, renameSpeaker } = useTranscript(currentMeeting?.id ?? "");
   // Agents' notes aren't shown here, so there's nothing to poll for.
   const { highlights: myHighlights, highlight, remove: removeAnnotation } = useAnnotations(
     currentMeeting?.id ?? null,
@@ -676,6 +684,7 @@ export function RecordingView() {
                       mine={highlights.get(seg.start_ms)}
                       onHighlight={highlight}
                       onRemove={removeAnnotation}
+                      onRename={renameSpeaker}
                     />
                   ))}
                   <div ref={sentinelRef} />
