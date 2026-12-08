@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.52.1] - 2026-12-08
+
+### Bug Fixes
+
+- **sidebar:** Tidy the collapsed rail during recording (#279) ([2b6d250](https://github.com/michellemayes/nootle/commit/2b6d250299a7835acb6b890afa20d42d5ed68536))
+
 ## [0.52.0] - 2026-12-08
 
 ### Features
