@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.52.0] - 2026-12-08
+
+### Features
+
+- Give Linear issues due dates and Ask the workflow's team (#278) ([318a405](https://github.com/michellemayes/nootle/commit/318a405a6c8900cc15b5e64bd86cf0284393fb0b))
+
 ## [0.51.0] - 2026-12-08
 
 ### Features
