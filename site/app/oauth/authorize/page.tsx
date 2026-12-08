@@ -30,8 +30,8 @@ export default async function AuthorizePage({
         ) : (
           <form method="post" action="/api/oauth/approve" className="space-y-5">
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              <strong className="text-[var(--color-text)]">{request.client_name || "An AI app"}</strong> wants to read the meetings you&apos;ve
-              shared from Nootle and ticked <em>Let AI connectors read this</em>. It can&apos;t change anything.
+              <strong className="text-[var(--color-text)]">{request.client_name || "An AI app"}</strong> wants to read the meetings your
+              Nootle AI connector shares. It can&apos;t change anything.
             </p>
             <input type="hidden" name="request" value={sealAuthorizeRequest(request)} />
             <label className="block space-y-2">

@@ -1335,6 +1335,7 @@ fn emit_meeting_updated(db: &Database, app: &tauri::AppHandle, meeting_id: &str)
     if let Ok(meeting) = db.get_meeting(meeting_id) {
         let _ = app.emit("meeting-updated", &meeting);
     }
+    crate::share::request_share_all_sync();
 }
 
 async fn auto_model_is_local(db: &Database, llm_state: &LlmState) -> bool {
@@ -1785,6 +1786,20 @@ pub async fn create_ai_connector(
 #[tauri::command]
 pub async fn delete_ai_connector(db: State<'_, DbState>) -> Result<(), String> {
     crate::share::delete_connector(&db).await
+}
+
+/// Whether the AI connector shares every meeting, and with transcripts.
+#[tauri::command(async)]
+pub fn get_ai_connector_share_all(db: State<'_, DbState>) -> crate::share::ShareAll {
+    crate::share::share_all(&db)
+}
+
+#[tauri::command(async)]
+pub fn set_ai_connector_share_all(
+    db: State<'_, DbState>,
+    choice: crate::share::ShareAll,
+) -> Result<(), String> {
+    crate::share::set_share_all(&db, choice)
 }
 
 /// Opens the "Continue in…" app with a first message about the meeting.

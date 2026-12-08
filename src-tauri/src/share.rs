@@ -12,18 +12,35 @@
 //! user pastes when their AI client signs in to nootle.ai/mcp. The client's
 //! token carries it with each request, so nootle.ai can open the notes in
 //! memory to answer it, and never stores the key.
+//!
+//! When the user has it share every meeting, the connector lists copies of its
+//! own instead, kept apart from share links so that turning it off revokes
+//! them all and the links stay as they were. A background task keeps the
+//! copies in step with the meetings.
 
-use crate::db::{Database, MeetingShare};
+use crate::db::{ConnectorShare, Database, MeetingShare};
 use crate::export::meeting_as_markdown;
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng};
 use aes_gcm::{Aes256Gcm, Key};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as BASE64URL;
 use base64::Engine;
+use futures_util::{stream, StreamExt};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::Notify;
 
 pub(crate) const SITE: &str = "https://nootle.ai";
 /// The connector's id, key and token, as JSON.
 const CONNECTOR_SETTING: &str = "ai_connector";
+/// Whether the connector shares every meeting: "", "notes" or "transcript".
+const SHARE_ALL_SETTING: &str = "ai_connector_share_all";
+/// How often the copies are checked against the meetings, besides when asked.
+const SHARE_ALL_INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// Uploads or revokes at once, so the first pass over a big library is quick.
+const SHARE_ALL_CONCURRENCY: usize = 4;
+const SHARE_ALL_DEBOUNCE: Duration = Duration::from_secs(3);
+static SHARE_ALL_WAKE: Notify = Notify::const_new();
 
 /// Encrypts `plaintext` with AES-256-GCM into the `{ iv, ciphertext }` the
 /// share page decrypts with WebCrypto (the tag rides at the ciphertext's end).
@@ -126,27 +143,77 @@ async fn save_share(
         .map_err(|e| e.to_string())??
     };
     let was_listed = existing.as_ref().is_some_and(|s| s.ai_access);
+    let previous = existing.as_ref().map(Upload::from);
+    let upload = upload(db, previous, &content, "save the share link").await?;
+    let share = db
+        .save_meeting_share(MeetingShare {
+            meeting_id: meeting_id.to_string(),
+            url: format!("{SITE}/s/{}#{}", upload.id, upload.key),
+            share_id: upload.id,
+            key: upload.key,
+            token: upload.token,
+            include_transcript,
+            ai_access,
+            updated_at: String::new(),
+        })
+        .map_err(|e| e.to_string())?;
+    Ok((share, was_listed))
+}
 
-    if let Some(share) = existing {
-        let key = BASE64URL
-            .decode(&share.key)
-            .map_err(|e| format!("Stored share key is corrupt: {e}"))?;
-        let body = with_growth(db, seal(Key::<Aes256Gcm>::from_slice(&key), &content));
-        let path = format!("/shares/{}", share.share_id);
-        let resp = send_api(reqwest::Method::PUT, &path, Some(&share.token), Some(body)).await?;
-        if resp.status().is_success() {
-            let share = db
-                .save_meeting_share(MeetingShare {
-                    include_transcript,
-                    ai_access,
-                    ..share
-                })
-                .map_err(|e| e.to_string())?;
-            return Ok((share, was_listed));
+/// A note sealed on nootle.ai: its id, its key (base64url) and the token
+/// that updates or deletes it.
+struct Upload {
+    id: String,
+    key: String,
+    token: String,
+}
+
+impl From<&MeetingShare> for Upload {
+    fn from(s: &MeetingShare) -> Self {
+        Upload {
+            id: s.share_id.clone(),
+            key: s.key.clone(),
+            token: s.token.clone(),
         }
-        // Gone from nootle.ai since: fall through and make a new link.
+    }
+}
+
+impl From<&ConnectorShare> for Upload {
+    fn from(c: &ConnectorShare) -> Self {
+        Upload {
+            id: c.share_id.clone(),
+            key: c.key.clone(),
+            token: c.token.clone(),
+        }
+    }
+}
+
+/// Seals `content` and uploads it over `previous`, or as a new note when
+/// there's none or it's gone from nootle.ai since.
+async fn upload(
+    db: &Database,
+    previous: Option<Upload>,
+    content: &str,
+    what: &str,
+) -> Result<Upload, String> {
+    if let Some(previous) = previous {
+        let key = BASE64URL
+            .decode(&previous.key)
+            .map_err(|e| format!("Stored share key is corrupt: {e}"))?;
+        let body = with_growth(db, seal(Key::<Aes256Gcm>::from_slice(&key), content));
+        let path = format!("/shares/{}", previous.id);
+        let resp = send_api(
+            reqwest::Method::PUT,
+            &path,
+            Some(&previous.token),
+            Some(body),
+        )
+        .await?;
+        if resp.status().is_success() {
+            return Ok(previous);
+        }
         if resp.status() != reqwest::StatusCode::NOT_FOUND {
-            return Err(api_error(&resp, "save the share link"));
+            return Err(api_error(&resp, what));
         }
     }
 
@@ -155,27 +222,18 @@ async fn save_share(
         reqwest::Method::POST,
         "/shares",
         None,
-        Some(with_growth(db, seal(&key, &content))),
+        Some(with_growth(db, seal(&key, content))),
     )
     .await?;
     if !resp.status().is_success() {
-        return Err(api_error(&resp, "save the share link"));
+        return Err(api_error(&resp, what));
     }
     let created = created(resp).await?;
-    let key = BASE64URL.encode(key);
-    let share = db
-        .save_meeting_share(MeetingShare {
-            meeting_id: meeting_id.to_string(),
-            url: format!("{SITE}/s/{}#{key}", created.id),
-            share_id: created.id,
-            key,
-            token: created.token,
-            include_transcript,
-            ai_access,
-            updated_at: String::new(),
-        })
-        .map_err(|e| e.to_string())?;
-    Ok((share, was_listed))
+    Ok(Upload {
+        id: created.id,
+        key: BASE64URL.encode(key),
+        token: created.token,
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -209,8 +267,11 @@ pub async fn unshare_meeting(db: &Database, meeting_id: &str) -> Result<(), Stri
 }
 
 async fn delete_share(share: &MeetingShare) -> Result<(), String> {
-    let path = format!("/shares/{}", share.share_id);
-    delete_api(&path, &share.token, "delete the share link").await
+    delete_note(&share.share_id, &share.token, "delete the share link").await
+}
+
+async fn delete_note(id: &str, token: &str, what: &str) -> Result<(), String> {
+    delete_api(&format!("/shares/{id}"), token, what).await
 }
 
 /// Revokes a deleted meeting's share link in the background, so deleting a
@@ -297,7 +358,9 @@ fn save_connector(db: &Database, connector: Option<&Connector>) -> Result<(), St
 
 /// The list of shares the connector may read, sealed with its `key`.
 fn sealed_connector_list(db: &Database, key: &str) -> Result<serde_json::Value, String> {
-    let meetings = db.list_connector_meetings().map_err(|e| e.to_string())?;
+    let meetings = db
+        .list_connector_meetings(share_all(db).enabled)
+        .map_err(|e| e.to_string())?;
     let key = BASE64URL
         .decode(key)
         .map_err(|e| format!("Stored connector key is corrupt: {e}"))?;
@@ -345,7 +408,8 @@ pub async fn delete_connector(db: &Database) -> Result<(), String> {
         "turn the connector off",
     )
     .await?;
-    save_connector(db, None)
+    save_connector(db, None)?;
+    set_share_all(db, ShareAll::default())
 }
 
 /// Brings the connector's list up to date with the shares, if it's on.
@@ -372,6 +436,201 @@ async fn sync_connector(db: &Database) -> Result<(), String> {
         return Err(api_error(&resp, "update the AI connector"));
     }
     Ok(())
+}
+
+// --- Sharing every meeting with the connector ---
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ShareAll {
+    pub enabled: bool,
+    pub include_transcript: bool,
+}
+
+impl ShareAll {
+    const OPTIONS: [(&'static str, ShareAll); 2] = [
+        (
+            "notes",
+            ShareAll {
+                enabled: true,
+                include_transcript: false,
+            },
+        ),
+        (
+            "transcript",
+            ShareAll {
+                enabled: true,
+                include_transcript: true,
+            },
+        ),
+    ];
+
+    fn from_setting(value: &str) -> Self {
+        Self::OPTIONS
+            .into_iter()
+            .find_map(|(v, choice)| (v == value).then_some(choice))
+            .unwrap_or_default()
+    }
+
+    fn as_setting(self) -> &'static str {
+        Self::OPTIONS
+            .into_iter()
+            .find_map(|(v, choice)| (choice == self).then_some(v))
+            .unwrap_or("")
+    }
+}
+
+pub fn share_all(db: &Database) -> ShareAll {
+    ShareAll::from_setting(
+        &db.get_setting(SHARE_ALL_SETTING)
+            .ok()
+            .flatten()
+            .unwrap_or_default(),
+    )
+}
+
+/// Saves whether the connector shares every meeting, and wakes the task that
+/// uploads or revokes its copies to match.
+pub fn set_share_all(db: &Database, choice: ShareAll) -> Result<(), String> {
+    if choice.enabled {
+        crate::llm::ensure_may_send(db, "nootle.ai")?;
+        if connector(db)?.is_none() {
+            return Err("Create a connector key first.".into());
+        }
+    }
+    db.set_setting(SHARE_ALL_SETTING, choice.as_setting())
+        .map_err(|e| e.to_string())?;
+    request_share_all_sync();
+    Ok(())
+}
+
+/// Asks the background task to bring the connector's copies up to date now,
+/// such as when a meeting's notes are ready.
+pub fn request_share_all_sync() {
+    SHARE_ALL_WAKE.notify_one();
+}
+
+/// Keeps the connector's copies in step with the meetings, every few
+/// minutes and whenever asked.
+pub fn spawn_share_all_sync(db: Arc<Database>) {
+    tauri::async_runtime::spawn(async move {
+        // Out of the way of launch.
+        let mut wait = Duration::from_secs(30);
+        loop {
+            tokio::select! {
+                () = tokio::time::sleep(wait) => {}
+                () = SHARE_ALL_WAKE.notified() => {
+                    // A burst of edits makes one pass.
+                    tokio::time::sleep(SHARE_ALL_DEBOUNCE).await;
+                }
+            }
+            wait = SHARE_ALL_INTERVAL;
+            if let Err(e) = sync_share_all(&db).await {
+                tracing::warn!("Couldn't update the AI connector's meetings: {e}");
+            }
+        }
+    });
+}
+
+/// Uploads a copy of each finished meeting that's new or changed, and
+/// revokes copies the connector shouldn't hold, such as all of them once
+/// sharing every meeting is off. One meeting failing doesn't stop the rest.
+async fn sync_share_all(db: &Arc<Database>) -> Result<(), String> {
+    let choice = share_all(db);
+    let on = choice.enabled && connector(db)?.is_some() && !crate::llm::local_only_enabled(db);
+    let wanted: HashSet<String> = if on {
+        db.list_finished_meeting_ids()
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect()
+    } else {
+        HashSet::new()
+    };
+    let mut copies: HashMap<String, ConnectorShare> = db
+        .list_connector_shares()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|c| (c.meeting_id.clone(), c))
+        .collect();
+    if wanted.is_empty() && copies.is_empty() {
+        return Ok(());
+    }
+
+    let stale: Vec<_> = copies
+        .values()
+        .filter(|c| !wanted.contains(&c.meeting_id))
+        .cloned()
+        .collect();
+    let revokes = stream::iter(stale).map(|copy| async move {
+        delete_note(&copy.share_id, &copy.token, "revoke the connector's copy").await?;
+        db.delete_connector_share(&copy.meeting_id)
+            .map_err(|e| e.to_string())?;
+        Ok(true)
+    });
+    let uploads = stream::iter(wanted).map(|id| {
+        let previous = copies.remove(&id);
+        async move { upload_copy(db, &id, previous, choice.include_transcript).await }
+    });
+    let results: Vec<Result<bool, String>> = revokes
+        .buffer_unordered(SHARE_ALL_CONCURRENCY)
+        .chain(uploads.buffer_unordered(SHARE_ALL_CONCURRENCY))
+        .collect()
+        .await;
+
+    let mut changed = false;
+    let mut first_error = None;
+    for result in results {
+        match result {
+            Ok(done) => changed |= done,
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    if changed {
+        sync_connector(db).await?;
+    }
+    first_error.map_or(Ok(()), Err)
+}
+
+/// Uploads the meeting's copy if it's new or its notes changed since
+/// `previous`, saying whether it did.
+async fn upload_copy(
+    db: &Arc<Database>,
+    meeting_id: &str,
+    previous: Option<ConnectorShare>,
+    include_transcript: bool,
+) -> Result<bool, String> {
+    let content = {
+        let (db, id) = (db.clone(), meeting_id.to_string());
+        tokio::task::spawn_blocking(move || meeting_as_markdown(&db, &id, include_transcript))
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?
+    };
+    let content_hash = crate::knowledge::content_hash(content.as_bytes());
+    if previous
+        .as_ref()
+        .is_some_and(|c| c.content_hash == content_hash)
+    {
+        return Ok(false);
+    }
+    let previous = previous.as_ref().map(Upload::from);
+    let upload = upload(
+        db,
+        previous,
+        &content,
+        "share the meeting with the AI connector",
+    )
+    .await?;
+    db.save_connector_share(&ConnectorShare {
+        meeting_id: meeting_id.to_string(),
+        share_id: upload.id,
+        key: upload.key,
+        token: upload.token,
+        content_hash,
+    })
+    .map_err(|e| e.to_string())?;
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -534,5 +793,120 @@ mod tests {
         );
         db.delete_meeting(&meeting.id).unwrap();
         assert!(db.get_meeting_share(&meeting.id).unwrap().is_none());
+    }
+
+    #[test]
+    fn sharing_every_meeting_lists_the_connectors_own_copies() {
+        let db = Database::new_in_memory().unwrap();
+        let meeting = |title: &str| {
+            db.create_meeting(crate::db::NewMeeting {
+                title: title.into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap()
+            .id
+        };
+        let (ticked, unticked) = (meeting("Standup"), meeting("1:1"));
+        db.save_meeting_share(MeetingShare {
+            meeting_id: ticked.clone(),
+            share_id: "link".into(),
+            url: String::new(),
+            key: "link-key".into(),
+            token: "t".into(),
+            include_transcript: false,
+            ai_access: true,
+            updated_at: String::new(),
+        })
+        .unwrap();
+        for id in [&ticked, &unticked] {
+            db.save_connector_share(&ConnectorShare {
+                meeting_id: id.clone(),
+                share_id: format!("copy-{id}"),
+                key: "copy-key".into(),
+                token: "t".into(),
+                content_hash: String::new(),
+            })
+            .unwrap();
+        }
+
+        let titles = |db: &Database| {
+            let mut titles: Vec<_> = db
+                .list_connector_meetings(share_all(db).enabled)
+                .unwrap()
+                .into_iter()
+                .map(|m| (m.title, m.id))
+                .collect();
+            titles.sort();
+            titles
+        };
+        assert_eq!(titles(&db), [("Standup".to_string(), "link".to_string())]);
+
+        db.set_setting(SHARE_ALL_SETTING, "notes").unwrap();
+        assert_eq!(
+            titles(&db),
+            [
+                ("1:1".to_string(), format!("copy-{unticked}")),
+                ("Standup".to_string(), format!("copy-{ticked}")),
+            ]
+        );
+
+        // The sync task revokes a deleted meeting's copy, so its row stays
+        // until then, but the connector stops listing it at once.
+        db.delete_meeting(&unticked).unwrap();
+        assert!(db.get_connector_share(&unticked).unwrap().is_some());
+        assert_eq!(
+            titles(&db),
+            [("Standup".to_string(), format!("copy-{ticked}"))]
+        );
+    }
+
+    #[test]
+    fn share_all_choice_round_trips_and_needs_a_connector() {
+        let db = Database::new_in_memory().unwrap();
+        assert_eq!(share_all(&db), ShareAll::default());
+        let with_transcript = ShareAll {
+            enabled: true,
+            include_transcript: true,
+        };
+        assert!(set_share_all(&db, with_transcript).is_err());
+
+        save_connector(
+            &db,
+            Some(&Connector {
+                id: "c".into(),
+                key: BASE64URL.encode(Aes256Gcm::generate_key(OsRng)),
+                token: "t".into(),
+            }),
+        )
+        .unwrap();
+        set_share_all(&db, with_transcript).unwrap();
+        assert_eq!(share_all(&db), with_transcript);
+        let notes_only = ShareAll {
+            enabled: true,
+            include_transcript: false,
+        };
+        set_share_all(&db, notes_only).unwrap();
+        assert_eq!(share_all(&db), notes_only);
+        set_share_all(&db, ShareAll::default()).unwrap();
+        assert_eq!(share_all(&db), ShareAll::default());
+    }
+
+    #[test]
+    fn only_finished_meetings_are_shared_with_the_connector() {
+        let db = Database::new_in_memory().unwrap();
+        let new = |title: &str| {
+            db.create_meeting(crate::db::NewMeeting {
+                title: title.into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap()
+            .id
+        };
+        new("Still recording");
+        let done = new("Done");
+        db.update_meeting_status(&done, "summarized").unwrap();
+        assert_eq!(db.list_finished_meeting_ids().unwrap(), [done]);
     }
 }

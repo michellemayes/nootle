@@ -30,6 +30,7 @@ pub fn delete_meeting(db: &Database, id: &str) -> Result<()> {
     // vec0 embeddings don't cascade.
     let _ = db.delete_meeting_chunks(id);
     db.delete_meeting(id)?;
+    crate::share::request_share_all_sync();
     if let Some(path) = audio_path {
         let _ = std::fs::remove_file(crate::audio::writer::stems_path(path.as_ref()));
         let _ = std::fs::remove_file(path);
