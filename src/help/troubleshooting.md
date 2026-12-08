@@ -15,8 +15,8 @@ Fixes for the most common problems.
 
 **No transcript appearing:**
 - Make sure audio is actually being recorded (you should see an active waveform during recording).
-- Transcription runs locally via the Parakeet or Bark model. On first launch, the model may take a moment to load; Bark compiles itself for your Mac the first time, which can take a few minutes.
-- Bark is English only. For meetings in other languages, download Parakeet in Settings → Models and delete Bark there. While both are downloaded, Bark is the one in use.
+- Transcription runs locally via the Parakeet, Bark or Cohere Transcribe 2 model. On first launch, the model may take a moment to load; Bark compiles itself for your Mac the first time, which can take a few minutes.
+- Bark is English only. For meetings in other languages, download Parakeet or Cohere Transcribe 2 in Settings → Models. With several models downloaded, press Use next to the one you want.
 - If the transcript is empty after stopping, check that your microphone is picking up sound (try a different mic if available).
 
 **Inaccurate transcription:**

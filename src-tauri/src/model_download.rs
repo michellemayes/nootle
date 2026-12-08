@@ -359,6 +359,9 @@ fn delete_variant_files_in(
         crate::storage::remove_path(&dir.join(entry))
             .map_err(|e| format!("Failed to delete {entry}: {e}"))?;
     }
+    if model_registry::installed_variants_in(dir, model).is_empty() {
+        let _ = std::fs::remove_file(dir.join(model_registry::CHOSEN_FILE));
+    }
     // Drop the folder once nothing is left in it.
     let _ = std::fs::remove_dir(dir);
     Ok(())
@@ -389,7 +392,7 @@ pub fn get_all_model_status() -> Vec<ModelOnDiskStatus> {
         .map(|model| {
             let dir = model_registry::model_dir(model);
             let installed = model_registry::installed_variants_in(&dir, model);
-            let variant = model_registry::in_use(&installed);
+            let variant = model_registry::in_use(&dir, &installed);
             let downloadable = model
                 .variants
                 .iter()
@@ -447,6 +450,7 @@ fn leftover_paths_in(root: &Path) -> Vec<std::path::PathBuf> {
             .variants
             .iter()
             .flat_map(model_registry::top_level_entries)
+            .chain([model_registry::CHOSEN_FILE])
             .collect();
         for path in crate::storage::read_dir_paths(&entry) {
             if known.contains(crate::storage::file_name(&path)) {
@@ -510,6 +514,7 @@ mod tests {
         let model = model_registry::get_model("parakeet-tdt-0.6b-v3").unwrap();
         let (_, full) = model_registry::get_variant(model.id, "full").unwrap();
         install(&dir, full);
+        std::fs::write(dir.join(model_registry::CHOSEN_FILE), "full").unwrap();
 
         delete_variant_files_in(&dir, model, full).unwrap();
 
@@ -524,6 +529,7 @@ mod tests {
         let dir = root.join(model.dir_name);
         let (_, int8) = model_registry::get_variant(model.id, "int8").unwrap();
         install(&dir, int8);
+        crate::storage::write_old_file(&dir.join(model_registry::CHOSEN_FILE));
         std::fs::create_dir_all(root.join("whisper-old")).unwrap();
         for stray in ["encoder-model.onnx.data.part", "bark/vocab.json.part"] {
             crate::storage::write_old_file(&dir.join(stray));

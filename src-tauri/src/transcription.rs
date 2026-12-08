@@ -1,5 +1,6 @@
-// Speech-to-text, with one of two models downloaded into the same folder:
-// Parakeet v3 (below) or Bark 3.0 Plus (bark.rs), a smaller fine-tune of it.
+// Speech-to-text, with any of these models downloaded into the same folder:
+// Parakeet v3 (below), Bark 3.0 Plus (bark.rs), a smaller fine-tune of it, or
+// Cohere Transcribe 2 and 2 Nano (cohere.rs).
 //
 // Parakeet runs via ONNX Runtime with CoreML EP.
 //
@@ -12,6 +13,7 @@
 //   3. decoder.onnx - TDT (Token-and-Duration Transducer) decoder
 
 mod bark;
+mod cohere;
 #[cfg(target_os = "macos")]
 mod coreml;
 
@@ -75,6 +77,7 @@ pub struct TranscriptionEngine {
 enum Model {
     Parakeet(Box<Parakeet>),
     Bark(Box<bark::Bark>),
+    Cohere(Box<cohere::Cohere>),
 }
 
 /// Parakeet v3 ONNX models with CoreML acceleration.
@@ -129,16 +132,9 @@ impl TranscriptionEngine {
 
     /// Check if models are downloaded and ready in a given directory.
     fn check_status_in(dir: &Path) -> ModelStatus {
-        let encoder_path = dir.join("encoder.onnx");
-        let decoder_path = dir.join("decoder.onnx");
-        let vocab_path = dir.join("vocab.txt");
-
-        if (encoder_path.exists() && decoder_path.exists() && vocab_path.exists())
-            || bark::is_downloaded(dir)
-        {
-            ModelStatus::Ready
-        } else {
-            ModelStatus::NotDownloaded
+        match Self::variant_in(dir) {
+            Some(_) => ModelStatus::Ready,
+            None => ModelStatus::NotDownloaded,
         }
     }
 
@@ -147,31 +143,39 @@ impl TranscriptionEngine {
         Self::check_status_in(&Self::model_dir())
     }
 
-    /// Which variant of the transcription model is downloaded, by registry id.
+    /// Which variant of the transcription model is used, by registry id.
     pub fn downloaded_variant() -> &'static str {
-        let dir = Self::model_dir();
-        if bark::is_downloaded(&dir) {
-            BARK_VARIANT
-        } else if dir.join("encoder-model.onnx.data").exists() {
-            "full"
-        } else {
-            "int8"
-        }
+        Self::variant_in(&Self::model_dir()).unwrap_or("int8")
+    }
+
+    /// The variant chosen in Settings if it's on disk, otherwise the
+    /// registry's default.
+    fn variant_in(dir: &Path) -> Option<&'static str> {
+        let model = crate::model_registry::get_model(MODEL_DIR_NAME)?;
+        crate::model_registry::in_use(
+            dir,
+            &crate::model_registry::installed_variants_in(dir, model),
+        )
+        .map(|v| v.id)
     }
 
     /// Load the transcription engine from pre-downloaded model files.
     pub fn load() -> anyhow::Result<Self> {
         let model_dir = Self::model_dir();
-
-        if !model_dir.exists() {
-            return Err(anyhow!(
-                "Models not found. Please download a transcription model first."
-            ));
-        }
-        let model = if bark::is_downloaded(&model_dir) {
-            Model::Bark(Box::new(bark::Bark::load(&model_dir)?))
-        } else {
-            Model::Parakeet(Box::new(Parakeet::load(model_dir)?))
+        let model = match Self::variant_in(&model_dir) {
+            None => {
+                return Err(anyhow!(
+                    "Models not found. Please download a transcription model first."
+                ))
+            }
+            Some(BARK_VARIANT) => Model::Bark(Box::new(bark::Bark::load(&model_dir)?)),
+            Some(COHERE_VARIANT) => Model::Cohere(Box::new(cohere::Cohere::load(
+                &model_dir.join(COHERE_VARIANT),
+            )?)),
+            Some(COHERE_NANO_VARIANT) => Model::Cohere(Box::new(cohere::Cohere::load(
+                &model_dir.join(COHERE_NANO_VARIANT),
+            )?)),
+            Some(_) => Model::Parakeet(Box::new(Parakeet::load(model_dir)?)),
         };
         Ok(Self { model })
     }
@@ -190,12 +194,16 @@ impl TranscriptionEngine {
         match &mut self.model {
             Model::Parakeet(m) => m.transcribe(audio, offset_ms),
             Model::Bark(m) => m.transcribe(audio, offset_ms),
+            Model::Cohere(m) => m.transcribe(audio, offset_ms),
         }
     }
 }
 
 /// The registry id of the Bark variant of the transcription model.
 pub const BARK_VARIANT: &str = "bark";
+/// Registry ids of the Cohere variants, also the folders their files are in.
+pub const COHERE_VARIANT: &str = "cohere";
+pub const COHERE_NANO_VARIANT: &str = "cohere-nano";
 
 pub use bark::is_supported as bark_supported;
 
@@ -793,7 +801,6 @@ mod tests {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(path, b"").unwrap();
         }
-        assert!(bark::is_downloaded(tmp.path()));
         let status = TranscriptionEngine::check_status_in(tmp.path());
         assert!(matches!(status, ModelStatus::Ready));
     }
