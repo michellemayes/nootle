@@ -497,6 +497,7 @@ pub fn run() {
             commands::delete_ai_connector,
             commands::get_ai_connector_share_all,
             commands::set_ai_connector_share_all,
+            commands::get_meeting_ai_sharing,
             commands::continue_in_app,
             commands::list_upcoming_events,
             commands::store_api_key,

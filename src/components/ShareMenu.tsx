@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ChevronDown, ExternalLink, Link2, Lock, RotateCw } from "lucide-react";
+import { Bot, ChevronDown, ExternalLink, Link2, Lock, RotateCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,7 +13,7 @@ import { formatDate } from "@/lib/utils";
 import { useBusyAction } from "@/hooks/useBusyAction";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { ProBadge } from "@/components/ProGate";
-import type { ConnectorAccess, Meeting, MeetingShare, ShareAll } from "@/types";
+import type { ConnectorAccess, Meeting, MeetingAiSharing, MeetingShare } from "@/types";
 
 /**
  * Creates, refreshes, or revokes a link to the meeting's notes on nootle.ai.
@@ -24,7 +24,7 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
   const [includeTranscript, setIncludeTranscript] = useState(false);
   const [aiAccess, setAiAccess] = useState(false);
   const [hasConnector, setHasConnector] = useState(false);
-  const [sharesAll, setSharesAll] = useState(false);
+  const [aiSharing, setAiSharing] = useState<MeetingAiSharing | null>(null);
   const { busy, error, setError, run: act } = useBusyAction();
   const { status } = usePlan();
 
@@ -36,8 +36,13 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
         setAiAccess(s?.ai_access ?? false);
       })
       .catch(() => setShare(null));
+    loadAiSharing();
   }, [meeting.id]);
 
+  const loadAiSharing = () =>
+    invoke<MeetingAiSharing>("get_meeting_ai_sharing", { meetingId: meeting.id }).then(setAiSharing).catch(() => {});
+  const sharesAll = aiSharing?.shares_all ?? false;
+  const shared = share !== null || (aiSharing?.uploaded ?? false);
 
   const publish = () =>
     act(async () => {
@@ -56,17 +61,37 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
         if (!open) return;
         setError(null);
         invoke<ConnectorAccess | null>("get_ai_connector").then((access) => setHasConnector(access !== null)).catch(() => {});
-        invoke<ShareAll>("get_ai_connector_share_all").then((s) => setSharesAll(s.enabled)).catch(() => {});
+        loadAiSharing();
       }}
     >
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm" className="text-xs gap-1.5">
-          <Link2 className={`h-3 w-3 ${share ? "text-success-foreground" : ""}`} />
-          <span className="@max-md/main:sr-only">{share ? "Shared" : "Share"}</span>
+          <Link2 className={`h-3 w-3 ${shared ? "text-success-foreground" : ""}`} />
+          <span className="@max-md/main:sr-only">{shared ? "Shared" : "Share"}</span>
           <ChevronDown className="h-3 w-3 opacity-60" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">
+        {sharesAll && aiSharing && (
+          <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
+            {aiSharing.uploaded ? (
+              <>
+                <Bot className="h-4 w-4 shrink-0 text-success-foreground" />
+                <span className="min-w-0 flex-1 truncate">Shared with AI</span>
+              </>
+            ) : (
+              <>
+                <RotateCw className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">Sharing with AI…</span>
+              </>
+            )}
+            {aiSharing.include_transcript && (
+              <Badge variant="secondary" size="sm">
+                + transcript
+              </Badge>
+            )}
+          </div>
+        )}
         <div className="space-y-1">
           <p className="text-sm font-medium">Share link</p>
           <Badge variant="success">

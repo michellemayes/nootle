@@ -183,6 +183,15 @@ const PAGES = [
   { name: "settings-api-keys", route: "/settings?tab=api-keys", ready: "text=Custom endpoint" },
   { name: "settings-models", route: "/settings?tab=models", ready: "text=Cloud transcription" },
   {
+    name: "meeting-share-all",
+    route: "/meeting/m1?mockConnector=1&mockShareAll=1",
+    ready: "text=Design Review",
+    async prepare(page) {
+      await page.getByRole("button", { name: "Shared" }).click();
+      await page.getByText("Shared with AI", { exact: true }).waitFor();
+    },
+  },
+  {
     name: "settings-ai-connector-share-all",
     route: "/settings?tab=integrations&mockConnector=1",
     ready: "text=Share all meetings",
