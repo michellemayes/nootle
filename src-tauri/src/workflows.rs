@@ -577,17 +577,13 @@ impl Wiki {
     /// The connection and location of the newest workflow for this wiki that
     /// names one.
     pub fn target(self, db: &crate::db::Database) -> Option<(crate::db::Integration, String)> {
-        let connected: Vec<_> = db
-            .list_integrations()
-            .ok()?
+        workflows_for(db, self.integration_type())
             .into_iter()
-            .filter(|i| i.integration_type == self.integration_type())
-            .collect();
-        db.list_workflows().ok()?.into_iter().find_map(|w| {
-            let integration = connected.iter().find(|i| i.id == w.integration_id)?;
-            let config: serde_json::Value = serde_json::from_str(&w.config_json).ok()?;
-            Some((integration.clone(), self.location(&config)?))
-        })
+            .find_map(|(integration, w)| {
+                let config: serde_json::Value = serde_json::from_str(&w.config_json).ok()?;
+                let location = self.location(&config)?;
+                Some((integration, location))
+            })
     }
 
     /// Adds a Markdown page at `location`, returning its URL as the output.
@@ -606,6 +602,26 @@ impl Wiki {
             }
         }
     }
+}
+
+/// The workflows that send to a connected `integration_type`, in
+/// `list_workflows` order, each with its connection.
+fn workflows_for(
+    db: &crate::db::Database,
+    integration_type: &str,
+) -> Vec<(crate::db::Integration, crate::db::Workflow)> {
+    let (Ok(integrations), Ok(workflows)) = (db.list_integrations(), db.list_workflows()) else {
+        return Vec::new();
+    };
+    workflows
+        .into_iter()
+        .filter_map(|w| {
+            let integration = integrations
+                .iter()
+                .find(|i| i.id == w.integration_id && i.integration_type == integration_type)?;
+            Some((integration.clone(), w))
+        })
+        .collect()
 }
 
 /// Adds a page to a Notion database through whichever way Notion is
@@ -1179,6 +1195,64 @@ impl JiraApi {
     }
 }
 
+/// The project a Jira workflow files in and the issue type, a Task unless
+/// it names another.
+fn jira_project(config: &serde_json::Value) -> Option<(String, String)> {
+    let text = |key: &str| {
+        config[key]
+            .as_str()
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(String::from)
+    };
+    Some((
+        text("project_key")?,
+        text("issue_type").unwrap_or_else(|| "Task".into()),
+    ))
+}
+
+/// Where Ask Nootle files Jira issues: the connection, project and issue
+/// type of the newest Jira workflow that names a project.
+pub struct JiraTarget {
+    api: JiraApi,
+    project: String,
+    issue_type: String,
+}
+
+impl JiraTarget {
+    pub fn find(db: &crate::db::Database) -> Option<Self> {
+        workflows_for(db, "jira")
+            .into_iter()
+            .find_map(|(integration, w)| {
+                let (creds, config) = parse_creds_and_config(&integration, &w).ok()?;
+                let (project, issue_type) = jira_project(&config)?;
+                Some(Self {
+                    api: JiraApi::from_creds(&creds).ok()?,
+                    project,
+                    issue_type,
+                })
+            })
+    }
+
+    /// Files one issue, returning its link.
+    pub async fn file(&self, summary: &str, markdown: &str) -> std::result::Result<String, String> {
+        let issue = JiraIssue {
+            summary: summary.to_string(),
+            description: markdown.to_string(),
+            due: None,
+        };
+        self.api
+            .create_issues(
+                &self.project,
+                &self.issue_type,
+                std::slice::from_ref(&issue),
+            )
+            .await?
+            .pop()
+            .ok_or_else(|| "Jira didn't say which issue it created".to_string())
+    }
+}
+
 async fn execute_jira(
     workflow: &crate::db::Workflow,
     integration: &crate::db::Integration,
@@ -1189,16 +1263,8 @@ async fn execute_jira(
 ) -> std::result::Result<WorkflowResult, String> {
     let (creds, config) = parse_creds_and_config(integration, workflow)?;
     let api = JiraApi::from_creds(&creds)?;
-    let project = config["project_key"]
-        .as_str()
-        .map(str::trim)
-        .filter(|p| !p.is_empty())
-        .ok_or("Missing project_key in workflow config")?;
-    let issue_type = config["issue_type"]
-        .as_str()
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
-        .unwrap_or("Task");
+    let (project, issue_type) =
+        jira_project(&config).ok_or("Missing project_key in workflow config")?;
     if context.action_items.is_empty() {
         return Err(no_action_items_error());
     }
@@ -1222,7 +1288,7 @@ async fn execute_jira(
                 .map(String::from),
         });
     }
-    let links = api.create_issues(project, issue_type, &issues).await?;
+    let links = api.create_issues(&project, &issue_type, &issues).await?;
     Ok(WorkflowResult {
         message: format!("Created {} Jira issue(s)", links.len()),
         output: Some(links.join("\n")),
