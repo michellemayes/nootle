@@ -2943,9 +2943,30 @@ pub fn list_voice_profiles(db: State<'_, DbState>) -> Result<Vec<crate::db::Voic
     crate::voices::list(&db).map_err(|e| e.to_string())
 }
 
+/// Takes someone off the People page and every other people list, and
+/// forgets their voice. Naming a speaker after them brings them back.
 #[tauri::command(async)]
-pub fn delete_voice_profile(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_voice_profile(&id).map_err(|e| e.to_string())
+pub fn remove_person(
+    app: tauri::AppHandle,
+    db: State<'_, DbState>,
+    name: String,
+) -> Result<(), String> {
+    people_changed(&app, db.remove_person(&name))
+}
+
+#[tauri::command(async)]
+pub fn restore_person(
+    app: tauri::AppHandle,
+    db: State<'_, DbState>,
+    name: String,
+) -> Result<(), String> {
+    people_changed(&app, db.restore_person(&name))
+}
+
+fn people_changed(app: &tauri::AppHandle, result: crate::error::Result<()>) -> Result<(), String> {
+    result.map_err(|e| e.to_string())?;
+    let _ = app.emit("people-changed", ());
+    Ok(())
 }
 
 /// Forgets every remembered voice and stored speaker fingerprint.

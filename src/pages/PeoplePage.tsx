@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Link, useSearchParams } from "react-router-dom";
-import { GraduationCap, Users } from "lucide-react";
+import { GraduationCap, Trash2, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState } from "@/components/LoadingState";
@@ -17,6 +19,7 @@ import { formatDate, cn, plural } from "@/lib/utils";
 import type { CommitmentStatus, InsightWithActionItem, Meeting } from "@/types";
 import { ProGate } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
+import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
 
 interface Person {
   name: string;
@@ -54,14 +57,25 @@ export function PeoplePage() {
   const person = selected === "you" ? null : selected;
   const showYou = coachEnabled && (selected === "you" || !selected);
 
-  useEffect(() => {
+  // Keeps the selection on the same person by name, or moves to the first
+  // one when they're no longer listed.
+  const refreshPeople = useCallback(() => {
     invoke<Person[]>("list_people")
       .then((list) => {
         setPeople(list);
-        setSelected((current) => current ?? list[0] ?? null);
+        setSelected((current) =>
+          current === "you" ? current : list.find((p) => p.name === current?.name) ?? list[0] ?? null,
+        );
       })
       .catch(() => setPeople([]));
   }, []);
+
+  useEffect(() => {
+    refreshPeople();
+    // Speaker names change with every analysed or renamed meeting.
+    const unlisteners = [PEOPLE_CHANGED, "analytics-ready"].map((event) => listen(event, refreshPeople));
+    return () => unlisteners.forEach((u) => u.then((fn) => fn()));
+  }, [refreshPeople]);
 
   useEffect(() => {
     if (!person) return;
@@ -73,7 +87,7 @@ export function PeoplePage() {
   const setCommitmentStatus = async (id: string, status: CommitmentStatus) => {
     await setStatus(id, status);
     if (person) invoke<PersonDetail>("get_person", { name: person.name }).then(setDetail).catch(() => {});
-    invoke<Person[]>("list_people").then(setPeople).catch(() => {});
+    refreshPeople();
   };
 
   // Updated in place: the list's open count and this item flip together.
@@ -172,12 +186,22 @@ export function PeoplePage() {
             )}
             {detail && person && detail.name === person.name && (
               <div className="max-w-3xl space-y-8 p-6">
-                <div>
-                  <h2 className="text-lg font-semibold">{detail.name}</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Talked for {minutes(person.talk_time_ms)} across{" "}
-                    {plural(person.meeting_count, "meeting")}
-                  </p>
+                <div className="flex items-start justify-between gap-4">
+                  <div className="min-w-0">
+                    <h2 className="truncate text-lg font-semibold">{detail.name}</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Talked for {minutes(person.talk_time_ms)} across{" "}
+                      {plural(person.meeting_count, "meeting")}
+                    </p>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="shrink-0 text-muted-foreground"
+                    onClick={() => removePerson(detail.name)}
+                  >
+                    <Trash2 /> Remove
+                  </Button>
                 </div>
                 {owed.length > 0 && (
                   <section>
