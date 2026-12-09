@@ -1397,6 +1397,30 @@ export const FIXTURES = {
   get_linear_setting: null,
 
   list_upcoming_events: { status: "granted", events: UPCOMING_EVENTS },
+  get_year_in_review: {
+    year: 2026,
+    meetings: 214,
+    minutes: 9_840,
+    months: [12, 15, 19, 17, 21, 14, 9, 13, 22, 26, 25, 21],
+    active_days: 131,
+    longest: { id: "m1", title: "Design Review — Onboarding Flow", minutes: 112 },
+    people: [
+      { name: "Priya Shah", meetings: 64 },
+      { name: "Alex Chen", meetings: 51 },
+      { name: "Jordan Lee", meetings: 38 },
+      { name: "Sam Ortiz", meetings: 22 },
+      { name: "Maya Brooks", meetings: 17 },
+    ],
+    labels: [
+      { name: "Product", color: "#8b5cf6", meetings: 71 },
+      { name: "Engineering", color: "#22d3ee", meetings: 58 },
+      { name: "Customer", color: "#f472b6", meetings: 33 },
+      { name: "1:1", color: "#fbbf24", meetings: 29 },
+    ],
+    action_items: 318,
+    action_items_done: 262,
+    decisions: 147,
+  },
   get_meeting_brief: MEETING_BRIEF,
   get_brief_popup: MEETING_BRIEF,
   synthesize_meeting_brief:

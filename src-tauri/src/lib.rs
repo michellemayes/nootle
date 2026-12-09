@@ -61,6 +61,7 @@ pub mod translation;
 pub mod vad;
 pub mod voices;
 pub mod workflows;
+pub mod year_review;
 
 use commands::{
     DownloadManagerState, EmbeddingState, LlmState, RecordingState, SentimentJobsState,
@@ -600,6 +601,7 @@ pub fn run() {
             commands::get_meeting_coach,
             commands::get_coach_trends,
             commands::get_daily_digest,
+            commands::get_year_in_review,
             commands::synthesize_daily_digest,
             commands::suggest_coach_tip,
             commands::suggest_note_continuation,

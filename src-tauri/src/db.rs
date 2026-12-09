@@ -3338,6 +3338,17 @@ impl Database {
             .collect())
     }
 
+    /// Each meeting's speakers, one pair per meeting and speaker.
+    pub fn meeting_speakers(&self) -> Result<Vec<(String, String)>> {
+        let conn = self.lock_conn()?;
+        let mut stmt =
+            conn.prepare("SELECT DISTINCT meeting_id, speaker_label FROM transcripts")?;
+        let pairs = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(pairs)
+    }
+
     /// Meetings someone spoke in, newest first.
     pub fn meetings_with(&self, name: &str) -> Result<Vec<Meeting>> {
         let conn = self.lock_conn()?;

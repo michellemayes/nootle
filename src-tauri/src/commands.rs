@@ -3239,6 +3239,15 @@ fn digest_date(date: &str) -> Result<chrono::NaiveDate, String> {
     crate::digest::parse_date(Some(date)).map_err(|e| e.to_string())
 }
 
+/// The year's meetings in a few numbers, `year` in local time.
+#[tauri::command(async)]
+pub fn get_year_in_review(
+    db: State<'_, DbState>,
+    year: i32,
+) -> Result<crate::year_review::YearInReview, String> {
+    crate::year_review::build(&db, year).map_err(|e| e.to_string())
+}
+
 /// The digest of `date` (`YYYY-MM-DD`), a day in local time.
 #[tauri::command(async)]
 pub fn get_daily_digest(

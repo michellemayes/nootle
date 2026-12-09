@@ -51,6 +51,22 @@ export interface BriefItem {
   meeting_title: string | null;
 }
 
+/** A year of meetings in numbers. */
+export interface YearInReview {
+  year: number;
+  meetings: number;
+  minutes: number;
+  /** Meetings started in each month, January first. */
+  months: number[];
+  active_days: number;
+  longest: { id: string; title: string; minutes: number } | null;
+  people: { name: string; meetings: number }[];
+  labels: { name: string; color: string; meetings: number }[];
+  action_items: number;
+  action_items_done: number;
+  decisions: number;
+}
+
 export interface DailyDigest {
   meetings: {
     id: string;

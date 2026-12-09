@@ -122,6 +122,26 @@ export async function openPage(context, route, ready) {
   return page;
 }
 
+/** Reloads `page` with "now" moved to `iso`, for views that depend on the date. */
+export async function reloadAt(page, iso, ready) {
+  await page.addInitScript((target) => {
+    const Base = Date;
+    const offset = new Base(target).getTime() - Base.now();
+    class ShiftedDate extends Base {
+      constructor(...args) {
+        super(...(args.length ? args : [ShiftedDate.now()]));
+      }
+      static now() {
+        return Base.now() + offset;
+      }
+    }
+    globalThis.Date = ShiftedDate;
+  }, iso);
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForSelector(ready, { timeout: 15_000 });
+  await page.waitForTimeout(1200);
+}
+
 /** Fires the backend events that fill the recording view's live transcript. */
 export async function emitLiveTranscript(page) {
   await page.evaluate((segments) => {
