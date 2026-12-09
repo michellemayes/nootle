@@ -1212,6 +1212,41 @@ const COACH_TRENDS = [
 export const FIXTURES = {
   // Names read off the call window, offered when renaming a speaker.
   get_call_names: ["Alex Chen", "Priya Shah", "Jordan Lee"],
+  list_speaker_names: ["Alex Chen", "Priya Shah", "Jordan Lee", "Sam Ortiz", "Ana Lima"],
+  get_speaker_suggestions: {
+    m1: [
+      {
+        label: "Speaker 1",
+        talk_ms: 39_000,
+        quote: TRANSCRIPT[8].text,
+        quote_ms: TRANSCRIPT[8].start_ms,
+        candidates: [
+          { name: "Alex Chen", confidence: 0.79, reasons: ["voice", "call"] },
+          { name: "Jordan Lee", confidence: 0.4, reasons: ["call"] },
+        ],
+      },
+      {
+        label: "Speaker 2",
+        talk_ms: 28_000,
+        quote: TRANSCRIPT[4].text,
+        quote_ms: TRANSCRIPT[4].start_ms,
+        candidates: [
+          { name: "Priya Shah", confidence: 0.73, reasons: ["addressed", "call"] },
+          { name: "Jordan Lee", confidence: 0.4, reasons: ["call"] },
+        ],
+      },
+      {
+        label: "Speaker 3",
+        talk_ms: 23_000,
+        quote: TRANSCRIPT[3].text,
+        quote_ms: TRANSCRIPT[3].start_ms,
+        candidates: [
+          { name: "Jordan Lee", confidence: 0.4, reasons: ["call"] },
+          { name: "Priya Shah", confidence: 0.4, reasons: ["call"] },
+        ],
+      },
+    ],
+  },
   "plugin:app|version": latestRelease(),
   "plugin:window|inner_size": { width: 1440, height: 900 },
   "plugin:window|current_monitor": {

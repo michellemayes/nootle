@@ -991,12 +991,16 @@ fn relabel_and_analyze(
     meeting_id: &str,
     audio_path: &std::path::Path,
 ) {
-    match crate::pipeline::rediarize(db, meeting_id, audio_path) {
-        Ok(true) => {
-            let _ = app.emit("transcript-replaced", meeting_id);
-        }
-        Ok(false) => {}
-        Err(e) => tracing::warn!("Post-meeting speaker pass failed: {e:#}"),
+    let relabeled = crate::pipeline::rediarize(db, meeting_id, audio_path).unwrap_or_else(|e| {
+        tracing::warn!("Post-meeting speaker pass failed: {e:#}");
+        false
+    });
+    let named = crate::speaker_suggest::apply_confident(db, meeting_id).unwrap_or_else(|e| {
+        tracing::warn!("Couldn't name speakers from clues: {e:#}");
+        0
+    });
+    if relabeled || named > 0 {
+        let _ = app.emit("transcript-replaced", meeting_id);
     }
     // The stems only exist for this pass; the mixed recording stays for
     // playback.
@@ -2936,6 +2940,21 @@ pub fn get_call_names(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<
     Ok(crate::call_names::unclaimed(&names, &speakers)
         .cloned()
         .collect())
+}
+
+/// Who each unnamed speaker in a meeting probably is, best guesses first.
+#[tauri::command(async)]
+pub fn get_speaker_suggestions(
+    db: State<'_, DbState>,
+    meeting_id: String,
+) -> Result<Vec<crate::speaker_suggest::SpeakerSuggestion>, String> {
+    crate::speaker_suggest::for_meeting(&db, &meeting_id).map_err(|e| e.to_string())
+}
+
+/// Every name a speaker has been given, to type ahead when naming one.
+#[tauri::command(async)]
+pub fn list_speaker_names(db: State<'_, DbState>) -> Result<Vec<String>, String> {
+    db.named_speakers().map_err(|e| e.to_string())
 }
 
 #[tauri::command(async)]
