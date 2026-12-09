@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.54.1] - 2026-12-09
+
+### Bug Fixes
+
+- Remove deleted people from every people list (#287) ([c598afb](https://github.com/michellemayes/nootle/commit/c598afbad6b13f51361f93fd105f2d0979e108e2))
+
 ## [0.54.0] - 2026-12-09
 
 ### Features
