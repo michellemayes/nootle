@@ -929,3 +929,55 @@ fn test_people_are_named_speakers_across_meetings() {
     assert_eq!(people[0].talk_time_ms, 2000);
     assert_eq!(db.meetings_with("Priya").unwrap().len(), 2);
 }
+
+#[test]
+fn test_removed_people_leave_people_lists_until_named_again() {
+    let db = Database::new_in_memory().unwrap();
+    let meeting = db
+        .create_meeting(NewMeeting {
+            title: "Sync".to_string(),
+            calendar_event_id: None,
+            template_id: None,
+        })
+        .unwrap();
+    for (i, speaker) in ["Priya", "Speaker 2"].iter().enumerate() {
+        db.create_transcript_segment(NewTranscriptSegment {
+            meeting_id: meeting.id.clone(),
+            speaker_label: speaker.to_string(),
+            text: "hi".to_string(),
+            start_ms: i as i64 * 1000,
+            end_ms: i as i64 * 1000 + 1000,
+            confidence: 1.0,
+        })
+        .unwrap();
+    }
+    db.save_voice_profile("Priya", &[1.0, 0.0], 1).unwrap();
+
+    db.remove_person("priya").unwrap();
+    assert!(db.list_people().unwrap().is_empty());
+    assert!(db
+        .meeting_speakers()
+        .unwrap()
+        .iter()
+        .all(|(_, s)| s != "Priya"));
+    assert!(
+        db.list_voice_profiles().unwrap().is_empty(),
+        "their voice is forgotten"
+    );
+    assert_eq!(
+        db.get_transcript(&meeting.id).unwrap()[0].speaker_label,
+        "Priya"
+    );
+
+    db.restore_person("Priya").unwrap();
+    assert_eq!(db.list_people().unwrap().len(), 1);
+
+    db.remove_person("Priya").unwrap();
+    db.rename_speaker(&meeting.id, "Speaker 2", "Priya")
+        .unwrap();
+    assert_eq!(
+        db.list_people().unwrap()[0].name,
+        "Priya",
+        "naming them again brings them back"
+    );
+}

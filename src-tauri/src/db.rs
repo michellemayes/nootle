@@ -55,6 +55,10 @@ fn segment_from_row(row: &rusqlite::Row) -> rusqlite::Result<TranscriptSegment> 
 
 const DICTIONARY_COLUMNS: &str = "id, term, misheard, source, created_at";
 
+/// Keeps people lists to speakers who weren't removed; `t` is the transcripts alias.
+const NOT_REMOVED: &str =
+    "NOT EXISTS (SELECT 1 FROM removed_people r WHERE r.name = t.speaker_label)";
+
 fn dictionary_entry_from_row(row: &rusqlite::Row) -> rusqlite::Result<DictionaryEntry> {
     let misheard: String = row.get(2)?;
     Ok(DictionaryEntry {
@@ -1899,6 +1903,12 @@ impl Database {
                  to_label TEXT NOT NULL,
                  PRIMARY KEY (meeting_id, from_label)
              );",
+            // 17: people removed from Nootle. Their transcripts keep the name,
+            // but people lists leave them out until they're named again.
+            "CREATE TABLE removed_people (
+                 name TEXT PRIMARY KEY COLLATE NOCASE,
+                 removed_at TEXT NOT NULL
+             );",
         ];
 
         let current: usize =
@@ -3209,6 +3219,7 @@ impl Database {
             "DELETE FROM speaker_renames WHERE meeting_id = ?1 AND from_label = to_label",
             params![meeting_id],
         )?;
+        tx.execute("DELETE FROM removed_people WHERE name = ?1", params![to])?;
         if changed > 0 {
             Self::delete_meeting_chunks_with(&tx, meeting_id)?;
         }
@@ -3308,7 +3319,7 @@ impl Database {
     /// people), most recently met first.
     pub fn list_people(&self) -> Result<Vec<Person>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        let mut stmt = conn.prepare(&format!(
             "SELECT t.speaker_label, COUNT(DISTINCT t.meeting_id), MAX(m.start_time),
                     SUM(t.end_ms - t.start_ms), COALESCE(MAX(open.n), 0)
              FROM transcripts t
@@ -3319,8 +3330,9 @@ impl Database {
                     ON open.assignee = t.speaker_label COLLATE NOCASE
              WHERE m.status != 'archived'
              GROUP BY t.speaker_label
-             ORDER BY MAX(m.start_time) DESC",
-        )?;
+             HAVING {NOT_REMOVED}
+             ORDER BY MAX(m.start_time) DESC"
+        ))?;
         let people = stmt
             .query_map([], |row| {
                 Ok(Person {
@@ -3338,10 +3350,32 @@ impl Database {
             .collect())
     }
 
+    /// Leaves someone out of every people list and forgets their voice.
+    /// Their transcript lines keep the name.
+    pub fn remove_person(&self, name: &str) -> Result<()> {
+        let mut conn = self.lock_conn()?;
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO removed_people (name, removed_at) VALUES (?1, ?2)",
+            params![name, chrono::Utc::now().to_rfc3339()],
+        )?;
+        Self::delete_voice_profile_named_with(&tx, name)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn restore_person(&self, name: &str) -> Result<()> {
+        let conn = self.lock_conn()?;
+        conn.execute("DELETE FROM removed_people WHERE name = ?1", params![name])?;
+        Ok(())
+    }
+
     /// Every name a speaker has been given in any meeting.
     pub fn named_speakers(&self) -> Result<Vec<String>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT DISTINCT speaker_label FROM transcripts")?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT DISTINCT speaker_label FROM transcripts t WHERE {NOT_REMOVED}"
+        ))?;
         let names = stmt
             .query_map([], |row| row.get::<_, String>(0))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -3354,8 +3388,11 @@ impl Database {
     /// Each meeting's speakers, one pair per meeting and speaker.
     pub fn meeting_speakers(&self) -> Result<Vec<(String, String)>> {
         let conn = self.lock_conn()?;
-        let mut stmt =
-            conn.prepare("SELECT DISTINCT meeting_id, speaker_label FROM transcripts")?;
+        let mut stmt = conn.prepare(&format!(
+            "SELECT meeting_id, speaker_label
+             FROM (SELECT DISTINCT meeting_id, speaker_label FROM transcripts) t
+             WHERE {NOT_REMOVED}"
+        ))?;
         let pairs = stmt
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<std::result::Result<Vec<_>, _>>()?;
@@ -3591,15 +3628,15 @@ impl Database {
         Ok(profiles)
     }
 
-    pub fn delete_voice_profile(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM voice_profiles WHERE id = ?1", params![id])?;
-        Ok(())
+    pub fn delete_voice_profile_named(&self, name: &str) -> Result<()> {
+        Self::delete_voice_profile_named_with(&*self.lock_conn()?, name)
     }
 
-    pub fn delete_voice_profile_named(&self, name: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM voice_profiles WHERE name = ?1", params![name])?;
+    fn delete_voice_profile_named_with(conn: &Connection, name: &str) -> Result<()> {
+        conn.execute(
+            "DELETE FROM voice_profiles WHERE name = ?1 COLLATE NOCASE",
+            params![name],
+        )?;
         Ok(())
     }
 
@@ -6278,6 +6315,7 @@ mod tests {
                  ALTER TABLE chat_messages DROP COLUMN actions_json;
                  DROP TABLE connector_shares;
                  DROP TABLE speaker_renames;
+                 DROP TABLE removed_people;
                  PRAGMA user_version = 10;",
             )
             .unwrap();

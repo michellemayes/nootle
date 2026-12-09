@@ -65,6 +65,8 @@
   let shareAll = { enabled: params.has("mockShareAll"), include_transcript: params.has("mockShareAll") };
 
   const speakerRenames = new Map(); // meeting id -> Map(from label -> to label)
+  const removedPeople = new Set();
+  const forgottenVoices = new Set();
   const transcripts = () => (fixtures.get_transcript ||= {});
   const transcriptOf = (meetingId) => transcripts()[meetingId] || [];
 
@@ -103,6 +105,24 @@
       return (transcripts()[meetingId] = transcriptOf(meetingId).map((s) =>
         s.speaker_label === from ? { ...s, speaker_label: to } : s,
       ));
+    }
+    // Removed people leave every people list and lose their voice until restored.
+    if (cmd === "list_people") return (fixtures.list_people || []).filter((p) => !removedPeople.has(p.name.toLowerCase()));
+    if (cmd === "list_voice_profiles") return (fixtures.list_voice_profiles || []).filter((v) => !forgottenVoices.has(v.name.toLowerCase()));
+    if (cmd === "get_person") {
+      const demo = fixtures.get_person;
+      return demo?.name === args.name ? demo : { name: args.name, meetings: [], action_items: [] };
+    }
+    if (cmd === "remove_person") {
+      removedPeople.add(args.name.toLowerCase());
+      forgottenVoices.add(args.name.toLowerCase());
+      setTimeout(() => window.__NOOTLE_EMIT__("people-changed", null));
+      return null;
+    }
+    if (cmd === "restore_person") {
+      removedPeople.delete(args.name.toLowerCase());
+      setTimeout(() => window.__NOOTLE_EMIT__("people-changed", null));
+      return null;
     }
     // Annotations are keyed by meeting id, and can be added, resolved, or deleted.
     const annotations = fixtures.list_meeting_annotations || {};
