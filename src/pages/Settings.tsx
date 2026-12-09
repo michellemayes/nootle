@@ -46,6 +46,7 @@ import { INTEGRATION_TYPES } from "@/lib/integrations";
 import { SNAPSHOTS_SETTING } from "@/hooks/useSnapshots";
 import { COACH_SETTING } from "@/hooks/useCoach";
 import { NOTE_SUGGESTIONS_SETTING } from "@/hooks/useNoteSuggestions";
+import { DAILY_DIGEST_SETTING } from "@/lib/digest";
 
 const PROVIDERS = ["openai", "anthropic", "google", "groq", "openrouter", "bedrock", "codex"];
 
@@ -983,6 +984,23 @@ function MeetingCoachSetting() {
   );
 }
 
+/** The daily digest card at the top of the Meetings page. */
+function DailyDigestSetting() {
+  const [enabled, setEnabled] = useBooleanSetting(DAILY_DIGEST_SETTING, true);
+  return (
+    <div className="flex items-center justify-between">
+      <div>
+        <p className="text-sm font-medium">Daily digest</p>
+        <p className="text-sm text-muted-foreground">
+          Show today's or yesterday's meetings, decisions and action items at the top of the
+          Meetings page
+        </p>
+      </div>
+      <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Daily digest" />
+    </div>
+  );
+}
+
 /** A menu bar icon with the recording's controls, optionally instead of the Dock icon. */
 function MenuBarSetting() {
   const [enabled, setEnabled] = useBooleanSetting("menu_bar", false);
@@ -1245,6 +1263,7 @@ export function SettingsPage() {
                 </div>
                 <BackgroundThemePicker />
                 <AccentColorPicker />
+                <DailyDigestSetting />
                 <MenuBarSetting />
               </CardContent>
             </Card>
