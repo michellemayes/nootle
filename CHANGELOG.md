@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.54.0] - 2026-12-09
+
+### Features
+
+- Add a year in review to the Meetings page (#286) ([df81230](https://github.com/michellemayes/nootle/commit/df81230ed2cf4549a2dd62000a220f5e37b751bf))
+
 ## [0.53.1] - 2026-12-09
 
 ### Bug Fixes
