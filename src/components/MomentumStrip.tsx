@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 import { computeMomentum, formatMinutes, greeting, type Momentum } from "@/lib/momentum";
 import { useAllInsights } from "@/hooks/useInsights";
 import type { Meeting } from "@/types";
+import { YearInReview } from "@/components/YearInReview";
 
 function Stat({
   icon: Icon,
@@ -72,9 +73,12 @@ export function MomentumStrip({ meetings }: { meetings: Meeting[] }) {
 
   return (
     <div className="space-y-3">
-      <div>
-        <h2 className="text-base font-semibold">{greeting()}</h2>
-        <p className="text-sm text-muted-foreground">{nudge(m)}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">{greeting()}</h2>
+          <p className="text-sm text-muted-foreground">{nudge(m)}</p>
+        </div>
+        <YearInReview meetings={meetings} />
       </div>
       <div className="flex flex-wrap gap-3">
         <Stat

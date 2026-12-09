@@ -1,0 +1,264 @@
+//! Year in review: a year of meetings in a few numbers. How many and how
+//! long, the busiest month, who you met with most, what you labelled them,
+//! and how many action items and decisions came out of them.
+
+use std::collections::{HashMap, HashSet};
+
+use anyhow::{anyhow, Result};
+use chrono::{DateTime, Datelike, Local, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::db::{Database, Meeting};
+
+const TOP: usize = 5;
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct YearInReview {
+    pub year: i32,
+    pub meetings: usize,
+    pub minutes: i64,
+    /// Meetings started in each month, January first.
+    pub months: [usize; 12],
+    /// Days with at least one meeting.
+    pub active_days: usize,
+    pub longest: Option<LongestMeeting>,
+    /// Who spoke in the most meetings, most first.
+    pub people: Vec<Tally>,
+    /// The labels on the most meetings, most first.
+    pub labels: Vec<LabelTally>,
+    pub action_items: usize,
+    pub action_items_done: usize,
+    pub decisions: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LongestMeeting {
+    pub id: String,
+    pub title: String,
+    pub minutes: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Tally {
+    pub name: String,
+    pub meetings: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LabelTally {
+    pub name: String,
+    pub color: String,
+    pub meetings: usize,
+}
+
+/// Local midnight on New Year's Day of `year` and of the next, in UTC.
+fn local_year(year: i32) -> Result<(DateTime<Utc>, DateTime<Utc>)> {
+    let new_year = |y: i32| {
+        NaiveDate::from_ymd_opt(y, 1, 1)
+            .and_then(|d| d.and_hms_opt(0, 0, 0))
+            .and_then(|t| t.and_local_timezone(Local).earliest())
+            .map(|t| t.with_timezone(&Utc))
+            .ok_or_else(|| anyhow!("No New Year's Day in {y}"))
+    };
+    Ok((new_year(year)?, new_year(year + 1)?))
+}
+
+/// The `TOP` names counted most, ties broken by name.
+fn top(counts: HashMap<String, usize>) -> Vec<(String, usize)> {
+    let mut counts: Vec<_> = counts.into_iter().collect();
+    counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    counts.truncate(TOP);
+    counts
+}
+
+/// The review of the meetings started in `year`, in local time.
+pub fn build(db: &Database, year: i32) -> Result<YearInReview> {
+    let (since, until) = local_year(year)?;
+    let meetings: Vec<(DateTime<Local>, Meeting)> = db
+        .list_meetings(None, false, None)?
+        .into_iter()
+        .filter(|m| m.status != "recording")
+        .filter_map(|m| {
+            let start = crate::calendar::parse(&m.start_time)?;
+            (start >= since && start < until).then(|| (start.with_timezone(&Local), m))
+        })
+        .collect();
+
+    let mut review = YearInReview {
+        year,
+        meetings: meetings.len(),
+        ..Default::default()
+    };
+    let mut days = HashSet::new();
+    for (start, m) in &meetings {
+        review.months[start.month0() as usize] += 1;
+        days.insert(start.date_naive());
+        let minutes = m
+            .end_time
+            .as_deref()
+            .and_then(crate::calendar::parse)
+            .map_or(0, |end| {
+                (end - start.with_timezone(&Utc)).num_minutes().max(0)
+            });
+        review.minutes += minutes;
+        if review.longest.as_ref().is_none_or(|l| minutes > l.minutes) && minutes > 0 {
+            review.longest = Some(LongestMeeting {
+                id: m.id.clone(),
+                title: m.title.clone(),
+                minutes,
+            });
+        }
+    }
+    review.active_days = days.len();
+
+    let ids: HashSet<&str> = meetings.iter().map(|(_, m)| m.id.as_str()).collect();
+    let mut people: HashMap<String, usize> = HashMap::new();
+    for (meeting_id, speaker) in db.meeting_speakers()? {
+        if ids.contains(meeting_id.as_str()) && !crate::diarization::is_automatic_label(&speaker) {
+            *people.entry(speaker).or_default() += 1;
+        }
+    }
+    review.people = top(people)
+        .into_iter()
+        .map(|(name, meetings)| Tally { name, meetings })
+        .collect();
+
+    let mut labels: HashMap<String, usize> = HashMap::new();
+    let mut colors: HashMap<String, String> = HashMap::new();
+    let id_list: Vec<&str> = ids.iter().copied().collect();
+    for (_, label) in db.get_labels_for_meetings(&id_list)? {
+        *labels.entry(label.name.clone()).or_default() += 1;
+        colors.insert(label.name, label.color);
+    }
+    review.labels = top(labels)
+        .into_iter()
+        .map(|(name, meetings)| LabelTally {
+            color: colors.remove(&name).unwrap_or_default(),
+            name,
+            meetings,
+        })
+        .collect();
+
+    for insight in db.get_all_insights(None, None, None, None)? {
+        if !ids.contains(insight.meeting_id.as_str()) {
+            continue;
+        }
+        match insight.insight_type.as_str() {
+            "action_item" => {
+                review.action_items += 1;
+                if insight.status.as_deref() == Some("done") {
+                    review.action_items_done += 1;
+                }
+            }
+            "decision" => review.decisions += 1,
+            _ => {}
+        }
+    }
+    Ok(review)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::{NewActionItem, NewInsight, NewMeeting, NewTranscriptSegment};
+
+    fn meeting(db: &Database, title: &str, speakers: &[&str]) -> String {
+        let m = db
+            .create_meeting(NewMeeting {
+                title: title.into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap();
+        db.update_meeting_status(&m.id, "summarized").unwrap();
+        for speaker in speakers {
+            db.create_transcript_segment(NewTranscriptSegment {
+                meeting_id: m.id.clone(),
+                speaker_label: (*speaker).into(),
+                text: "Hi".into(),
+                start_ms: 0,
+                end_ms: 1000,
+                confidence: 1.0,
+            })
+            .unwrap();
+        }
+        m.id
+    }
+
+    fn insight(db: &Database, meeting_id: &str, kind: &str) -> String {
+        let insight = db
+            .create_insight(NewInsight {
+                meeting_id: meeting_id.into(),
+                insight_type: kind.into(),
+                content: "x".into(),
+                context: None,
+                transcript_start_ms: None,
+                transcript_end_ms: None,
+            })
+            .unwrap();
+        if kind != "action_item" {
+            return insight.id;
+        }
+        db.create_action_item(NewActionItem {
+            insight_id: insight.id,
+            assignee: None,
+            due_date: None,
+        })
+        .unwrap()
+        .id
+    }
+
+    #[test]
+    fn counts_the_years_meetings_people_labels_and_items() {
+        let db = Database::new_in_memory().unwrap();
+        let sync = meeting(&db, "Sync", &["Ana", "Ben", "Speaker 2"]);
+        let review_meeting = meeting(&db, "Design review", &["Ana"]);
+        let hiring = db.create_label("Hiring", "#6366f1", None).unwrap();
+        db.add_meeting_label(&sync, &hiring.id).unwrap();
+        db.add_meeting_label(&review_meeting, &hiring.id).unwrap();
+        let done = insight(&db, &sync, "action_item");
+        insight(&db, &sync, "action_item");
+        db.update_action_item_status(&done, "done").unwrap();
+        insight(&db, &review_meeting, "decision");
+
+        let year = Local::now().year();
+        let review = build(&db, year).unwrap();
+        assert_eq!(
+            (review.year, review.meetings, review.active_days),
+            (year, 2, 1)
+        );
+        assert_eq!(review.months[Local::now().month0() as usize], 2);
+        assert_eq!(
+            review.people,
+            vec![
+                Tally {
+                    name: "Ana".into(),
+                    meetings: 2
+                },
+                Tally {
+                    name: "Ben".into(),
+                    meetings: 1
+                },
+            ]
+        );
+        assert_eq!(review.labels[0].name, "Hiring");
+        assert_eq!(review.labels[0].meetings, 2);
+        assert_eq!(
+            (
+                review.action_items,
+                review.action_items_done,
+                review.decisions
+            ),
+            (2, 1, 1)
+        );
+
+        let last_year = build(&db, year - 1).unwrap();
+        assert_eq!(
+            last_year,
+            YearInReview {
+                year: year - 1,
+                ..Default::default()
+            }
+        );
+    }
+}

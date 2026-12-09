@@ -26,6 +26,7 @@ import {
   launchBrowser,
   newDemoContext,
   openPage,
+  reloadAt,
   repoRoot,
   startDevServer,
 } from "./app.mjs";
@@ -58,6 +59,17 @@ const PAGES = [
     async prepare(page) {
       await page.getByRole("tab", { name: "Yesterday" }).click();
       await page.getByText("Split the transcription worker refactor into two tickets").waitFor();
+    },
+  },
+  {
+    name: "library-year-in-review",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      // The button only shows through the holidays.
+      await reloadAt(page, "2026-12-10T17:00:00Z", "text=Design Review — Onboarding Flow");
+      await page.getByRole("button", { name: "Your 2026 in meetings" }).click();
+      await page.getByText("Busiest:").waitFor();
     },
   },
   {
