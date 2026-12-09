@@ -1,16 +1,19 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
-import { CalendarClock, ListTodo, Video } from "lucide-react";
+import { CalendarClock, EyeOff, ListTodo, Video } from "lucide-react";
 import { ActionItemCheckbox } from "@/components/ActionItemCheckbox";
 import { AiNote, BriefSection } from "@/components/BriefParts";
 import { DueDate, localIsoDate } from "@/components/DueDate";
 import { toast } from "@/components/Toaster";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { addDays, formatMinutes, startOfDay } from "@/lib/momentum";
 import { cn, formatClockTime } from "@/lib/utils";
 import type { BriefItem, DailyDigest as Digest, Meeting } from "@/types";
 import { ProGate } from "@/components/ProGate";
+import { useBooleanSetting } from "@/hooks/useBooleanSetting";
+import { DAILY_DIGEST_SETTING } from "@/lib/digest";
 
 type Day = "today" | "yesterday";
 
@@ -55,6 +58,8 @@ function ItemList({
  */
 export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
   const navigate = useNavigate();
+  const [enabled, setEnabled, loaded] = useBooleanSetting(DAILY_DIGEST_SETTING, true);
+  const on = loaded && enabled;
   const [day, setDay] = useState<Day>(() => {
     const today = startOfDay(new Date()).getTime();
     const recorded = meetings.some((m) => m.status !== "recording" && new Date(m.start_time).getTime() >= today);
@@ -65,6 +70,7 @@ export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
   const date = dateOf(day);
 
   useEffect(() => {
+    if (!on) return;
     let current = true;
     invoke<Digest>("get_daily_digest", { date })
       .then((d) => {
@@ -76,7 +82,7 @@ export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
     return () => {
       current = false;
     };
-  }, [date, meetings]);
+  }, [on, date, meetings]);
 
   const toggle = (item: BriefItem) => {
     const wasDone = done.has(item.id);
@@ -93,7 +99,14 @@ export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
     });
   };
 
-  if (!digest) return null;
+  const hide = () => {
+    setEnabled(false);
+    toast("Daily digest hidden. Turn it back on in Settings.", {
+      action: { label: "Undo", onClick: () => setEnabled(true) },
+    });
+  };
+
+  if (!on || !digest) return null;
   const itemSections = [
     { title: "New action items", icon: ListTodo, items: digest.new_items, showMeeting: false },
     { title: "Due", icon: CalendarClock, items: digest.due_items, showMeeting: true },
@@ -103,16 +116,21 @@ export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daily digest</h2>
-        <Tabs value={day} onValueChange={(v) => setDay(v as Day)}>
-          <TabsList className="h-8">
-            <TabsTrigger value="today" className="text-xs">
-              Today
-            </TabsTrigger>
-            <TabsTrigger value="yesterday" className="text-xs">
-              Yesterday
-            </TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex items-center gap-1">
+          <Tabs value={day} onValueChange={(v) => setDay(v as Day)}>
+            <TabsList className="h-8">
+              <TabsTrigger value="today" className="text-xs">
+                Today
+              </TabsTrigger>
+              <TabsTrigger value="yesterday" className="text-xs">
+                Yesterday
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+          <Button variant="ghost" size="icon-sm" onClick={hide} title="Hide daily digest">
+            <EyeOff className="text-muted-foreground" />
+          </Button>
+        </div>
       </div>
 
       <div className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">

@@ -11,6 +11,19 @@ use anyhow::{anyhow, Result};
 use chrono::{DateTime, Local, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
 
+/// On unless turned off in Settings. Only the app's digest card honours it;
+/// the CLI and MCP server give a digest whenever an agent asks.
+pub const SETTING_KEY: &str = "daily_digest";
+
+pub fn ensure_enabled(db: &Database) -> Result<()> {
+    if !db.get_bool_setting(SETTING_KEY, true) {
+        return Err(anyhow!(
+            "The daily digest is off. Turn it on in Settings → General."
+        ));
+    }
+    Ok(())
+}
+
 const MAX_DECISIONS: usize = 3;
 const MAX_ITEMS: usize = 8;
 
@@ -271,6 +284,14 @@ mod tests {
             .map(|i| i.content.as_str())
             .collect();
         assert_eq!(due, vec!["Overdue", "Due that day"]);
+    }
+
+    #[test]
+    fn on_until_turned_off() {
+        let db = Database::new_in_memory().unwrap();
+        assert!(ensure_enabled(&db).is_ok());
+        db.set_setting(SETTING_KEY, "false").unwrap();
+        assert!(ensure_enabled(&db).is_err());
     }
 
     #[test]

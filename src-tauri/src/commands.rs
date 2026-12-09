@@ -3245,6 +3245,7 @@ pub fn get_daily_digest(
     db: State<'_, DbState>,
     date: String,
 ) -> Result<crate::digest::DailyDigest, String> {
+    crate::digest::ensure_enabled(&db).map_err(|e| e.to_string())?;
     crate::digest::build(&db, digest_date(&date)?).map_err(|e| e.to_string())
 }
 
@@ -3256,6 +3257,7 @@ pub async fn synthesize_daily_digest(
     date: String,
 ) -> Result<Option<String>, String> {
     crate::account::require_pro(&db, ProFeature::Digest)?;
+    crate::digest::ensure_enabled(&db).map_err(|e| e.to_string())?;
     let date = digest_date(&date)?;
     let registry = llm.read().await;
     crate::digest::synthesize(&db, &registry, date)
