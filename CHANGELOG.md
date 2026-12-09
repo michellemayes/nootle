@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.53.1] - 2026-12-09
+
+### Bug Fixes
+
+- Save every setting the app changes (#285) ([94bbce1](https://github.com/michellemayes/nootle/commit/94bbce153b5e20d25dae83e426af758c69eedfe7))
+
 ## [0.53.0] - 2026-12-09
 
 ### Features
