@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.53.0] - 2026-12-09
+
+### Features
+
+- Add a setting to turn off the daily digest (#284) ([1ea72a9](https://github.com/michellemayes/nootle/commit/1ea72a99a632c6361354016cab2402c7c7c0efc5))
+
 ## [0.52.3] - 2026-12-08
 
 ### Bug Fixes
