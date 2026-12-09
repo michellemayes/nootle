@@ -51,6 +51,7 @@ pub mod share;
 pub mod shell_env;
 pub mod slides;
 pub mod snapshots;
+pub mod speaker_suggest;
 pub mod storage;
 pub mod summarization;
 #[cfg(test)]
@@ -567,6 +568,8 @@ pub fn run() {
             commands::get_consent_reminder,
             commands::note_consent,
             commands::get_call_names,
+            commands::get_speaker_suggestions,
+            commands::list_speaker_names,
             commands::list_voice_profiles,
             commands::delete_voice_profile,
             commands::forget_all_voices,

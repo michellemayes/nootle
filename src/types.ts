@@ -121,6 +121,23 @@ export interface TranscriptSegment {
   confidence: number;
 }
 
+export type SpeakerClue = "introduced" | "voice" | "addressed" | "call" | "calendar";
+
+export interface SpeakerCandidate {
+  name: string;
+  confidence: number;
+  reasons: SpeakerClue[];
+}
+
+/** An unnamed speaker and who they might be. */
+export interface SpeakerSuggestion {
+  label: string;
+  talk_ms: number;
+  quote: string;
+  quote_ms: number;
+  candidates: SpeakerCandidate[];
+}
+
 export interface Label {
   id: string;
   name: string;

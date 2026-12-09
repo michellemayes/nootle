@@ -3338,6 +3338,19 @@ impl Database {
             .collect())
     }
 
+    /// Every name a speaker has been given in any meeting.
+    pub fn named_speakers(&self) -> Result<Vec<String>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn.prepare("SELECT DISTINCT speaker_label FROM transcripts")?;
+        let names = stmt
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(names
+            .into_iter()
+            .filter(|n| !crate::diarization::is_automatic_label(n))
+            .collect())
+    }
+
     /// Each meeting's speakers, one pair per meeting and speaker.
     pub fn meeting_speakers(&self) -> Result<Vec<(String, String)>> {
         let conn = self.lock_conn()?;
@@ -3514,6 +3527,19 @@ impl Database {
                 |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
             )
             .optional()?)
+    }
+
+    /// Every stored speaker fingerprint in a meeting, by speaker label.
+    pub fn get_meeting_voices(&self, meeting_id: &str) -> Result<Vec<(String, Vec<f32>)>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn
+            .prepare("SELECT speaker_label, embedding FROM meeting_voices WHERE meeting_id = ?1")?;
+        let voices = stmt
+            .query_map(params![meeting_id], |row| {
+                Ok((row.get(0)?, bytes_to_f32s(&row.get::<_, Vec<u8>>(1)?)))
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(voices)
     }
 
     /// `name`'s remembered voice and how many meetings it was learned from.

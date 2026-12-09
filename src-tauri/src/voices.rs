@@ -14,10 +14,20 @@ pub const SETTING_KEY: &str = "remember_voices";
 /// How alike a meeting voice and a remembered one must be to share a name.
 /// Same-speaker fingerprints across meetings typically score 0.65–0.85 and
 /// different speakers below 0.4.
-const MATCH_SIMILARITY: f32 = 0.6;
+pub const MATCH_SIMILARITY: f32 = 0.6;
 
 pub fn enabled(db: &Database) -> bool {
     db.get_bool_setting(SETTING_KEY, false)
+}
+
+/// Each remembered voice with how alike it is to `voice`, closest first.
+pub fn scored<'a>(profiles: &'a [VoiceProfile], voice: &[f32]) -> Vec<(&'a VoiceProfile, f32)> {
+    let mut scores: Vec<_> = profiles
+        .iter()
+        .map(|p| (p, cosine_similarity(voice, &p.embedding)))
+        .collect();
+    scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+    scores
 }
 
 /// Names for a meeting's speakers (one fingerprint each) from remembered

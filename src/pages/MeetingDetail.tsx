@@ -47,6 +47,8 @@ import { useTranslations } from "@/hooks/useTranslations";
 import { TranslateMenu } from "@/components/TranslateMenu";
 import { useSnapshots } from "@/hooks/useSnapshots";
 import { SpeakerName } from "@/components/SpeakerName";
+import { SpeakerReview } from "@/components/SpeakerReview";
+import { useSpeakerSuggestions } from "@/hooks/useSpeakerSuggestions";
 import { SnapshotsSection } from "@/components/SnapshotsSection";
 import { useSlides } from "@/hooks/useSlides";
 import { SlideCitation, SlideDialog, SlideRecapSection } from "@/components/SlideRecap";
@@ -1450,6 +1452,12 @@ export function MeetingDetail() {
     }
   });
 
+  const speakerSuggestions = useSpeakerSuggestions(id!, [...speakerMap.keys()]);
+  const likelyNames = useMemo(
+    () => new Map(speakerSuggestions.map((s) => [s.label, s.candidates.map((c) => c.name)])),
+    [speakerSuggestions],
+  );
+
   // Built-in follow-ups this meeting doesn't have yet, one click each.
   const quickActions = useMemo(() => {
     const made = new Set(summaries.map((s) => s.template_id));
@@ -1778,6 +1786,12 @@ export function MeetingDetail() {
                     </button>
                   </div>
                 )}
+                <SpeakerReview
+                  suggestions={speakerSuggestions}
+                  colors={speakerMap}
+                  onRename={renameSpeaker}
+                  onPlay={audioSrc && !audioMissing ? seekToMs : undefined}
+                />
                 <ScrollArea className="flex-1" viewportRef={setTranscriptViewport}>
                   <div className={`p-5 ${compactTranscript ? "space-y-1" : "space-y-4"}`}>
                     {transcriptLoading ? (
@@ -1821,6 +1835,7 @@ export function MeetingDetail() {
                                 meetingId={id!}
                                 label={seg.speaker_label}
                                 onRename={renameSpeaker}
+                                suggestions={likelyNames.get(seg.speaker_label)}
                                 className={`${speakerColor} mr-1.5`}
                               />
                             }

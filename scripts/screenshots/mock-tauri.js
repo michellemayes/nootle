@@ -86,6 +86,13 @@
     }
     // Transcripts are keyed by meeting id; the live recording's arrive as events.
     if (cmd === "get_transcript") return transcriptOf(args?.meetingId);
+    // Only speakers still unnamed in the transcript, without names already taken.
+    if (cmd === "get_speaker_suggestions") {
+      const labels = new Set(transcriptOf(args?.meetingId).map((s) => s.speaker_label));
+      return ((fixtures.get_speaker_suggestions || {})[args?.meetingId] || [])
+        .filter((s) => labels.has(s.label))
+        .map((s) => ({ ...s, candidates: s.candidates.filter((c) => !labels.has(c.name)) }));
+    }
     // Like the backend, later lines from a renamed speaker arrive renamed.
     if (cmd === "rename_speaker") {
       const { meetingId, from, to } = args;
