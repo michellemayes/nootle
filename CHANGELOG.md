@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.55.0] - 2026-12-09
+
+### Features
+
+- Suggest who each unnamed speaker is and name the sure ones (#288) ([7b0450b](https://github.com/michellemayes/nootle/commit/7b0450b0ae54647784799ceb54623ee7c4960259))
+
 ## [0.54.1] - 2026-12-09
 
 ### Bug Fixes
