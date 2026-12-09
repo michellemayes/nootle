@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Button } from "@/components/ui/button";
@@ -47,6 +48,7 @@ import { SNAPSHOTS_SETTING } from "@/hooks/useSnapshots";
 import { COACH_SETTING } from "@/hooks/useCoach";
 import { NOTE_SUGGESTIONS_SETTING } from "@/hooks/useNoteSuggestions";
 import { DAILY_DIGEST_SETTING } from "@/lib/digest";
+import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
 
 const PROVIDERS = ["openai", "anthropic", "google", "groq", "openrouter", "bedrock", "codex"];
 
@@ -790,7 +792,13 @@ function RememberedVoices() {
   const refresh = useCallback(() => {
     invoke<VoiceProfile[]>("list_voice_profiles").then(setVoices).catch(() => {});
   }, []);
-  useEffect(refresh, [refresh]);
+  useEffect(() => {
+    refresh();
+    const unlisten = listen(PEOPLE_CHANGED, refresh);
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [refresh]);
 
   return (
     <div className="space-y-3">
@@ -834,11 +842,8 @@ function RememberedVoices() {
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Forget ${v.name}'s voice`}
-                  onClick={async () => {
-                    await invoke("delete_voice_profile", { id: v.id });
-                    refresh();
-                  }}
+                  aria-label={`Remove ${v.name}`}
+                  onClick={() => removePerson(v.name)}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>
