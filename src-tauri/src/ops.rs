@@ -80,7 +80,20 @@ pub const TOGGLE_SETTINGS: &[&str] = &[
     crate::coach::SETTING_KEY,
     crate::menu_bar::SETTING_KEY,
     crate::menu_bar::HIDE_DOCK_SETTING,
+    crate::note_suggest::SETTING_KEY,
+    crate::call_names::SETTING_KEY,
+    crate::digest::SETTING_KEY,
 ];
+/// How the app remembers its own layout and choices. Only the app reads
+/// them, so agents don't see them in the settings list.
+pub const APP_PREFERENCES: &[&str] = &[
+    "live_assist_filter",
+    "live_assist_width",
+    "live_assist_playbook",
+    "live_assist_playbook_custom",
+    "pinned_meetings",
+];
+const MAX_PREFERENCE_CHARS: usize = 20_000;
 /// Settings the MCP server refuses to change. URL control lets other apps
 /// start recordings and snapshots capture shared screens, so turning either
 /// on stays a decision made by the user.
@@ -166,6 +179,9 @@ fn clearable(value: Option<&str>) -> Option<Option<&str>> {
 }
 
 fn validate_setting_key(key: &str) -> Result<()> {
+    if APP_PREFERENCES.contains(&key) {
+        return Ok(());
+    }
     validate_one_of("setting", key, &editable_settings().collect::<Vec<_>>())
 }
 
@@ -184,6 +200,7 @@ pub fn validate_setting(key: &str, value: &str) -> Result<()> {
         handoff::NAME_SETTING => max_chars("name", value, handoff::MAX_NAME_CHARS),
         handoff::ICON_SETTING => max_chars("icon", value, handoff::MAX_ICON_CHARS),
         handoff::URL_SETTING => handoff::validate_url(value),
+        key if APP_PREFERENCES.contains(&key) => max_chars(key, value, MAX_PREFERENCE_CHARS),
         _ => validate_one_of("value", value, &["true", "false"]),
     }
 }
@@ -1538,6 +1555,67 @@ mod tests {
         assert!(validate_setting(SUMMARIZATION_PROVIDER_SETTING, "anthropic").is_ok());
         assert!(validate_setting(SUMMARIZATION_PROVIDER_SETTING, "").is_ok());
         assert!(validate_setting("theme", "dark").is_err());
+        assert!(validate_setting("pinned_meetings", "[\"m1\"]").is_ok());
+    }
+
+    /// Every key the frontend reads or saves, found by the ways it names
+    /// one: a `use*Setting("key")` call, a `*_SETTING = "key"` constant, or a
+    /// `key: "key"` beside an app-setting command.
+    fn frontend_setting_keys() -> std::collections::BTreeSet<String> {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for path in crate::storage::read_dir_paths(dir) {
+                if path.is_dir() {
+                    walk(&path, out);
+                } else if path.extension().is_some_and(|e| e == "ts" || e == "tsx") {
+                    out.push(path);
+                }
+            }
+        }
+        fn literals_after(text: &str, needle: &str, out: &mut std::collections::BTreeSet<String>) {
+            for (i, _) in text.match_indices(needle) {
+                let rest = &text[i + needle.len()..];
+                if let Some(end) = rest.find('"') {
+                    out.insert(rest[..end].to_string());
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../src"),
+            &mut files,
+        );
+        let mut keys = std::collections::BTreeSet::new();
+        for file in files {
+            let text = std::fs::read_to_string(&file).unwrap();
+            for needle in [
+                "useSetting(\"",
+                "useBooleanSetting(\"",
+                "useProSetting(\"",
+                "_SETTING = \"",
+            ] {
+                literals_after(&text, needle, &mut keys);
+            }
+            for call in text.split("app_setting\"").skip(1) {
+                let args = call.split(')').next().unwrap_or_default();
+                literals_after(args, "key: \"", &mut keys);
+            }
+        }
+        keys
+    }
+
+    #[test]
+    fn every_setting_the_app_uses_can_be_saved() {
+        let keys = frontend_setting_keys();
+        assert!(keys.contains("daily_digest"), "the scan found {keys:?}");
+        let refused: Vec<_> = keys
+            .iter()
+            .filter(|k| validate_setting_key(k).is_err())
+            .collect();
+        assert!(
+            refused.is_empty(),
+            "The app uses settings that set_app_setting refuses: {refused:?}. \
+             Add them to TOGGLE_SETTINGS, editable_settings or APP_PREFERENCES."
+        );
     }
 
     fn db_with_meeting() -> (Database, String) {

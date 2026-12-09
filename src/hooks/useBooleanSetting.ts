@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { toast } from "@/components/Toaster";
 
 /** An app setting: its value (`fallback` until loaded or when unset), a
  * setter that saves it, why the last save was refused, if it was, and
- * whether the saved value has been read yet. */
-export function useSetting(key: string, fallback: string) {
+ * whether the saved value has been read yet. With `revertOnError`, a refused
+ * save puts the old value back and says so, instead of leaving the caller to
+ * show `error` beside its field. */
+export function useSetting(key: string, fallback: string, { revertOnError = false } = {}) {
   const [value, setValue] = useState(fallback);
   const [error, setError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
@@ -16,19 +19,29 @@ export function useSetting(key: string, fallback: string) {
   }, [key, fallback]);
   const set = useCallback(
     (next: string) => {
-      setValue(next);
+      let previous = next;
+      setValue((current) => {
+        previous = current;
+        return next;
+      });
       invoke("set_app_setting", { key, value: next })
         .then(() => setError(null))
-        .catch((err) => setError(String(err)));
+        .catch((err) => {
+          setError(String(err));
+          if (revertOnError) {
+            setValue(previous);
+            toast(`Couldn't save that setting: ${err}`);
+          }
+        });
     },
-    [key],
+    [key, revertOnError],
   );
   return [value, set, error, loaded] as const;
 }
 
 /** An on/off app setting, stored as "true" or "false". */
 export function useBooleanSetting(key: string, fallback: boolean) {
-  const [value, set, , loaded] = useSetting(key, String(fallback));
+  const [value, set, , loaded] = useSetting(key, String(fallback), { revertOnError: true });
   const setBool = useCallback((on: boolean) => set(String(on)), [set]);
   return [value === "true", setBool, loaded] as const;
 }
