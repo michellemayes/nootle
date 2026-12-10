@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, Loader2, Mail } from "lucide-react";
+import { trackConversion } from "@/components/track";
 import { inputClass, primaryButton } from "@/components/ui";
 import { requestLink, savePending } from "./request-link";
 
@@ -23,6 +24,7 @@ export function SignInForm({ next, appState }: { next?: string; appState?: strin
       setSending(false);
       return;
     }
+    trackConversion("Sign up", { from: appState ? "app" : "site" });
     savePending({ email: address, next, appState, devLink: result.devLink, sentAt: Date.now() });
     router.push(`/signin/check-email?email=${encodeURIComponent(address)}`);
   }
