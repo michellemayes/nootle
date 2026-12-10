@@ -198,6 +198,9 @@ pub async fn handle_url(app: AppHandle, raw: String) {
     if action == "account/connected" {
         return crate::account::handle_connected(app, &url).await;
     }
+    if action == "connector/authorize" {
+        return crate::share::handle_sign_in_link(app, &url).await;
+    }
     let db = app.state::<DbState>();
     let enabled = db
         .get_setting(ENABLED_SETTING)
@@ -252,6 +255,10 @@ mod tests {
         assert_eq!(action_of(&parse("nootle://record/start")), "record/start");
         assert_eq!(action_of(&parse("nootle://record/stop")), "record/stop");
         assert_eq!(action_of(&parse("nootle://record")), "record");
+        assert_eq!(
+            action_of(&parse("nootle://connector/authorize?request=x")),
+            "connector/authorize"
+        );
     }
 
     #[test]

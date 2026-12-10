@@ -15,6 +15,7 @@ import { RecordingCelebration } from "@/components/RecordingCelebration";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { Toaster } from "@/components/Toaster";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
+import { ConnectorSignInDialog } from "@/components/ConnectorSignInDialog";
 import { WhatsNewCard } from "@/components/WhatsNewCard";
 import { markWhatsNewSeen } from "@/lib/whatsNew";
 
@@ -104,6 +105,7 @@ function Layout() {
       <UpdateBanner />
       <WhatsNewCard />
       <UpgradeDialog />
+      <ConnectorSignInDialog />
       <Toaster />
     </div>
   );

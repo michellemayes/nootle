@@ -532,6 +532,13 @@ export interface ConnectorAccess {
   key: string;
 }
 
+/** An AI app asking, through nootle.ai, to sign in to the AI connector. */
+export interface ConnectorSignIn {
+  request: string;
+  client_name: string;
+  redirect_host: string;
+}
+
 export interface ShareAll {
   enabled: boolean;
   include_transcript: boolean;

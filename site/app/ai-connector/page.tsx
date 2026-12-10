@@ -130,7 +130,7 @@ export default function AiConnectorPage() {
                   </div>
                 ))}
               </dl>
-              <p className="text-[var(--color-text-secondary)]">When it asks you to sign in, paste your connector key.</p>
+              <p className="text-[var(--color-text-secondary)]">When it asks you to sign in, click <strong className="text-[var(--color-text)]">Open Nootle to connect</strong>.</p>
             </Step>
           </ol>
         </section>

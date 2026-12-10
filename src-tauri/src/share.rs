@@ -369,6 +369,69 @@ fn sealed_connector_list(db: &Database, key: &str) -> Result<serde_json::Value, 
 }
 
 /// How to connect an AI app to the connector, if it's on.
+/// An AI app asking to sign in to the connector, as nootle.ai describes the
+/// sealed OAuth request, so the app shows details a web page can't forge.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct ConnectorSignIn {
+    pub request: String,
+    pub client_name: String,
+    pub redirect_host: String,
+}
+
+async fn describe_sign_in(request: &str) -> Result<ConnectorSignIn, String> {
+    let url = reqwest::Url::parse_with_params(
+        &format!("{SITE}/api/oauth/describe"),
+        [("request", request)],
+    )
+    .map_err(|e| e.to_string())?;
+    let resp = crate::http::CLIENT
+        .get(url)
+        .header("User-Agent", "Nootle")
+        .send()
+        .await
+        .map_err(|e| format!("Couldn't reach nootle.ai: {e}"))?;
+    if !resp.status().is_success() {
+        return Err("This sign-in link has expired. Connect again from your AI app.".into());
+    }
+    #[derive(serde::Deserialize)]
+    struct Described {
+        client_name: String,
+        redirect_host: String,
+    }
+    let described: Described = resp.json().await.map_err(|e| e.to_string())?;
+    Ok(ConnectorSignIn {
+        request: request.to_string(),
+        client_name: described.client_name,
+        redirect_host: described.redirect_host,
+    })
+}
+
+/// `nootle://connector/authorize?request=…`, opened by nootle.ai's sign-in
+/// page: asks the person, in the app, whether to let that AI app in.
+pub async fn handle_sign_in_link(app: tauri::AppHandle, url: &url::Url) {
+    use tauri::Emitter;
+    let Some(request) = crate::remote::query_value(url, "request") else {
+        return;
+    };
+    match describe_sign_in(&request).await {
+        Ok(sign_in) => {
+            crate::show_main_window(&app);
+            let _ = app.emit("connector-sign-in", &sign_in);
+        }
+        Err(e) => crate::notify(&app, "Nootle: couldn't connect", &e),
+    }
+}
+
+/// Where the browser finishes signing in: the key rides in the fragment, which
+/// browsers never send to a server, until the page posts it to approve.
+pub fn sign_in_url(request: &str, key: &str) -> String {
+    let fragment = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("request", request)
+        .append_pair("key", key)
+        .finish();
+    format!("{SITE}/oauth/connect#{fragment}")
+}
+
 pub fn connector_access(db: &Database) -> Result<Option<ConnectorAccess>, String> {
     Ok(connector(db)?.map(|c| c.access()))
 }
@@ -680,6 +743,20 @@ async fn upload_copy(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sign_in_url_keeps_the_key_in_the_fragment() {
+        let url = url::Url::parse(&sign_in_url("a+b/c=", "id.k_y-")).unwrap();
+        assert_eq!(
+            url.as_str().split('#').next(),
+            Some("https://nootle.ai/oauth/connect")
+        );
+        assert_eq!(url.query(), None);
+        let pairs: HashMap<_, _> =
+            url::form_urlencoded::parse(url.fragment().unwrap().as_bytes()).collect();
+        assert_eq!(pairs["request"], "a+b/c=");
+        assert_eq!(pairs["key"], "id.k_y-");
+    }
 
     fn decode(sealed: &serde_json::Value, field: &str) -> Vec<u8> {
         BASE64URL.decode(sealed[field].as_str().unwrap()).unwrap()

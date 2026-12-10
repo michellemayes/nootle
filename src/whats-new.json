@@ -9,6 +9,13 @@
       "prs": []
     },
     {
+      "id": "connector-one-click-sign-in",
+      "date": "2026-12-10",
+      "title": "Connect Claude and ChatGPT without copying a key",
+      "body": "When an AI app signs in to Nootle's connector, click Open Nootle to connect and approve it in Nootle. No key to copy and paste.",
+      "prs": [304]
+    },
+    {
       "id": "share-links-earn-pro",
       "date": "2026-12-10",
       "title": "Share links earn you Pro",
