@@ -170,7 +170,8 @@ pub fn continue_in_app(
     })
 }
 
-/// A first message about this meeting: its notes, plus as much of the
+/// A first message about this meeting. When the Nootle connector can read it,
+/// that's where to read it; otherwise its notes, plus as much of the
 /// transcript as fits in a link. `rest` is the whole meeting when any of it
 /// was left out, so the caller can offer it another way.
 #[derive(Debug)]
@@ -180,10 +181,29 @@ struct MeetingPrompt {
 }
 
 fn meeting_prompt(db: &Database, meeting_id: &str) -> Result<MeetingPrompt, String> {
+    if let Some(id) = crate::share::connector_meeting_id(db, meeting_id)? {
+        let title = db.get_meeting(meeting_id).map_err(|e| e.to_string())?.title;
+        return Ok(connector_prompt(&title, &id));
+    }
     let markdown = |include_transcript| {
         meeting_as_markdown(db, meeting_id, include_transcript).map_err(|e| e.to_string())
     };
     build_prompt(markdown(true)?, || markdown(false))
+}
+
+/// Points the AI app at the meeting in the Nootle MCP connector instead of
+/// pasting it.
+fn connector_prompt(title: &str, id: &str) -> MeetingPrompt {
+    let title = crate::ops::truncate_at_word_boundary(title, 200, "…");
+    MeetingPrompt {
+        prompt: format!(
+            "I'd like to keep discussing my meeting \"{title}\". Use the Nootle MCP connector \
+             ({}/mcp) to read it: get_shared_meeting with id \"{id}\". \
+             Then let's talk it through.",
+            crate::share::SITE
+        ),
+        rest: None,
+    }
 }
 
 fn build_prompt(
@@ -244,6 +264,34 @@ mod tests {
         assert!(!p.prompt.contains("## Transcript"));
         assert!(p.prompt.contains("…(trimmed)"));
         assert!(p.prompt.chars().count() <= PROMPT_MAX_CHARS);
+    }
+
+    #[test]
+    fn a_meeting_shared_with_the_connector_is_pointed_to_not_pasted() {
+        let p = connector_prompt("Launch sync", "abc123");
+        assert!(p.rest.is_none());
+        assert!(p.prompt.contains("\"Launch sync\""), "{}", p.prompt);
+        assert!(p.prompt.contains("https://nootle.ai/mcp"), "{}", p.prompt);
+        assert!(
+            p.prompt.contains("get_shared_meeting with id \"abc123\""),
+            "{}",
+            p.prompt
+        );
+    }
+
+    #[test]
+    fn handoff_uses_the_connector_only_when_it_can_read_the_meeting() {
+        let db = Database::new_in_memory().unwrap();
+        let meeting = db
+            .create_meeting(crate::db::NewMeeting {
+                title: "Launch sync".into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap();
+        let p = meeting_prompt(&db, &meeting.id).unwrap();
+        assert!(p.prompt.contains("Here are my notes"), "{}", p.prompt);
+        assert!(!p.prompt.contains("/mcp"), "{}", p.prompt);
     }
 
     #[test]

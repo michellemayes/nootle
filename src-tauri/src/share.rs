@@ -373,6 +373,25 @@ pub fn connector_access(db: &Database) -> Result<Option<ConnectorAccess>, String
     Ok(connector(db)?.map(|c| c.access()))
 }
 
+/// The id the connector lists this meeting by, when the connector is on and
+/// can read it: its share-all copy, or its share link ticked for AI.
+pub fn connector_meeting_id(db: &Database, meeting_id: &str) -> Result<Option<String>, String> {
+    if connector(db)?.is_none() {
+        return Ok(None);
+    }
+    let id = if share_all(db).enabled {
+        db.get_connector_share(meeting_id)
+            .map_err(|e| e.to_string())?
+            .map(|s| s.share_id)
+    } else {
+        db.get_meeting_share(meeting_id)
+            .map_err(|e| e.to_string())?
+            .filter(|s| s.ai_access)
+            .map(|s| s.share_id)
+    };
+    Ok(id)
+}
+
 /// Turns the connector on with a new key, replacing (and so revoking) any
 /// earlier one.
 pub async fn create_connector(db: &Arc<Database>) -> Result<ConnectorAccess, String> {
@@ -768,6 +787,55 @@ mod tests {
             ("share-Standup", "key-Standup")
         );
         assert!(!standup.date.is_empty());
+    }
+
+    #[test]
+    fn connector_meeting_id_follows_what_the_connector_lists() {
+        let db = Database::new_in_memory().unwrap();
+        let meeting = db
+            .create_meeting(crate::db::NewMeeting {
+                title: "Sync".into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap();
+        let link = |ai_access| MeetingShare {
+            meeting_id: meeting.id.clone(),
+            share_id: "link".into(),
+            url: String::new(),
+            key: "k".into(),
+            token: "t".into(),
+            include_transcript: false,
+            ai_access,
+            updated_at: String::new(),
+        };
+        let id = || connector_meeting_id(&db, &meeting.id).unwrap();
+
+        db.save_meeting_share(link(true)).unwrap();
+        assert_eq!(id(), None, "no connector, no id");
+
+        let connector = Connector {
+            id: "c".into(),
+            key: "k".into(),
+            token: "t".into(),
+        };
+        save_connector(&db, Some(&connector)).unwrap();
+        assert_eq!(id().as_deref(), Some("link"));
+
+        db.save_meeting_share(link(false)).unwrap();
+        assert_eq!(id(), None, "a link not ticked for AI");
+
+        db.set_setting(SHARE_ALL_SETTING, "notes").unwrap();
+        assert_eq!(id(), None, "its copy isn't uploaded yet");
+        db.save_connector_share(&ConnectorShare {
+            meeting_id: meeting.id.clone(),
+            share_id: "copy".into(),
+            key: "k".into(),
+            token: "t".into(),
+            content_hash: String::new(),
+        })
+        .unwrap();
+        assert_eq!(id().as_deref(), Some("copy"));
     }
 
     #[test]
