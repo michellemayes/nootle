@@ -507,23 +507,21 @@ export function RecordingView() {
               </button>
             )}
 
-            <div className="flex items-center gap-1.5">
-              <FileText className="h-3.5 w-3.5 text-muted-foreground" />
-              <Select
-                size="xs"
-                value={selectedTemplateId}
-                onChange={(e) => handleTemplateChange(e.target.value)}
-                aria-label="Summary template"
-                title="Summarize with this template when the recording ends"
-              >
-                <option value="">No template</option>
-                {templates.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
+            <Select
+              size="xs"
+              icon={FileText}
+              value={selectedTemplateId}
+              onChange={(e) => handleTemplateChange(e.target.value)}
+              aria-label="Summary template"
+              title="Summarize with this template when the recording ends"
+            >
+              <option value="">No template</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
           </>
         )}
 
