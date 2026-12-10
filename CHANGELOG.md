@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
+- **chat:** Remember each meeting's Ask Nootle conversation (#294) ([aa2f0a5](https://github.com/michellemayes/nootle/commit/aa2f0a56d79d9d35cc0c630847594fed382c7980))
+
+## [0.58.0] - 2026-12-10
+
+### Features
+
 - **handoff:** Continue in Claude points to the Nootle MCP for shared meetings (#293) ([4e4f82e](https://github.com/michellemayes/nootle/commit/4e4f82e0ca6af50d254153e06e13711ee1c34300))
 
 ## [0.57.0] - 2026-12-10
