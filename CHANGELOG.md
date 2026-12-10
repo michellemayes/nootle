@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Features
+
+- **handoff:** Continue in Claude points to the Nootle MCP for shared meetings (#293) ([4e4f82e](https://github.com/michellemayes/nootle/commit/4e4f82e0ca6af50d254153e06e13711ee1c34300))
+
+## [0.57.0] - 2026-12-10
+
+### Features
+
+- **chat:** Add copy button to Ask Nootle answers (#292) ([ae9b667](https://github.com/michellemayes/nootle/commit/ae9b6677d991e14ab74d9b86d0a0c93b17f51cb0))
+
 ## [0.56.0] - 2026-12-10
 
 ### Features
