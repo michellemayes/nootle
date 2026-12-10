@@ -8,9 +8,6 @@ echo "=== Frontend CI ==="
 echo "--- pnpm install ---"
 pnpm install --frozen-lockfile
 
-echo "--- check:repo ---"
-pnpm check:repo
-
 echo "--- tsc --noEmit ---"
 pnpm exec tsc --noEmit
 

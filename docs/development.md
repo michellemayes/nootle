@@ -25,7 +25,7 @@ The build job first checks that Apple notarization works. If Apple has a new agr
 ## Testing
 
 ```bash
-# Repo checks and type-check (CI runs these on every pull request)
+# Repo checks and type-check (the pre-push hook runs these)
 pnpm verify
 
 # Rust tests (also run on Linux, apart from macOS capture code)
