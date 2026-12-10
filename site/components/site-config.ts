@@ -1,5 +1,6 @@
 export { RELEASES_URL } from "@/lib/download";
-/** Redirects to the latest DMG (app/download/route.ts). */
+export const REPO_URL = "https://github.com/michellemayes/nootle";
+/** Thank-you page that starts the latest DMG (app/download/page.tsx). */
 export const DOWNLOAD_URL = "/download";
 export const SPONSOR_URL = "https://github.com/sponsors/michellemayes";
 export const BREW_COMMAND =
