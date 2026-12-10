@@ -6,12 +6,13 @@ import { read, trackedFiles } from "./lib.mjs";
 const LIMIT_PX = 280;
 const FIXED = /(?<![\w-])(w|h)-\[(\d+(?:\.\d+)?)(px|rem)\]/g;
 
-for (const file of trackedFiles("src/**/*.tsx")) {
+const files = trackedFiles("src/**/*.tsx");
+
+for (const file of files) {
   const strings = read(file).match(/"[^"\n]*"|`[^`]*`/g) ?? [];
   const offenders = strings.flatMap((s) =>
     [...s.matchAll(FIXED)]
-      .filter(([, axis, n, unit]) => Number(n) * (unit === "rem" ? 16 : 1) >= LIMIT_PX)
-      .filter(([, axis]) => !new RegExp(`(?<![\\w-])max-${axis}-`).test(s))
+      .filter(([, axis, n, unit]) => Number(n) * (unit === "rem" ? 16 : 1) >= LIMIT_PX && !s.includes(`max-${axis}-`))
       .map(([cls]) => cls),
   );
   if (offenders.length) {
@@ -21,4 +22,4 @@ for (const file of trackedFiles("src/**/*.tsx")) {
   }
 }
 
-test("fixed-size check scans the frontend", () => assert.ok(trackedFiles("src/**/*.tsx").length > 0));
+test("fixed-size check scans the frontend", () => assert.ok(files.length > 0));

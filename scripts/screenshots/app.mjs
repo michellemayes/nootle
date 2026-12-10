@@ -64,17 +64,14 @@ export function launchBrowser() {
  */
 function installedChromium() {
   const expected = chromium.executablePath();
-  if (existsSync(expected)) return undefined;
-  let buildDir = path.dirname(expected);
-  while (!/^chromium-\d+$/.test(path.basename(buildDir)) && buildDir !== path.dirname(buildDir)) buildDir = path.dirname(buildDir);
-  const root = path.dirname(buildDir);
+  const build = expected.match(/chromium-\d+/)?.[0];
+  if (existsSync(expected) || !build) return undefined;
+  const root = expected.slice(0, expected.indexOf(build));
   if (!existsSync(root)) return undefined;
-  const inBuild = path.relative(buildDir, expected);
   return readdirSync(root)
     .filter((d) => /^chromium-\d+$/.test(d))
-    .sort()
-    .reverse()
-    .map((d) => path.join(root, d, inBuild))
+    .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))
+    .map((d) => expected.replace(build, d))
     .find((candidate) => existsSync(candidate));
 }
 
