@@ -109,6 +109,13 @@ export function CommandPalette() {
         shortcut: "?",
         run: go(toggleShortcutsHelp),
       },
+      {
+        id: "whats-new",
+        group: "Actions",
+        label: "What's new",
+        icon: Sparkles,
+        run: go(() => navigate("/whats-new")),
+      },
     ].filter((a) => matches(q, a.label));
 
     const pages: PaletteItem[] = navItems
