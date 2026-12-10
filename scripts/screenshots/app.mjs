@@ -4,6 +4,7 @@
  * demo-data.mjs.
  */
 import { spawn } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -53,8 +54,25 @@ export async function startDevServer() {
 }
 
 export function launchBrowser() {
-  // Escape hatch for environments with a preinstalled Chromium.
-  return chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
+  return chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || installedChromium() });
+}
+
+/**
+ * When the Chromium build this Playwright expects isn't installed, falls back
+ * to another build in the same browsers folder (a preinstalled one, say), so
+ * the layout check runs without a download.
+ */
+function installedChromium() {
+  const expected = chromium.executablePath();
+  const build = expected.match(/chromium-\d+/)?.[0];
+  if (existsSync(expected) || !build) return undefined;
+  const root = expected.slice(0, expected.indexOf(build));
+  if (!existsSync(root)) return undefined;
+  return readdirSync(root)
+    .filter((d) => /^chromium-\d+$/.test(d))
+    .sort((a, b) => Number(b.slice(9)) - Number(a.slice(9)))
+    .map((d) => expected.replace(build, d))
+    .find((candidate) => existsSync(candidate));
 }
 
 /** A browser context in which the app renders the demo library. */

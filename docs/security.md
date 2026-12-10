@@ -18,4 +18,4 @@ Where Nootle uses cryptography, and how each use holds up against a future quant
 
 Nootle has no passwords: nootle.ai signs people in with emailed links.
 
-Keep new code on these paths: build HTTP clients with `reqwest`, which uses the post-quantum provider the app installs at start-up, and seal server tokens with `sealer` in `site/lib/seal.ts`. CI fails if `native-tls` (macOS Secure Transport, no TLS 1.3) or `ring` (no ML-KEM) come back into the app's dependencies.
+Build HTTP clients with `reqwest`, which uses the post-quantum provider the app installs at start-up, and seal server tokens with `sealer` in `site/lib/seal.ts`. CI fails if `native-tls` or `ring` come back into the app's dependencies.

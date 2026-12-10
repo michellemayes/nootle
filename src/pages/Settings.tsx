@@ -1619,13 +1619,13 @@ function ModelManagementCard() {
 
             return (
               <div key={model.model_id} className="py-4 first:pt-0 last:pb-0">
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-sm font-medium">{model.name}</span>
+                <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="min-w-0 text-sm font-medium">{model.name}</span>
                   <Badge variant={model.downloaded ? "success" : "secondary"} size="sm">
                     {model.downloaded ? "Downloaded" : "Not downloaded"}
                   </Badge>
                   {model.size_on_disk > 0 && (
-                    <span className="ml-auto text-xs text-muted-foreground">
+                    <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
                       {formatBytes(model.size_on_disk)} on disk
                     </span>
                   )}

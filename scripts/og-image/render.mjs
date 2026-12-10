@@ -9,12 +9,12 @@
  */
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { chromium } from "playwright";
+import { launchBrowser } from "../screenshots/app.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const out = path.resolve(here, "../../site/app/opengraph-image.png");
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_EXECUTABLE || undefined });
+const browser = await launchBrowser();
 const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
 await page.goto(pathToFileURL(path.join(here, "og-image.html")).href, { waitUntil: "networkidle" });
 await page.evaluate(() => document.fonts.ready);

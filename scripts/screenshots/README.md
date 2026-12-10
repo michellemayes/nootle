@@ -1,7 +1,7 @@
 # Screenshots and demo GIF
 
 Generates the landing page's app screenshots and the root `README.md`'s demo GIF,
-and runs the layout check (`pnpm check:layout`, see [docs/layout.md](../../docs/layout.md)).
+and runs the layout check (`pnpm check:layout`), which opens every page at window sizes from 300 × 600 up and fails on content that is cut off.
 
 ```bash
 pnpm install

@@ -11,8 +11,8 @@
  * cut off by the window or by a container that doesn't scroll, pushing a pane
  * into scrolling sideways, or spilling out of a bordered box such as a card.
  * Truncation with an ellipsis is fine. CI runs it, so a new feature that only
- * fits at the size it was built at fails the PR. The rules it backs up are in
- * docs/layout.md.
+ * fits at the size it was built at fails the PR. A last pass at the smallest
+ * size gives every list an entry with very long names.
  *
  * Mark an element `data-layout-ignore` when clipping it is the point (an
  * off-screen panel, a decorative bleed), and `data-layout-scroll-x` when it
@@ -47,7 +47,26 @@ const VIEWPORTS = [
   { name: "short", width: 900, height: 600 },
   { name: "default", width: 1200, height: 800 },
   { name: "wide", width: 1920, height: 1080 },
+  { name: "min-long-names", width: tauriWindow.minWidth, height: tauriWindow.minHeight, longNames: true },
 ];
+
+/**
+ * Runs in the page before the app boots: adds an entry with very long names
+ * to every list the demo library serves, since a short demo name hides a
+ * field or picker that grows with its text.
+ */
+function addLongNames() {
+  const LONG = "Maximiliana Alexandra Featherstonehaugh-Montgomery de la Cruz";
+  for (const list of Object.values(window.__NOOTLE_FIXTURES__ ?? {})) {
+    if (!Array.isArray(list) || !list[0] || typeof list[0] !== "object") continue;
+    const entry = structuredClone(list[0]);
+    for (const key of ["title", "name", "owner", "assignee", "content", "meeting_title"]) {
+      if (typeof entry[key] === "string") entry[key] = `${LONG} ${entry[key]}`;
+    }
+    if (typeof entry.id === "string") entry.id += "-long";
+    list.push(entry);
+  }
+}
 
 /** Every top-level page, driven into its busiest state. */
 const PAGES = [
@@ -364,6 +383,7 @@ function shotPath(dir, pageSpec, viewport) {
 /** Opens every page at one window size and returns what it found, in page order. */
 async function checkViewport(browser, viewport, pages, shotsDir) {
   const context = await newDemoContext(browser, { theme: "light", viewport, scale: 1 });
+  if (viewport.longNames) await context.addInitScript(addLongNames);
   const results = [];
   for (const pageSpec of pages) {
     let problems;

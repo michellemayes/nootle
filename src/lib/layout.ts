@@ -1,8 +1,7 @@
 /**
  * The app shell's layout breakpoint. The layout check
  * (scripts/screenshots/layout-check.mjs) tests either side of it, so update
- * its sizes if this moves. See docs/layout.md for the rules every page
- * follows so it fits any window size.
+ * its sizes if this moves.
  */
 
 /** Below this window width the sidebar collapses to an icon rail. */

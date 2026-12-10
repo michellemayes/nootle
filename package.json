@@ -11,6 +11,8 @@
     "tauri": "tauri",
     "screenshots": "node scripts/screenshots/capture.mjs",
     "check:layout": "node scripts/screenshots/layout-check.mjs",
+    "check:repo": "node --test scripts/checks/*.test.mjs",
+    "verify": "pnpm check:repo && tsc --noEmit",
     "demo-gif": "node scripts/screenshots/demo.mjs",
     "og-image": "node scripts/og-image/render.mjs",
     "prepare": "husky"

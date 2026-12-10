@@ -152,7 +152,7 @@ export function MenuBarPopover() {
   const card = status?.live_assist;
 
   return (
-    <div ref={ref} className="w-[340px] p-2 animate-in fade-in slide-in-from-top-1 duration-150 motion-reduce:animate-none">
+    <div ref={ref} className="w-[340px] max-w-full p-2 animate-in fade-in slide-in-from-top-1 duration-150 motion-reduce:animate-none">
       <div className="flex flex-col gap-3 rounded-2xl border bg-popover p-3 text-popover-foreground shadow-md">
         <section aria-label="Recording" className="flex flex-col gap-3">
           <div className="flex items-center gap-3">
