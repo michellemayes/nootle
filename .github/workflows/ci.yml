@@ -61,7 +61,7 @@ jobs:
         run: bash scripts/ci-frontend.sh
 
   # Opens every page at window sizes from the 300 px minimum up to a large
-  # display and fails if anything is cut off (see docs/layout.md).
+  # display and fails if anything is cut off.
   check-layout:
     runs-on: ubuntu-latest
     timeout-minutes: 20

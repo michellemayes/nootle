@@ -11,7 +11,7 @@ const BANNED = [
 for (const file of trackedFiles("site/app/**", "site/components/**").filter((f) => /\.(tsx?|css)$/.test(f))) {
   const source = read(file);
   const hits = BANNED.filter(([pattern]) => pattern.test(source)).map(([, name]) => name);
-  if (hits.length) test(`${file} avoids banned site styles`, () => assert.fail(`${hits.join(", ")} (see site/.impeccable.md)`));
+  if (hits.length) test(`${file} avoids banned site styles`, () => assert.fail(hits.join(", ")));
 }
 
 test("site design check scans the site", () => assert.ok(trackedFiles("site/components/**").length > 0));
