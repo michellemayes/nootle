@@ -46,7 +46,7 @@ Accounts (email magic links), Nootle Pro billing with [Polar](https://polar.sh) 
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sends the sign-in email. Without a key, `next dev` returns the link as `{ devLink }` instead. |
 | `POLAR_ACCESS_TOKEN` | Polar organization access token. Unset, checkout sends people to `/pricing?unavailable=1`. |
 | `POLAR_SERVER` | `sandbox` (default) or `production`. |
-| `POLAR_PRODUCT_MONTHLY`, `POLAR_PRODUCT_YEARLY`, `POLAR_PRODUCT_LIFETIME` | Polar product ids for the three prices. |
+| `POLAR_PRODUCT_MONTHLY`, `POLAR_PRODUCT_YEARLY`, `POLAR_PRODUCT_LIFETIME` | Polar product ids. Lifetime isn't sold on the site; it stays mapped so gifted lifetime orders grant Pro. |
 | `POLAR_REFERRAL_DISCOUNT_ID` | The 30% once-off discount a referred friend gets. |
 | `POLAR_WEBHOOK_SECRET` | The `whsec_…` secret of the webhook endpoint pointed at `/api/polar/webhook`. |
 

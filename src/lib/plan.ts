@@ -27,11 +27,12 @@ export interface PriceOption {
 export const PRICES: PriceOption[] = [
   { interval: "monthly", label: "Monthly", price: 2.99, cadence: "/month" },
   { interval: "yearly", label: "Yearly", price: 29.99, cadence: "/year" },
-  { interval: "lifetime", label: "Lifetime", price: 49.99, cadence: "once" },
 ];
 
-export const intervalLabel = (interval: PlanInterval) =>
-  PRICES.find((p) => p.interval === interval)?.label ?? interval;
+/** Lifetime is no longer sold, but gifted and earlier lifetime plans still show their name. */
+const INTERVAL_LABELS: Record<PlanInterval, string> = { monthly: "Monthly", yearly: "Yearly", lifetime: "Lifetime" };
+
+export const intervalLabel = (interval: PlanInterval) => INTERVAL_LABELS[interval] ?? interval;
 
 export const PRICING_URL = "https://nootle.ai/pricing";
 export const TRIAL_DAYS = 14;

@@ -20,7 +20,7 @@
   // Which Nootle Pro state account_status reports: ?mockPlan= on the first
   // page load, or localStorage "mock_plan". trial-active (the default, so
   // Pro features show), trial-ended, trial-signed-in (trial with a referral
-  // link), or pro-yearly (with referrals).
+  // link), pro-yearly (with referrals), or pro-lifetime.
   // ?mockConnector=1 gives the AI connector an existing key.
   const params = new URLSearchParams(location.search);
   const mockPlan = params.get("mockPlan") || localStorage.getItem("mock_plan") || "trial-active";
@@ -42,6 +42,22 @@
     };
     if (mockPlan === "trial-ended") {
       return { ...signedOut, pro: false, paidPro: false, source: null, trialEndsAt: trialEnds(-3), trialDays: 14, trialDaysLeft: 0 };
+    }
+    if (mockPlan === "pro-lifetime") {
+      return {
+        signedIn: true,
+        email: "sam@example.com",
+        pro: true,
+        paidPro: true,
+        source: "plan",
+        plan: { tier: "pro", interval: "lifetime", status: "active", renewsAt: null },
+        trialEndsAt: trialEnds(-55),
+        trialDays: 14,
+        trialDaysLeft: 0,
+        proUntil: null,
+        referral: null,
+        offline: false,
+      };
     }
     if (mockPlan === "pro-yearly") {
       return {
