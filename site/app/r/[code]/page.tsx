@@ -41,7 +41,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       ? `You've been invited to Nootle, the open-source AI notetaker for Mac with no bot in your calls. Get ${REFERRAL_DISCOUNT_PERCENT}% off your first Pro payment.`
       : "Nootle is the open-source AI notetaker for Mac. No bot in your calls, transcription on your Mac, and free forever.",
   });
-  return { ...base, alternates: { canonical: "/" }, robots: { index: false, follow: true } };
+  const image = valid && { url: `/r/${valid}/opengraph-image`, width: 1200, height: 630, alt: OFFER_TITLE };
+  return {
+    ...base,
+    ...(image && {
+      openGraph: { ...base.openGraph, images: [image] },
+      twitter: { ...base.twitter, images: [image] },
+    }),
+    alternates: { canonical: "/" },
+    robots: { index: false, follow: true },
+  };
 }
 
 export default async function ReferralPage({ params }: Props) {

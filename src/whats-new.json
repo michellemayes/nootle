@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "recap-email-invite",
+      "date": "2026-12-10",
+      "title": "Recap emails carry your invite link",
+      "body": "Emails Nootle drafts for you end with a one-line sign-off and your invite link, so teammates who start using Nootle earn you Pro. Paid Pro emails go out without it.",
+      "prs": []
+    },
+    {
       "id": "connector-one-click-sign-in",
       "date": "2026-12-10",
       "title": "Connect Claude and ChatGPT without copying a key",

@@ -66,6 +66,11 @@ body::after {
   75% { transform: scale(1.1); }
 }
 
+@keyframes download-bob {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-8px) rotate(-4deg); }
+}
+
 @keyframes wave {
   0%, 100% { transform: scaleY(0.2); }
   50% { transform: scaleY(1); }
