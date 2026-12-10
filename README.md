@@ -114,7 +114,7 @@ pnpm install
 pnpm tauri dev
 ```
 
-[docs/development.md](docs/development.md) covers tests, releases, and how integration sign-in works. [docs/layout.md](docs/layout.md) has the rules that keep every page fitting any window size, checked by `pnpm check:layout`. [docs/security.md](docs/security.md) lists where Nootle uses cryptography and how it holds up against quantum computers.
+`pnpm verify` runs the repo checks and the type-check that CI runs. [docs/development.md](docs/development.md) covers tests, releases, and how integration sign-in works. [docs/layout.md](docs/layout.md) has the rules that keep every page fitting any window size, checked by `pnpm check:layout`. [docs/security.md](docs/security.md) lists where Nootle uses cryptography and how it holds up against quantum computers.
 
 ## License
 

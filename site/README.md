@@ -37,7 +37,7 @@ Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/bui
 
 ## Accounts and billing
 
-Accounts (email magic links), Nootle Pro billing with [Polar](https://polar.sh) and referrals live in `lib/account/`, `lib/billing/` and the routes under `app/api/{auth,account,checkout,billing,polar}`. The plan is in `docs/plans/2026-11-24-paid-plans.md`.
+Accounts (email magic links), Nootle Pro billing with [Polar](https://polar.sh) and referrals live in `lib/account/`, `lib/billing/` and the routes under `app/api/{auth,account,checkout,billing,polar}`.
 
 | Variable | What it's for |
 |---|---|

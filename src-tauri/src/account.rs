@@ -1,6 +1,5 @@
 //! The nootle.ai account and Nootle Pro: the device token, the account last
-//! fetched from nootle.ai, and the install's Pro trial. See
-//! docs/plans/2026-11-24-paid-plans.md.
+//! fetched from nootle.ai, and the install's Pro trial.
 //!
 //! Gating is a convenience, not DRM: the app is open source. Pro holds for
 //! [`OFFLINE_GRACE_DAYS`] after the last successful fetch, so a Mac that's

@@ -1,10 +1,6 @@
 # CLAUDE.md
 
-## Pre-PR Checklist
-
-- Always run `/simplify` before creating a PR.
-- Make sure the README is up to date.
-
-## UI changes
-
-- Follow [docs/layout.md](docs/layout.md) so pages fit every window size, and run `pnpm check:layout` before opening a PR that touches the UI. Add new pages or panels to its `PAGES` list.
+- Run `pnpm verify` before opening a PR. CI runs it too, plus `pnpm check:layout` and the Rust tests.
+- Run `/simplify` before creating a PR.
+- Keep the README up to date.
+- For UI work, follow [docs/layout.md](docs/layout.md).
