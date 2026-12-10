@@ -26,6 +26,17 @@ export interface RecordingStatus {
   system_level: number | null;
 }
 
+/** The recording is about to stop because the meeting looks over. */
+export interface PendingAutoStop {
+  reason:
+    | { kind: "call_ended"; app: string }
+    | { kind: "silence" }
+    | { kind: "calendar_over"; title: string };
+  message: string;
+  /** Unix milliseconds. */
+  stop_at: number;
+}
+
 export interface CalendarEvent {
   id: string;
   title: string;

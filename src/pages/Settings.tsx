@@ -32,6 +32,7 @@ import { useModelDownload, type ModelOnDiskStatus, type StorageUsage } from "@/h
 import { toast } from "@/components/Toaster";
 import { useTheme } from "@/hooks/useTheme";
 import { useBooleanSetting, useSetting } from "@/hooks/useBooleanSetting";
+import { AUTO_STOP_SETTING } from "@/components/AutoStopBanner";
 import { plural } from "@/lib/utils";
 
 import { useInsightTypes } from "@/hooks/useInsightTypes";
@@ -764,6 +765,22 @@ interface VoiceProfile {
   updated_at: string;
 }
 
+/** "Stop when the meeting ends": on by default, with a countdown to keep going. */
+function AutoStopSetting() {
+  const [enabled, setEnabled] = useBooleanSetting(AUTO_STOP_SETTING, true);
+  return (
+    <div className="flex items-center justify-between">
+      <div>
+        <p className="text-sm font-medium">Stop when the meeting ends</p>
+        <p className="text-sm text-muted-foreground">
+          When the call ends, the calendar event is over, or no one has spoken for 10 minutes
+        </p>
+      </div>
+      <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Stop when the meeting ends" />
+    </div>
+  );
+}
+
 /** "Names from the call": reads names off the call window's video tiles to
  * name speakers. On by default; only runs with Screen Recording allowed. */
 function CallNames() {
@@ -1291,6 +1308,7 @@ export function SettingsPage() {
                     aria-label="Auto-detect meetings"
                   />
                 </div>
+                <AutoStopSetting />
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-medium">Snapshots</p>

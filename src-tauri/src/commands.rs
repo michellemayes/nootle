@@ -777,8 +777,17 @@ pub async fn start_recording(
             meeting.id.clone(),
             placeholder.then(|| meeting.title.clone()),
             session.audio_path().to_path_buf(),
+            session.levels(),
         ));
     }
+
+    crate::auto_stop::watch(
+        app.clone(),
+        meeting.id.clone(),
+        meeting.calendar_event_id.clone(),
+        session.levels(),
+        session.is_paused_flag(),
+    );
 
     // Names only with Screen Recording already allowed: checking never
     // prompts, unlike Snapshots, which the user turned on knowingly.
@@ -960,6 +969,7 @@ async fn run_transcription_pipeline(
     meeting_id: String,
     placeholder_title: Option<String>,
     audio_path: std::path::PathBuf,
+    levels: std::sync::Arc<crate::audio::AudioLevels>,
 ) {
     // Model loading and inference are CPU-bound, so they run on a blocking
     // thread rather than stalling the async runtime that serves the UI.
@@ -967,12 +977,14 @@ async fn run_transcription_pipeline(
         let db = app.state::<DbState>().inner().clone();
         let meeting_id = meeting_id.clone();
         let app = app.clone();
-        tokio::task::spawn_blocking(move || transcribe_live(audio_rx, &db, &meeting_id, &app))
-            .await
-            .unwrap_or_else(|e| {
-                tracing::error!("Transcription thread panicked: {e}");
-                0
-            })
+        tokio::task::spawn_blocking(move || {
+            transcribe_live(audio_rx, &db, &meeting_id, &app, &levels)
+        })
+        .await
+        .unwrap_or_else(|e| {
+            tracing::error!("Transcription thread panicked: {e}");
+            0
+        })
     };
     finish_meeting(
         app,
@@ -1347,6 +1359,10 @@ async fn auto_model_is_local(db: &Database, llm_state: &LlmState) -> bool {
     pick_auto_model(db, &registry).is_some_and(|m| m.provider == "ollama")
 }
 
+/// Without a transcript to show someone spoke, audio this loud counts as
+/// talking, well above a quiet room's noise.
+const LOUD_RMS: f32 = 0.01;
+
 /// Transcribe audio chunks as they arrive until recording stops. Emits only
 /// the new segments for each utterance; returns how many segments were stored.
 fn transcribe_live(
@@ -1354,6 +1370,7 @@ fn transcribe_live(
     db: &Database,
     meeting_id: &str,
     app: &tauri::AppHandle,
+    levels: &crate::audio::AudioLevels,
 ) -> u64 {
     // A meeting app on the mic means this is a call, where the mic is the
     // user and system audio everyone else.
@@ -1396,12 +1413,15 @@ fn transcribe_live(
         let stored = crate::pipeline::store(db, meeting_id, &sentences);
         segment_count += stored.len() as u64;
         if !stored.is_empty() {
+            levels.heard_speech();
             let _ = app.emit("transcript-update", &stored);
         }
     };
     while let Some(audio) = audio_rx.blocking_recv() {
-        if let Some(t) = transcriber.as_mut() {
-            emit(t.push(audio));
+        match transcriber.as_mut() {
+            Some(t) => emit(t.push(audio)),
+            None if crate::audio::rms(&audio.mixed) > LOUD_RMS => levels.heard_speech(),
+            None => {}
         }
     }
     if let Some(t) = transcriber.as_mut() {
@@ -1717,6 +1737,7 @@ pub async fn import_recording(
         // A file name is a placeholder; a generated title reads better.
         Some(meeting.title.clone()),
         pipeline_audio_path,
+        Default::default(),
     ));
 
     db.get_meeting(&meeting.id).map_err(|e| e.to_string())
