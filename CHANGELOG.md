@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Features
+
+- **site:** Download thank-you page with install steps and an account ask (#305) ([737c42b](https://github.com/michellemayes/nootle/commit/737c42b6198798f9343938f3d8ba7a5714fef511))
+- Show the referral reward in the Share menu (#301) ([3020f7f](https://github.com/michellemayes/nootle/commit/3020f7fe2c67addeb8aa02acae641fdcbaa80645))
+- **site:** Split-test a focused home page against the current one (#302) ([d1025d3](https://github.com/michellemayes/nootle/commit/d1025d38ca2be3f591eca006f2b587efd238d6d4))
+- **site:** Float a Get Nootle bar on shared notes while reading (#300) ([9d6fb30](https://github.com/michellemayes/nootle/commit/9d6fb30d5b373ba31ba5d3784dd1c25c3d5987ff))
+- Share your year in meetings as an image card (#298) ([695493d](https://github.com/michellemayes/nootle/commit/695493df3a0d74dd1c84faac4d31e948e97c3630))
+- **site:** List the Nootle MCP server in AI directories (#299) ([860516e](https://github.com/michellemayes/nootle/commit/860516ef4458ee3a36cb17762aba4608867f0eb2))
+
+## [0.60.1] - 2026-12-10
+
+### Bug Fixes
+
+- Stop selling the lifetime plan (#297) ([4ac8310](https://github.com/michellemayes/nootle/commit/4ac8310395157eaa265ff5839049411384aa49c4))
+- **recording:** Put the template icon inside its dropdown (#296) ([1cc7758](https://github.com/michellemayes/nootle/commit/1cc77589d69cc53680764f00211e22ecb0bf3d68))
+
 ## [0.60.0] - 2026-12-10
 
 ### Features
