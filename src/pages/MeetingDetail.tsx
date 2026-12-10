@@ -55,7 +55,8 @@ import { SlideCitation, SlideDialog, SlideRecapSection } from "@/components/Slid
 import { citedSlide, linkSlideCitations } from "@/lib/slides";
 import { RoomRecap } from "@/components/RoomRecap";
 import { ProBadge, ProGate, ProLockedButton } from "@/components/ProGate";
-import { useProAction } from "@/hooks/usePlan";
+import { usePlan, useProAction } from "@/hooks/usePlan";
+import { emailSignature } from "@/lib/plan";
 import { toast } from "@/components/Toaster";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useCloudTranscriptionFailures, useCustomEndpoint } from "@/hooks/useCustomEndpoint";
@@ -180,9 +181,9 @@ const QUICK_ACTIONS: Record<string, string> = {
 };
 
 /** Opens a new message in the default mail app. */
-function openMailDraft(subject: string, body: string) {
+function openMailDraft(subject: string, body: string, signature: string) {
   return openUrl(
-    `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+    `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + signature)}`,
   ).catch(() => {});
 }
 
@@ -1063,6 +1064,7 @@ export function MeetingDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { meeting, loading: meetingLoading, refresh: refreshMeeting } = useMeeting(id!);
+  const signature = emailSignature(usePlan().status);
   const { segments, loading: transcriptLoading, refresh: refreshTranscript, renameSpeaker } = useTranscript(id!);
   const [dictionaryNotice, setDictionaryNotice] = useState<string | null>(null);
 
@@ -2034,7 +2036,7 @@ export function MeetingDetail() {
                                 type="button"
                                 onClick={() => {
                                   const draft = parseEmailDraft(content);
-                                  openMailDraft(draft?.subject ?? `Recap: ${meeting.title}`, draft?.body ?? content);
+                                  openMailDraft(draft?.subject ?? `Recap: ${meeting.title}`, draft?.body ?? content, signature);
                                 }}
                                 title="Email this summary"
                                 aria-label="Email this summary"
@@ -2166,7 +2168,7 @@ export function MeetingDetail() {
                                     size="sm"
                                     variant="outline"
                                     className="h-7 text-xs"
-                                    onClick={() => openMailDraft(emailDraft.subject, emailDraft.body)}
+                                    onClick={() => openMailDraft(emailDraft.subject, emailDraft.body, signature)}
                                   >
                                     Open in Mail
                                   </Button>

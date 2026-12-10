@@ -39,6 +39,15 @@ export const TRIAL_DAYS = 14;
 export const REFERRAL_DISCOUNT_PERCENT = 30;
 export const REFERRAL_REWARD_DAYS = 30;
 
+/**
+ * The sign-off added to recap emails Nootle drafts: the sender's invite link,
+ * or nootle.ai before they sign in. Paid Pro sends unbranded, like share links.
+ */
+export function emailSignature(status: { paidPro: boolean; referral: { url: string } | null } | null): string {
+  if (status?.paidPro) return "";
+  return `\n\n--\nNotes by Nootle, the free AI notetaker for Mac: ${status?.referral?.url ?? "https://nootle.ai"}`;
+}
+
 export type ProFeatureId =
   | "live-assist"
   | "workflows"
