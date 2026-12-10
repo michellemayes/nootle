@@ -744,6 +744,15 @@ pub struct ChatMessage {
     pub created_at: String,
 }
 
+/// One message of a meeting's Ask Nootle conversation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MeetingChatRow {
+    pub role: String,
+    pub content: String,
+    /// The changes the reply made, as `meeting_chat::ActionOutcome`s.
+    pub actions_json: Option<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SpeakerAnalytics {
     pub id: String,
@@ -1909,6 +1918,17 @@ impl Database {
                  name TEXT PRIMARY KEY COLLATE NOCASE,
                  removed_at TEXT NOT NULL
              );",
+            // 18: each meeting's Ask Nootle conversation, so it's there when
+            // the meeting is opened again.
+            "CREATE TABLE meeting_chat_messages (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 meeting_id TEXT NOT NULL,
+                 role TEXT NOT NULL,
+                 content TEXT NOT NULL,
+                 actions_json TEXT,
+                 created_at TEXT NOT NULL
+             );
+             CREATE INDEX idx_meeting_chat_meeting ON meeting_chat_messages(meeting_id, id);",
         ];
 
         let current: usize =
@@ -2330,6 +2350,10 @@ impl Database {
         )?;
         conn.execute(
             "DELETE FROM speaker_renames WHERE meeting_id = ?1",
+            params![id],
+        )?;
+        conn.execute(
+            "DELETE FROM meeting_chat_messages WHERE meeting_id = ?1",
             params![id],
         )?;
 
@@ -5578,6 +5602,49 @@ impl Database {
         Ok(rows)
     }
 
+    // --- Meeting chat ---
+
+    /// Adds messages to the end of a meeting's Ask Nootle conversation, all or none.
+    pub fn append_meeting_chat(&self, meeting_id: &str, rows: &[MeetingChatRow]) -> Result<()> {
+        let mut conn = self.lock_conn()?;
+        let tx = conn.transaction()?;
+        let now = chrono::Utc::now().to_rfc3339();
+        for row in rows {
+            tx.execute(
+                "INSERT INTO meeting_chat_messages (meeting_id, role, content, actions_json, created_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![meeting_id, row.role, row.content, row.actions_json, now],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// A meeting's Ask Nootle conversation, oldest first.
+    pub fn list_meeting_chat(&self, meeting_id: &str) -> Result<Vec<MeetingChatRow>> {
+        let conn = self.lock_conn()?;
+        let mut stmt = conn.prepare(
+            "SELECT role, content, actions_json FROM meeting_chat_messages WHERE meeting_id = ?1 ORDER BY id",
+        )?;
+        let rows = stmt
+            .query_map(params![meeting_id], |row| {
+                Ok(MeetingChatRow {
+                    role: row.get(0)?,
+                    content: row.get(1)?,
+                    actions_json: row.get(2)?,
+                })
+            })?
+            .collect::<std::result::Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    pub fn clear_meeting_chat(&self, meeting_id: &str) -> Result<()> {
+        self.lock_conn()?.execute(
+            "DELETE FROM meeting_chat_messages WHERE meeting_id = ?1",
+            params![meeting_id],
+        )?;
+        Ok(())
+    }
+
     // --- Meeting Analytics ---
 
     pub fn save_speaker_analytics(
@@ -6316,6 +6383,7 @@ mod tests {
                  DROP TABLE connector_shares;
                  DROP TABLE speaker_renames;
                  DROP TABLE removed_people;
+                 DROP TABLE meeting_chat_messages;
                  PRAGMA user_version = 10;",
             )
             .unwrap();
