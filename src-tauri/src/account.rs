@@ -497,7 +497,7 @@ pub fn account_sign_out(app: AppHandle, db: tauri::State<'_, DbState>) -> Result
 
 #[tauri::command(async)]
 pub fn account_open_checkout(app: AppHandle, plan: String) -> Result<(), String> {
-    crate::ops::validate_one_of("plan", &plan, &["monthly", "yearly", "lifetime"])
+    crate::ops::validate_one_of("plan", &plan, &["monthly", "yearly"])
         .map_err(|e| e.to_string())?;
     open_url(&app, &format!("{SITE}/api/checkout?plan={plan}"))
 }

@@ -1,4 +1,4 @@
-import { PRICES, REFERRAL_REWARD_DAYS } from "@/lib/account/plans";
+import { PRODUCT_ENV, REFERRAL_REWARD_DAYS } from "@/lib/account/plans";
 import type { AccountStore } from "@/lib/account/store";
 import { isLifetime, planGivesPro } from "@/lib/account/summary";
 import { normalizeReferralCode, type Account, type Plan, type PlanInterval } from "@/lib/account/types";
@@ -67,7 +67,9 @@ export type WebhookResult =
   | { handled: true; accountId: string; duplicate?: boolean; rewarded?: { referrerId: string; via: "subscription" | "bonus" } };
 
 export function productsFromEnv(env: Record<string, string | undefined> = process.env): Record<string, PlanInterval> {
-  return Object.fromEntries(PRICES.flatMap(({ productEnv, interval }) => (env[productEnv] ? [[env[productEnv], interval]] : [])));
+  return Object.fromEntries(
+    (Object.entries(PRODUCT_ENV) as [PlanInterval, string][]).flatMap(([interval, key]) => (env[key] ? [[env[key], interval]] : [])),
+  );
 }
 
 const metaString = (meta: Record<string, unknown> | undefined, key: string) =>

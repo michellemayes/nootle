@@ -13,4 +13,4 @@ export const PRO_FROM = usd(Math.min(...PRICES.map(monthlyEquivalent).filter((n)
 
 export const NOOTLE_PRICE = `Free / Pro from ${PRO_FROM} a month`;
 
-export const PRO_PRICE_SUMMARY = `${usd(priceFor("monthly").price)} a month, ${usd(priceFor("yearly").price)} a year or ${usd(priceFor("lifetime").price)} once`;
+export const PRO_PRICE_SUMMARY = `${usd(priceFor("monthly")!.price)} a month or ${usd(priceFor("yearly")!.price)} a year`;

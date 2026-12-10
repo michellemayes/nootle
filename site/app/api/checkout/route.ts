@@ -1,14 +1,14 @@
 import * as Sentry from "@sentry/nextjs";
-import { productIdFor } from "@/lib/account/plans";
+import { PRICES, productIdFor } from "@/lib/account/plans";
 import { getCurrentAccount } from "@/lib/account/session";
 import { isLifetime, siteOrigin } from "@/lib/account/summary";
 import type { PlanInterval } from "@/lib/account/types";
 import { createCheckout, customerRefFor, polarConfigured } from "@/lib/billing/polar";
 import { referralFromCookie } from "@/lib/referral-offer";
 
-const INTERVALS: PlanInterval[] = ["monthly", "yearly", "lifetime"];
+const INTERVALS = PRICES.map((p) => p.interval);
 
-/** `?plan=monthly|yearly|lifetime`: Polar's checkout, as the signed-in account and with a friend's discount when there is one. */
+/** `?plan=monthly|yearly`: Polar's checkout, as the signed-in account and with a friend's discount when there is one. */
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const interval = url.searchParams.get("plan") as PlanInterval;

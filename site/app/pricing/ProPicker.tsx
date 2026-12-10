@@ -11,14 +11,14 @@ import { outfit } from "@/components/site-config";
 import { primaryButton } from "@/components/ui";
 import { useReferralDiscount } from "./client-state";
 
-const TAG: Partial<Record<PlanInterval, string>> = { yearly: "Best value", lifetime: "Pay once" };
-const CTA: Record<PlanInterval, string> = { monthly: "Get Pro monthly", yearly: "Get Pro yearly", lifetime: "Get Pro for life" };
-const FIRST: Record<PlanInterval, string> = { monthly: "first month", yearly: "first year", lifetime: "" };
+const TAG: Partial<Record<PlanInterval, string>> = { yearly: "Best value" };
+const CTA: Partial<Record<PlanInterval, string>> = { monthly: "Get Pro monthly", yearly: "Get Pro yearly" };
+const FIRST: Partial<Record<PlanInterval, string>> = { monthly: "first month", yearly: "first year" };
 
 export function ProPicker() {
   const discount = useReferralDiscount();
   const [selected, setSelected] = useState<PlanInterval>("yearly");
-  const option = priceFor(selected);
+  const option = priceFor(selected)!;
 
   return (
     <div>
