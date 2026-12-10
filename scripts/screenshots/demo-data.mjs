@@ -1417,6 +1417,7 @@ export const FIXTURES = {
   check_permissions: { microphone: "granted", screen_recording: true, calendar: "granted" },
 
   get_linear_tickets: [],
+  get_meeting_chat: [],
   chat_with_meeting: {
     reply: "Filed it in Linear for Karen, with both copy variants and the Thursday deadline.",
     actions: [

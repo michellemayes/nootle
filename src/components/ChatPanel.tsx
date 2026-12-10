@@ -8,11 +8,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useChat } from "@/hooks/useChat";
-import type { ChatMessage as ChatMessageData } from "@/types";
+import { toast } from "@/components/Toaster";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useRecipes } from "@/hooks/useRecipes";
 import { useHideChatButton } from "@/hooks/useChatButton";
-import { X, Zap } from "lucide-react";
+import { SquarePen, X, Zap } from "lucide-react";
 
 interface ChatPanelProps {
   meetingId: string;
@@ -21,13 +21,12 @@ interface ChatPanelProps {
 }
 
 export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
-  const { messages, loading, error, sendMessage, clearMessages } =
+  const { messages, loading, error, sendMessage, addMessages, clearMessages } =
     useChat(meetingId);
   const { selectedProvider, selectedModel } = useGlobalLLMSelection();
   const { recipes, runRecipe } = useRecipes();
   const [input, setInput] = useState("");
   const [recipeLoading, setRecipeLoading] = useState(false);
-  const [recipeMessages, setRecipeMessages] = useState<ChatMessageData[]>([]);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [selectedSlashIndex, setSelectedSlashIndex] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -39,7 +38,6 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
 
   // Reset transient chat UI state when switching to a different meeting.
   useEffect(() => {
-    setRecipeMessages([]);
     setInput("");
     setShowSlashMenu(false);
   }, [meetingId]);
@@ -62,8 +60,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
     }
   }, [input, filteredRecipes.length]);
 
-  const allMessages = [...messages, ...recipeMessages];
-  const { sentinelRef } = useStickToBottom(scrollRef, allMessages.length);
+  const { sentinelRef } = useStickToBottom(scrollRef, messages.length);
 
   const handleRunRecipe = async (recipeId: string, recipeName: string) => {
     if (!selectedProvider || !selectedModel) return;
@@ -72,7 +69,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
     setRecipeLoading(true);
 
     const command = `/${recipes.find((r) => r.id === recipeId)?.slash_command ?? recipeName}`;
-    setRecipeMessages((prev) => [...prev, { role: "user", content: command }]);
+    addMessages([{ role: "user", content: command }]);
 
     try {
       const result = await runRecipe(
@@ -81,15 +78,9 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
         selectedProvider,
         selectedModel,
       );
-      setRecipeMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: result },
-      ]);
+      addMessages([{ role: "assistant", content: result }]);
     } catch (err) {
-      setRecipeMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: `Couldn't run ${command}: ${String(err)}` },
-      ]);
+      addMessages([{ role: "assistant", content: `Couldn't run ${command}: ${String(err)}` }]);
     } finally {
       setRecipeLoading(false);
     }
@@ -146,9 +137,13 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
     }
   };
 
-  const handleClear = () => {
-    clearMessages();
-    setRecipeMessages([]);
+  const handleClear = async () => {
+    try {
+      const undo = await clearMessages();
+      toast("Conversation cleared", { action: { label: "Undo", onClick: () => void undo() } });
+    } catch (err) {
+      toast(`Couldn't clear the conversation: ${String(err)}`);
+    }
   };
 
 
@@ -176,15 +171,29 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <h3 className="text-sm font-semibold">Ask Nootle</h3>
-            <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close chat">
-              <X className="h-4 w-4" />
-            </Button>
+            <div className="flex items-center gap-0.5">
+              {messages.length > 0 && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={handleClear}
+                  disabled={isLoading}
+                  aria-label="New conversation"
+                  title="New conversation"
+                >
+                  <SquarePen className="h-4 w-4" />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close chat">
+                <X className="h-4 w-4" />
+              </Button>
+            </div>
           </div>
 
           {/* Messages */}
           <ScrollArea className="flex-1" viewportRef={scrollRef}>
             <div className="flex flex-col gap-3 p-4">
-              {allMessages.length === 0 && (
+              {messages.length === 0 && !isLoading && (
                 <SuggestedPrompts
                   intro="Ask anything about this meeting, ask me to change it (add to your notes, tag it, add action items), or type / for a slash command."
                   prompts={MEETING_PROMPTS}
@@ -192,7 +201,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
                   disabled={!selectedProvider || !selectedModel || isLoading}
                 />
               )}
-              {allMessages.map((msg, i) => (
+              {messages.map((msg, i) => (
                 <ChatMessage key={i} role={msg.role} content={msg.content} actions={msg.actions} />
               ))}
               {isLoading && <ChatThinking />}
@@ -254,18 +263,6 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
               onKeyDown={handleKeyDown}
               disabled={isLoading}
             />
-          </div>
-
-          {/* Clear button */}
-          <div className="px-3 pb-3">
-            <Button
-              variant="ghost"
-              size="xs"
-              className="w-full text-muted-foreground"
-              onClick={handleClear}
-            >
-              Clear conversation
-            </Button>
           </div>
         </div>
   );

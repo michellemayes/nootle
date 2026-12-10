@@ -2,36 +2,31 @@ import { useState, useCallback, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatMessage, MeetingChatReply } from "@/types";
 
-/**
- * A message as the model rereads it: what it changed is spelled out, so a
- * later turn knows the notes already hold what it added.
- */
-function forHistory({ role, content, actions }: ChatMessage) {
-  if (!actions?.length) return { role, content };
-  const changes = actions
-    .map((a) => (a.ok ? a.summary : `Failed: ${a.summary}`))
-    .join("; ");
-  return { role, content: `${content}\n\n[Changes made: ${changes}]`.trim() };
-}
-
+/** A meeting's Ask Nootle conversation. The backend saves every exchange and rereads it as context. */
 export function useChat(meetingId: string) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const latestMessagesRef = useRef<ChatMessage[]>(messages);
-  latestMessagesRef.current = messages;
+  const meetingRef = useRef(meetingId);
+  meetingRef.current = meetingId;
 
-  // Reset chat when switching to a different meeting so messages from a
-  // previous meeting don't leak into the new one.
   useEffect(() => {
+    let current = true;
     setMessages([]);
     setError(null);
+    invoke<ChatMessage[] | null>("get_meeting_chat", { meetingId })
+      .then((saved) => {
+        if (current && saved) setMessages((live) => [...saved, ...live]);
+      })
+      .catch((err) => current && setError(String(err)));
+    return () => {
+      current = false;
+    };
   }, [meetingId]);
 
   const sendMessage = useCallback(
     async (message: string, provider: string, model: string) => {
-      const userMsg: ChatMessage = { role: "user", content: message };
-      setMessages((prev) => [...prev, userMsg]);
+      setMessages((prev) => [...prev, { role: "user", content: message }]);
       setLoading(true);
       setError(null);
 
@@ -39,20 +34,18 @@ export function useChat(meetingId: string) {
         const response = await invoke<MeetingChatReply>("chat_with_meeting", {
           meetingId,
           message,
-          // The backend adds `message` after the history itself.
-          history: latestMessagesRef.current.map(forHistory),
           provider,
           model,
         });
-        const assistantMsg: ChatMessage = {
-          role: "assistant",
-          content: response.reply,
-          actions: response.actions,
-        };
-        setMessages((prev) => [...prev, assistantMsg]);
+        if (meetingRef.current === meetingId) {
+          setMessages((prev) => [
+            ...prev,
+            { role: "assistant", content: response.reply, actions: response.actions },
+          ]);
+        }
         return response.reply;
       } catch (err) {
-        setError(String(err));
+        if (meetingRef.current === meetingId) setError(String(err));
         return null;
       } finally {
         setLoading(false);
@@ -61,10 +54,21 @@ export function useChat(meetingId: string) {
     [meetingId],
   );
 
-  const clearMessages = useCallback(() => {
-    setMessages([]);
-    setError(null);
+  const addMessages = useCallback((added: ChatMessage[]) => {
+    setMessages((prev) => [...prev, ...added]);
   }, []);
 
-  return { messages, loading, error, sendMessage, clearMessages };
+  /** Clears the saved conversation and returns a function that puts it back. */
+  const clearMessages = useCallback(async () => {
+    const cleared = messages;
+    await invoke("clear_meeting_chat", { meetingId });
+    setMessages([]);
+    setError(null);
+    return async () => {
+      await invoke("restore_meeting_chat", { meetingId, turns: cleared });
+      if (meetingRef.current === meetingId) setMessages(cleared);
+    };
+  }, [meetingId, messages]);
+
+  return { messages, loading, error, sendMessage, addMessages, clearMessages };
 }

@@ -18,7 +18,7 @@ use std::collections::BTreeSet;
 use anyhow::{anyhow, bail, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::db::{AnnotationKind, Database, NewMeetingAnnotation};
+use crate::db::{AnnotationKind, Database, MeetingChatRow, NewMeetingAnnotation};
 use crate::llm::{ChatMessage, LlmRegistry};
 use crate::ops;
 use crate::workflows::{Crm, JiraTarget, Wiki};
@@ -103,12 +103,12 @@ pub enum ChatAction {
 
 /// One change's result, worded for the user: "Added to your notes", or why
 /// it failed.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ActionOutcome {
     pub ok: bool,
     pub summary: String,
     /// Where the change can be seen outside Nootle, such as a new issue.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }
 
@@ -144,14 +144,102 @@ pub struct MeetingChatReply {
     pub events: BTreeSet<&'static str>,
 }
 
-/// Answers `user_message` about a meeting, then makes any changes the reply
-/// asks for.
+/// One message of a meeting's saved Ask Nootle conversation.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ChatTurn {
+    pub role: String,
+    pub content: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<ActionOutcome>,
+}
+
+impl ChatTurn {
+    pub fn user(content: &str) -> Self {
+        ChatTurn {
+            role: "user".into(),
+            content: content.into(),
+            actions: Vec::new(),
+        }
+    }
+
+    pub fn assistant(content: &str, actions: Vec<ActionOutcome>) -> Self {
+        ChatTurn {
+            role: "assistant".into(),
+            content: content.into(),
+            actions,
+        }
+    }
+
+    /// The message as the model rereads it: what it changed is spelled out,
+    /// so a later turn knows the notes already hold what it added.
+    fn for_model(&self) -> ChatMessage {
+        let mut content = self.content.clone();
+        if !self.actions.is_empty() {
+            let changes: Vec<String> = self
+                .actions
+                .iter()
+                .map(|a| {
+                    if a.ok {
+                        a.summary.clone()
+                    } else {
+                        format!("Failed: {}", a.summary)
+                    }
+                })
+                .collect();
+            content = format!("{content}\n\n[Changes made: {}]", changes.join("; "))
+                .trim()
+                .to_string();
+        }
+        ChatMessage {
+            role: self.role.clone(),
+            content,
+        }
+    }
+}
+
+/// A meeting's saved Ask Nootle conversation, oldest first.
+pub fn conversation(db: &Database, meeting_id: &str) -> Result<Vec<ChatTurn>> {
+    Ok(db
+        .list_meeting_chat(meeting_id)?
+        .into_iter()
+        .map(|row| ChatTurn {
+            actions: row
+                .actions_json
+                .and_then(|json| serde_json::from_str(&json).ok())
+                .unwrap_or_default(),
+            role: row.role,
+            content: row.content,
+        })
+        .collect())
+}
+
+/// Adds turns to the end of a meeting's saved conversation.
+pub fn save(db: &Database, meeting_id: &str, turns: &[ChatTurn]) -> Result<()> {
+    let rows = turns
+        .iter()
+        .map(|turn| {
+            Ok(MeetingChatRow {
+                role: turn.role.clone(),
+                content: turn.content.clone(),
+                actions_json: if turn.actions.is_empty() {
+                    None
+                } else {
+                    Some(serde_json::to_string(&turn.actions)?)
+                },
+            })
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(db.append_meeting_chat(meeting_id, &rows)?)
+}
+
+/// Answers `user_message` about a meeting, with the meeting's saved
+/// conversation as context, makes any changes the reply asks for, and saves
+/// the exchange.
 pub async fn chat(
     db: &Database,
     llm: &LlmRegistry,
     meeting_id: &str,
     user_message: &str,
-    history: Vec<ChatMessage>,
     provider_name: &str,
     model: &str,
 ) -> Result<MeetingChatReply> {
@@ -169,7 +257,11 @@ pub async fn chat(
         role: "system".into(),
         content: system,
     }];
-    messages.extend(history);
+    messages.extend(
+        conversation(db, meeting_id)?
+            .iter()
+            .map(ChatTurn::for_model),
+    );
     messages.push(ChatMessage {
         role: "user".into(),
         content: user_message.to_string(),
@@ -202,6 +294,13 @@ pub async fn chat(
             out.events.extend(done.events);
         }
         out.actions.push(outcome(result));
+    }
+    let turns = [
+        ChatTurn::user(user_message),
+        ChatTurn::assistant(&out.reply, out.actions.clone()),
+    ];
+    if let Err(e) = save(db, meeting_id, &turns) {
+        tracing::warn!("Couldn't save the Ask Nootle conversation: {e}");
     }
     Ok(out)
 }
@@ -1207,5 +1306,73 @@ mod tests {
             .unwrap_err()
             .to_string()
             .contains("no calendar attendees to find in Salesforce"));
+    }
+
+    /// Replies with what it's handed in turn, and keeps every conversation it saw.
+    struct ScriptedLlm {
+        replies: std::sync::Mutex<Vec<String>>,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Vec<ChatMessage>>>>,
+    }
+
+    #[async_trait::async_trait]
+    impl crate::llm::LlmProvider for ScriptedLlm {
+        fn provider_name(&self) -> &str {
+            "fake"
+        }
+        fn available_models(&self) -> Vec<crate::llm::ModelInfo> {
+            Vec::new()
+        }
+        async fn chat(&self, messages: Vec<ChatMessage>, _model: &str) -> Result<String> {
+            self.seen.lock().unwrap().push(messages);
+            Ok(self.replies.lock().unwrap().remove(0))
+        }
+    }
+
+    #[test]
+    fn conversations_are_saved_and_reread_with_their_changes() {
+        let db = Database::new_in_memory().unwrap();
+        let id = meeting(&db);
+        let other = meeting(&db);
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut llm = LlmRegistry::new();
+        llm.register(Box::new(ScriptedLlm {
+            replies: std::sync::Mutex::new(vec![
+                "Renamed it.\n\n```nootle-actions\n[{\"action\": \"rename_meeting\", \"title\": \"Hiring sync\"}]\n```".into(),
+                "You renamed it to Hiring sync.".into(),
+            ]),
+            seen: seen.clone(),
+        }));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        rt.block_on(chat(&db, &llm, &id, "Call it Hiring sync", "fake", "m"))
+            .unwrap();
+        rt.block_on(chat(&db, &llm, &id, "What did I call it?", "fake", "m"))
+            .unwrap();
+
+        let saved = conversation(&db, &id).unwrap();
+        assert_eq!(
+            saved.iter().map(|t| t.content.as_str()).collect::<Vec<_>>(),
+            [
+                "Call it Hiring sync",
+                "Renamed it.",
+                "What did I call it?",
+                "You renamed it to Hiring sync."
+            ]
+        );
+        assert!(saved[1].actions[0].ok);
+        assert!(conversation(&db, &other).unwrap().is_empty());
+
+        let second = &seen.lock().unwrap()[1];
+        let reread: Vec<_> = second[1..].iter().map(|m| m.content.as_str()).collect();
+        assert_eq!(reread[0], "Call it Hiring sync");
+        assert!(reread[1].starts_with("Renamed it.\n\n[Changes made: "));
+        assert_eq!(reread[2], "What did I call it?");
+
+        db.clear_meeting_chat(&id).unwrap();
+        assert!(conversation(&db, &id).unwrap().is_empty());
+        save(&db, &id, &saved).unwrap();
+        assert_eq!(conversation(&db, &id).unwrap(), saved);
+
+        db.delete_meeting(&id).unwrap();
+        assert!(conversation(&db, &id).unwrap().is_empty());
     }
 }

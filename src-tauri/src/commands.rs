@@ -600,9 +600,20 @@ pub async fn run_recipe(
     model: String,
 ) -> Result<String, String> {
     let llm = llm.read().await;
-    summarization::run_recipe(&db, &llm, &meeting_id, &recipe_id, &provider, &model)
+    let reply = summarization::run_recipe(&db, &llm, &meeting_id, &recipe_id, &provider, &model)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Recipes run from the meeting's Ask Nootle panel, so they're part of its conversation.
+    if let Ok(recipe) = db.get_recipe(&recipe_id) {
+        let turns = [
+            crate::meeting_chat::ChatTurn::user(&format!("/{}", recipe.slash_command)),
+            crate::meeting_chat::ChatTurn::assistant(&reply, Vec::new()),
+        ];
+        if let Err(e) = crate::meeting_chat::save(&db, &meeting_id, &turns) {
+            tracing::warn!("Couldn't save the recipe to the Ask Nootle conversation: {e}");
+        }
+    }
+    Ok(reply)
 }
 
 #[tauri::command(async)]
@@ -2208,15 +2219,13 @@ pub async fn chat_with_meeting(
     llm: State<'_, LlmState>,
     meeting_id: String,
     message: String,
-    history: Vec<ChatMessage>,
     provider: String,
     model: String,
 ) -> Result<crate::meeting_chat::MeetingChatReply, String> {
     let llm = llm.read().await;
-    let reply =
-        crate::meeting_chat::chat(&db, &llm, &meeting_id, &message, history, &provider, &model)
-            .await
-            .map_err(|e| e.to_string())?;
+    let reply = crate::meeting_chat::chat(&db, &llm, &meeting_id, &message, &provider, &model)
+        .await
+        .map_err(|e| e.to_string())?;
     for event in &reply.events {
         if *event == crate::meeting_chat::MEETING_UPDATED {
             emit_meeting_updated(&db, &app, &meeting_id);
@@ -2225,6 +2234,30 @@ pub async fn chat_with_meeting(
         }
     }
     Ok(reply)
+}
+
+#[tauri::command(async)]
+pub fn get_meeting_chat(
+    db: State<'_, DbState>,
+    meeting_id: String,
+) -> Result<Vec<crate::meeting_chat::ChatTurn>, String> {
+    crate::meeting_chat::conversation(&db, &meeting_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+pub fn clear_meeting_chat(db: State<'_, DbState>, meeting_id: String) -> Result<(), String> {
+    db.clear_meeting_chat(&meeting_id)
+        .map_err(|e| e.to_string())
+}
+
+/// Puts back a conversation that was just cleared (Undo).
+#[tauri::command(async)]
+pub fn restore_meeting_chat(
+    db: State<'_, DbState>,
+    meeting_id: String,
+    turns: Vec<crate::meeting_chat::ChatTurn>,
+) -> Result<(), String> {
+    crate::meeting_chat::save(&db, &meeting_id, &turns).map_err(|e| e.to_string())
 }
 
 /// The meeting's cached audio recap (Ask the Room), if one was made.
