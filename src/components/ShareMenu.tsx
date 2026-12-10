@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bot, ChevronDown, ExternalLink, Link2, Lock, RotateCw } from "lucide-react";
+import { Bot, ChevronDown, ExternalLink, Gift, Link2, Lock, RotateCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { CopyButton } from "@/components/CopyButton";
 import { formatDate } from "@/lib/utils";
+import { REFERRAL_DISCOUNT_PERCENT, REFERRAL_REWARD_DAYS } from "@/lib/plan";
 import { useBusyAction } from "@/hooks/useBusyAction";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { ProBadge } from "@/components/ProGate";
@@ -26,7 +27,10 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
   const [hasConnector, setHasConnector] = useState(false);
   const [aiSharing, setAiSharing] = useState<MeetingAiSharing | null>(null);
   const { busy, error, setError, run: act } = useBusyAction();
-  const { status } = usePlan();
+  const {
+    status,
+    actions: { signIn },
+  } = usePlan();
 
   useEffect(() => {
     invoke<MeetingShare | null>("get_meeting_share", { meetingId: meeting.id })
@@ -116,6 +120,21 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
             <p className="text-xs text-muted-foreground">
               Updated {formatDate(share.updated_at, "long")}. Edits here don't change the link until you update it.
             </p>
+          </div>
+        )}
+
+        {status && !status.paidPro && (status.referral ? share : !status.signedIn) && (
+          <div className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs">
+            <Gift className="h-3.5 w-3.5 shrink-0 text-primary" />
+            {status.referral ? (
+              <span className="min-w-0 flex-1">
+                Readers get {REFERRAL_DISCOUNT_PERCENT}% off Pro. You get {REFERRAL_REWARD_DAYS} days when one subscribes.
+              </span>
+            ) : (
+              <button type="button" onClick={signIn} className="min-w-0 flex-1 text-left font-medium hover:underline">
+                Sign in to earn Pro from readers who join
+              </button>
+            )}
           </div>
         )}
 

@@ -19,7 +19,8 @@
 
   // Which Nootle Pro state account_status reports: ?mockPlan= on the first
   // page load, or localStorage "mock_plan". trial-active (the default, so
-  // Pro features show), trial-ended, or pro-yearly (with referrals).
+  // Pro features show), trial-ended, trial-signed-in (trial with a referral
+  // link), or pro-yearly (with referrals).
   // ?mockConnector=1 gives the AI connector an existing key.
   const params = new URLSearchParams(location.search);
   const mockPlan = params.get("mockPlan") || localStorage.getItem("mock_plan") || "trial-active";
@@ -58,7 +59,16 @@
         offline: false,
       };
     }
-    return { ...signedOut, pro: true, paidPro: false, source: "trial", trialEndsAt: trialEnds(9), trialDays: 14, trialDaysLeft: 9 };
+    const trial = { ...signedOut, pro: true, paidPro: false, source: "trial", trialEndsAt: trialEnds(9), trialDays: 14, trialDaysLeft: 9 };
+    if (mockPlan === "trial-signed-in") {
+      return {
+        ...trial,
+        signedIn: true,
+        email: "sam@example.com",
+        referral: { code: "K7MPQ4RX", url: "https://nootle.ai/r/K7MPQ4RX", joined: 0, paid: 0, monthsEarned: 0 },
+      };
+    }
+    return trial;
   }
 
   // ?mockShareAll=1 starts with the AI connector sharing every meeting, transcripts included.
@@ -73,6 +83,16 @@
   function resolve(cmd, args) {
     if (cmd === "account_status" || cmd === "account_refresh") return accountStatus();
     if (cmd === "get_ai_connector") return mockConnector;
+    if (cmd === "share_meeting") {
+      return {
+        meeting_id: args.meetingId,
+        share_id: "demo",
+        url: "https://nootle.ai/s/demo#key",
+        include_transcript: args.includeTranscript,
+        ai_access: args.aiAccess,
+        updated_at: new Date().toISOString(),
+      };
+    }
     if (cmd === "get_ai_connector_share_all") return shareAll;
     if (cmd === "get_meeting_ai_sharing") {
       return { shares_all: shareAll.enabled, include_transcript: shareAll.include_transcript, uploaded: shareAll.enabled };
