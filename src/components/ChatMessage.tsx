@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { ArrowUpRight, CircleAlert, CircleCheck, Send } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { CopyButton } from "@/components/CopyButton";
 import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/Markdown";
 import { ThinkingDots } from "@/components/ThinkingDots";
@@ -21,17 +22,25 @@ interface ChatMessageProps {
 /** A single chat bubble, shared by the chat page, meeting chat, and floating chat. */
 export function ChatMessage({ role, content, actions, footer }: ChatMessageProps) {
   const isUser = role === "user";
+  const copyable = !isUser && !!content;
 
   return (
     <div className={cn("flex", isUser ? "justify-end" : "justify-start")}>
       <div
         className={cn(
-          "max-w-[85%] rounded-lg px-3 py-2 text-sm wrap-break-word",
+          "group/message max-w-[85%] rounded-lg px-3 py-2 text-sm wrap-break-word select-text cursor-text",
           isUser
             ? "bg-primary text-primary-foreground whitespace-pre-wrap"
             : "bg-muted text-foreground",
         )}
       >
+        {copyable && (
+          <CopyButton
+            text={content}
+            markdown
+            className="float-right -mt-0.5 -mr-1.5 ml-2 cursor-pointer p-1.5 opacity-0 transition-opacity hover:bg-background/70 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring group-hover/message:opacity-100 data-copied:opacity-100"
+          />
+        )}
         {isUser ? content : content && <Markdown content={content} />}
         {actions && actions.length > 0 && <ChatActions actions={actions} hasContent={!!content} />}
         {footer}

@@ -86,6 +86,7 @@ export function CopyButton({
       onClick={handleCopy}
       title={copied ? "Copied" : "Copy to clipboard"}
       aria-label={copied ? "Copied" : "Copy to clipboard"}
+      data-copied={copied || undefined}
       className={cn(
         "inline-flex items-center gap-1 rounded text-muted-foreground transition-colors hover:text-foreground",
         className,
