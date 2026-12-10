@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "share-links-earn-pro",
+      "date": "2026-12-10",
+      "title": "Share links earn you Pro",
+      "body": "When you're signed in, people who read your shared notes get 30% off Pro, and you get 30 days of Pro when one subscribes. The Share menu shows it.",
+      "prs": []
+    },
+    {
       "id": "share-your-year",
       "date": "2026-12-10",
       "title": "Share your year in meetings",
