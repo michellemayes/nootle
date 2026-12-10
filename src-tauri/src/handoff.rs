@@ -170,10 +170,10 @@ pub fn continue_in_app(
     })
 }
 
-/// A first message about this meeting: its notes, plus as much of the
-/// transcript as fits in a link, and where to read it through the Nootle
-/// connector when that's shared with it. `rest` is the whole meeting when any
-/// of it was left out, so the caller can offer it another way.
+/// A first message about this meeting. When the Nootle connector can read it,
+/// that's where to read it; otherwise its notes, plus as much of the
+/// transcript as fits in a link. `rest` is the whole meeting when any of it
+/// was left out, so the caller can offer it another way.
 #[derive(Debug)]
 struct MeetingPrompt {
     prompt: String,
@@ -181,32 +181,37 @@ struct MeetingPrompt {
 }
 
 fn meeting_prompt(db: &Database, meeting_id: &str) -> Result<MeetingPrompt, String> {
+    if let Some(id) = crate::share::connector_meeting_id(db, meeting_id)? {
+        let title = db.get_meeting(meeting_id).map_err(|e| e.to_string())?.title;
+        return Ok(connector_prompt(&title, &id));
+    }
     let markdown = |include_transcript| {
         meeting_as_markdown(db, meeting_id, include_transcript).map_err(|e| e.to_string())
     };
-    let connector_id = crate::share::connector_meeting_id(db, meeting_id)?;
-    build_prompt(markdown(true)?, || markdown(false), connector_id.as_deref())
+    build_prompt(markdown(true)?, || markdown(false))
 }
 
-/// Points the AI app at the meeting in the Nootle MCP connector.
-fn connector_line(id: &str) -> String {
-    format!(
-        "\n\nIt's also shared through the Nootle MCP connector ({}/mcp) with id \"{id}\": \
-         get_shared_meeting reads all of it.",
-        crate::share::SITE
-    )
+/// Points the AI app at the meeting in the Nootle MCP connector instead of
+/// pasting it.
+fn connector_prompt(title: &str, id: &str) -> MeetingPrompt {
+    let title = crate::ops::truncate_at_word_boundary(title, 200, "…");
+    MeetingPrompt {
+        prompt: format!(
+            "I'd like to keep discussing my meeting \"{title}\". Use the Nootle MCP connector \
+             ({}/mcp) to read it: get_shared_meeting with id \"{id}\". \
+             Then let's talk it through.",
+            crate::share::SITE
+        ),
+        rest: None,
+    }
 }
 
 fn build_prompt(
     full: String,
     notes: impl FnOnce() -> Result<String, String>,
-    connector_id: Option<&str>,
 ) -> Result<MeetingPrompt, String> {
     let intro = "I'd like to keep discussing this meeting. Here are my notes from Nootle:\n\n";
-    let outro = format!(
-        "{}\n\nRead them, then let's talk it through.",
-        connector_id.map(connector_line).unwrap_or_default()
-    );
+    let outro = "\n\nRead them, then let's talk it through.";
     let budget = PROMPT_MAX_CHARS.saturating_sub(intro.chars().count() + outro.chars().count());
     if full.chars().nth(budget).is_none() {
         return Ok(MeetingPrompt {
@@ -242,7 +247,7 @@ mod tests {
     #[test]
     fn prompt_keeps_a_short_meeting_whole() {
         let full = "# Sync\n\n## Transcript\n\nhi\n".to_string();
-        let p = build_prompt(full, unused_notes, None).unwrap();
+        let p = build_prompt(full, unused_notes).unwrap();
         assert!(p.rest.is_none());
         assert!(p.prompt.contains("## Transcript"), "{}", p.prompt);
         assert!(p
@@ -254,7 +259,7 @@ mod tests {
     fn prompt_drops_a_long_transcript_and_fits_the_link() {
         let full = format!("# Sync\n\n## Transcript\n\n{}", "word ".repeat(5_000));
         let notes = format!("# Sync\n\n## Notes\n\n{}", "note ".repeat(5_000));
-        let p = build_prompt(full.clone(), || Ok(notes), None).unwrap();
+        let p = build_prompt(full.clone(), || Ok(notes)).unwrap();
         assert_eq!(p.rest, Some(full));
         assert!(!p.prompt.contains("## Transcript"));
         assert!(p.prompt.contains("…(trimmed)"));
@@ -262,23 +267,31 @@ mod tests {
     }
 
     #[test]
-    fn prompt_names_the_connector_id_when_shared_through_it() {
-        let full = "# Sync\n\nhi\n".to_string();
-        let p = build_prompt(full.clone(), unused_notes, Some("abc123")).unwrap();
+    fn a_meeting_shared_with_the_connector_is_pointed_to_not_pasted() {
+        let p = connector_prompt("Launch sync", "abc123");
+        assert!(p.rest.is_none());
+        assert!(p.prompt.contains("\"Launch sync\""), "{}", p.prompt);
         assert!(p.prompt.contains("https://nootle.ai/mcp"), "{}", p.prompt);
-        assert!(p.prompt.contains("\"abc123\""), "{}", p.prompt);
-        assert!(p.prompt.ends_with("let's talk it through."), "{}", p.prompt);
-        let p = build_prompt(full, unused_notes, None).unwrap();
-        assert!(!p.prompt.contains("/mcp"), "{}", p.prompt);
+        assert!(
+            p.prompt.contains("get_shared_meeting with id \"abc123\""),
+            "{}",
+            p.prompt
+        );
     }
 
     #[test]
-    fn a_long_meeting_keeps_the_connector_line_and_fits_the_link() {
-        let full = format!("# Sync\n\n{}", "word ".repeat(5_000));
-        let notes = format!("# Sync\n\n{}", "note ".repeat(5_000));
-        let p = build_prompt(full, || Ok(notes), Some("abc123")).unwrap();
-        assert!(p.prompt.contains("\"abc123\""));
-        assert!(p.prompt.chars().count() <= PROMPT_MAX_CHARS);
+    fn handoff_uses_the_connector_only_when_it_can_read_the_meeting() {
+        let db = Database::new_in_memory().unwrap();
+        let meeting = db
+            .create_meeting(crate::db::NewMeeting {
+                title: "Launch sync".into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap();
+        let p = meeting_prompt(&db, &meeting.id).unwrap();
+        assert!(p.prompt.contains("Here are my notes"), "{}", p.prompt);
+        assert!(!p.prompt.contains("/mcp"), "{}", p.prompt);
     }
 
     #[test]
