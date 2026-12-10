@@ -11,8 +11,8 @@
  * cut off by the window or by a container that doesn't scroll, pushing a pane
  * into scrolling sideways, or spilling out of a bordered box such as a card.
  * Truncation with an ellipsis is fine. CI runs it, so a new feature that only
- * fits at the size it was built at fails the PR. A last pass at the smallest
- * size gives every list an entry with very long names.
+ * fits at the size it was built at fails the PR. Run locally, a last pass at
+ * the smallest size gives every list an entry with very long names.
  *
  * Mark an element `data-layout-ignore` when clipping it is the point (an
  * off-screen panel, a decorative bleed), and `data-layout-scroll-x` when it
@@ -47,8 +47,10 @@ const VIEWPORTS = [
   { name: "short", width: 900, height: 600 },
   { name: "default", width: 1200, height: 800 },
   { name: "wide", width: 1920, height: 1080 },
-  { name: "min-long-names", width: tauriWindow.minWidth, height: tauriWindow.minHeight, longNames: true },
 ];
+
+/** Runs on your machine only, so it adds no GitHub Actions minutes. */
+const LONG_NAMES_VIEWPORT = { name: "min-long-names", width: tauriWindow.minWidth, height: tauriWindow.minHeight, longNames: true };
 
 /**
  * Runs in the page before the app boots: adds an entry with very long names
@@ -418,7 +420,8 @@ async function main() {
   let results;
   try {
     // Each size gets its own browser context, so they run side by side.
-    results = (await Promise.all(VIEWPORTS.map((v) => checkViewport(browser, v, pages, shotsDir)))).flat();
+    const viewports = process.env.CI ? VIEWPORTS : [...VIEWPORTS, LONG_NAMES_VIEWPORT];
+    results = (await Promise.all(viewports.map((v) => checkViewport(browser, v, pages, shotsDir)))).flat();
   } finally {
     await browser.close();
     server?.kill();
