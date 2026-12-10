@@ -10,9 +10,7 @@ import { LiveDemo } from "@/components/LiveDemo";
 import { Navbar } from "@/components/Navbar";
 import { PageMotion } from "@/components/PageMotion";
 import { SiteFooter } from "@/components/SiteFooter";
-import { outfit } from "@/components/site-config";
-
-const REPO_URL = "https://github.com/michellemayes/nootle";
+import { REPO_URL, outfit } from "@/components/site-config";
 
 const pillars: { icon: ComponentType<{ className?: string }>; title: string; body: string; tint: string }[] = [
   {
