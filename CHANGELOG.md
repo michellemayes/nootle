@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.55.2] - 2026-12-10
+
+### CI
+
+- Run repo checks in a pre-push hook instead of GitHub Actions (#290) ([d28df39](https://github.com/michellemayes/nootle/commit/d28df397c123577528d5b9cb82d6e5f05e1361b8))
+
 ## [0.55.0] - 2026-12-09
 
 ### Features
