@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Outlet, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet, useNavigate, useParams } from "react-router-dom";
+import { listen } from "@tauri-apps/api/event";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { LLMSelectionProvider } from "@/contexts/LLMSelectionContext";
 import { Sidebar } from "@/components/Sidebar";
@@ -14,6 +15,8 @@ import { RecordingCelebration } from "@/components/RecordingCelebration";
 import { UpdateBanner } from "@/components/UpdateBanner";
 import { Toaster } from "@/components/Toaster";
 import { UpgradeDialog } from "@/components/UpgradeDialog";
+import { WhatsNewCard } from "@/components/WhatsNewCard";
+import { markWhatsNewSeen } from "@/lib/whatsNew";
 
 // The library is the first screen, so it ships in the main bundle. Every
 // other page loads on demand; the ones usually opened next from the library
@@ -28,6 +31,7 @@ const pageLoaders = {
   templates: () => import("@/pages/Templates").then((m) => ({ default: m.TemplatesPage })),
   settings: () => import("@/pages/Settings").then((m) => ({ default: m.SettingsPage })),
   help: () => import("@/pages/Help").then((m) => ({ default: m.HelpPage })),
+  whatsNew: () => import("@/pages/WhatsNew").then((m) => ({ default: m.WhatsNewPage })),
 };
 const RecordingView = lazy(pageLoaders.recording);
 const MeetingDetail = lazy(pageLoaders.meeting);
@@ -38,6 +42,7 @@ const KnowledgePage = lazy(pageLoaders.knowledge);
 const TemplatesPage = lazy(pageLoaders.templates);
 const SettingsPage = lazy(pageLoaders.settings);
 const HelpPage = lazy(pageLoaders.help);
+const WhatsNewPage = lazy(pageLoaders.whatsNew);
 const Onboarding = lazy(() =>
   import("@/components/Onboarding").then((m) => ({ default: m.Onboarding })),
 );
@@ -65,12 +70,23 @@ function usePrefetchPages() {
   }, []);
 }
 
+function useWhatsNewMenu() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    const unlisten = listen("menu-whats-new", () => navigate("/whats-new"));
+    return () => {
+      unlisten.then((fn) => fn());
+    };
+  }, [navigate]);
+}
+
 // One shared layout route, so the sidebar, chat panel and palette stay
 // mounted across navigation instead of remounting (and refetching) per page.
 function Layout() {
   useOpenRecordingEvent();
   useGlobalShortcuts();
   usePrefetchPages();
+  useWhatsNewMenu();
 
   return (
     <div className="flex h-full bg-background text-foreground">
@@ -86,6 +102,7 @@ function Layout() {
       <ShortcutsHelp />
       <RecordingCelebration />
       <UpdateBanner />
+      <WhatsNewCard />
       <UpgradeDialog />
       <Toaster />
     </div>
@@ -101,7 +118,13 @@ function App() {
     return (
       <ThemeProvider>
         <Suspense fallback={null}>
-          <Onboarding onComplete={() => setOnboarded(true)} />
+          <Onboarding
+            onComplete={() => {
+              // A new install has nothing to catch up on.
+              markWhatsNewSeen();
+              setOnboarded(true);
+            }}
+          />
         </Suspense>
       </ThemeProvider>
     );
@@ -124,6 +147,7 @@ function App() {
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/help" element={<HelpPage />} />
+            <Route path="/whats-new" element={<WhatsNewPage />} />
           </Route>
         </Routes>
       </BrowserRouter>

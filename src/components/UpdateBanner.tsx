@@ -6,7 +6,7 @@ import { Progress } from "@/components/ui/progress";
 import { useIsRecording } from "@/hooks/useRecording";
 import { checkForUpdates, dismissUpdate, installUpdate, useUpdater, type UpdaterState } from "@/hooks/useUpdater";
 
-function visible(s: UpdaterState): boolean {
+export function updateBannerVisible(s: UpdaterState): boolean {
   if (s.dismissed) return false;
   if (s.status === "available" || s.status === "downloading") return true;
   // Background checks stay silent unless they find something.
@@ -16,7 +16,7 @@ function visible(s: UpdaterState): boolean {
 /** Bottom-right card offering a one-click install whenever a new version is out. */
 export function UpdateBanner() {
   const updater = useUpdater();
-  const show = visible(updater);
+  const show = updateBannerVisible(updater);
 
   useEffect(() => {
     if (!show || updater.status !== "upToDate") return;

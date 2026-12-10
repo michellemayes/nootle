@@ -15,12 +15,14 @@ import { Kbd } from "@/components/Kbd";
 import { useIsRecording } from "@/hooks/useRecording";
 import { toggleCommandPalette } from "@/components/CommandPalette";
 import { PlanChip } from "@/components/PlanChip";
+import { useUnseenWhatsNew } from "@/lib/whatsNew";
 
 export function Sidebar() {
   const navigate = useNavigate();
   const isRecording = useIsRecording();
   const { theme, toggleTheme } = useTheme();
   const version = useAppVersion();
+  const hasNews = useUnseenWhatsNew().length > 0;
   const { selectedProvider, selectedModel, providers, models, filteredModels, changeProvider, setSelectedModel } = useGlobalLLMSelection();
   const { isCompact, isAutoCompact, toggleCollapsed } = useCompactMode();
 
@@ -156,7 +158,21 @@ export function Sidebar() {
             </PopoverContent>
           </Popover>
           <div className="flex items-center gap-1.5 px-2">
-            <p className="shrink-0 text-xs text-muted-foreground">v{version}</p>
+            <NavLink
+              to="/whats-new"
+              title="What's new"
+              className={({ isActive }) =>
+                cn(
+                  "relative -ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-accent/50 hover:text-foreground",
+                  isActive ? "text-foreground" : "text-muted-foreground",
+                )
+              }
+            >
+              v{version}
+              {hasNews && (
+                <span className="absolute right-0 top-0 size-1.5 rounded-full bg-primary" aria-label="New features" />
+              )}
+            </NavLink>
             <PlanChip />
             <Button
               variant="ghost"

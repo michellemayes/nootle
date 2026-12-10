@@ -213,6 +213,7 @@ const PAGES = [
   { name: "live-assist-window", route: "/liveassist.html", ready: "text=Live Assist" },
   { route: "/templates", ready: "text=Standard Summary" },
   { route: "/settings", ready: "h1" },
+  { route: "/whats-new", ready: "h1" },
   { name: "settings-api-keys", route: "/settings?tab=api-keys", ready: "text=Custom endpoint" },
   { name: "settings-models", route: "/settings?tab=models", ready: "text=Cloud transcription" },
   {

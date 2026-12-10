@@ -1,0 +1,210 @@
+{
+  "skip": {},
+  "entries": [
+    {
+      "id": "whats-new",
+      "date": "2026-12-10",
+      "title": "What's new",
+      "body": "After each update, Nootle shows what changed. Find the full list any time from the version number in the sidebar or Help › What's New.",
+      "prs": [],
+      "to": "/whats-new"
+    },
+    {
+      "id": "meeting-chat-memory",
+      "date": "2026-12-10",
+      "title": "Ask Nootle remembers each meeting's chat",
+      "body": "Close a meeting and come back later: the conversation, and the changes it made, are still there. Start over with New conversation in the chat header.",
+      "prs": [294]
+    },
+    {
+      "id": "continue-in-claude-connector",
+      "date": "2026-12-10",
+      "title": "Continue in Claude reads shared meetings directly",
+      "body": "When the AI connector can read a meeting, Continue in Claude points Claude at it through the Nootle connector instead of pasting in the notes.",
+      "prs": [293]
+    },
+    {
+      "id": "copy-ask-answers",
+      "date": "2026-12-10",
+      "title": "Copy Ask Nootle answers",
+      "body": "Hover an answer and click copy. Mail, Docs and Notion keep the formatting, and plain-text apps get Markdown.",
+      "prs": [292]
+    },
+    {
+      "id": "auto-stop-recording",
+      "date": "2026-12-10",
+      "title": "Recordings stop when the meeting ends",
+      "body": "Nootle notices when the call is over and stops after a 30-second countdown you can cancel. You can turn it off in Settings.",
+      "prs": [291],
+      "to": "/settings"
+    },
+    {
+      "id": "speaker-suggestions",
+      "date": "2026-12-09",
+      "title": "Nootle suggests who each speaker is",
+      "body": "Introductions, names said on the call, invitees and remembered voices add up to a guess for every unnamed speaker. Sure guesses are applied for you, and the rest are one click away.",
+      "prs": [288]
+    },
+    {
+      "id": "year-in-review",
+      "date": "2026-12-09",
+      "title": "Your year in meetings",
+      "body": "A year in review on the Meetings page: hours in meetings, your busiest month, who you met with most, and more.",
+      "prs": [286],
+      "to": "/"
+    },
+    {
+      "id": "daily-digest-setting",
+      "date": "2026-12-08",
+      "title": "Turn off the daily digest",
+      "body": "Hide it with the eye button on the card, or switch it off in Settings.",
+      "prs": [284],
+      "to": "/settings"
+    },
+    {
+      "id": "linear-due-dates",
+      "date": "2026-12-08",
+      "title": "Linear issues get due dates",
+      "body": "Issues filed from action items carry the item's due date. Ask Nootle also files to your Linear workflow's team when no default team is set.",
+      "prs": [278]
+    },
+    {
+      "id": "cohere-transcribe",
+      "date": "2026-12-08",
+      "title": "Cohere Transcribe 2 for on-device transcripts",
+      "body": "Two new local models that cover 14 languages and detect which one is spoken. With more than one model downloaded, choose which one runs in Settings.",
+      "prs": [276],
+      "to": "/settings?tab=models"
+    },
+    {
+      "id": "jira",
+      "date": "2026-12-08",
+      "title": "File Jira issues",
+      "body": "Connect Jira to turn a meeting's action items into issues with a workflow, or ask Ask Nootle to file one.",
+      "prs": [273, 277],
+      "to": "/settings?tab=integrations"
+    },
+    {
+      "id": "share-all-meetings",
+      "date": "2026-12-07",
+      "title": "Share every meeting with your AI apps",
+      "body": "Turn on Share all meetings on the AI connector card, and Claude, ChatGPT and other apps can read every finished meeting, with or without transcripts.",
+      "prs": [275],
+      "to": "/settings?tab=integrations"
+    },
+    {
+      "id": "salesforce",
+      "date": "2026-12-05",
+      "title": "Log meetings in Salesforce",
+      "body": "Log each meeting as a completed task on attendees who are Salesforce contacts or leads, from a workflow or by asking Ask Nootle.",
+      "prs": [270, 271],
+      "to": "/settings?tab=integrations"
+    },
+    {
+      "id": "post-quantum-tls",
+      "date": "2026-12-03",
+      "title": "Post-quantum encryption for every connection",
+      "body": "Every connection the app makes now uses TLS 1.3 with hybrid post-quantum key exchange wherever the server supports it.",
+      "prs": [267]
+    },
+    {
+      "id": "pro-prices",
+      "date": "2026-12-01",
+      "title": "Pro costs less",
+      "body": "Nootle Pro is now $2.99 a month, $29.99 a year, or $49.99 once.",
+      "prs": [262],
+      "to": "/settings?tab=plan"
+    },
+    {
+      "id": "hubspot",
+      "date": "2026-12-01",
+      "title": "Log meeting notes in HubSpot",
+      "body": "Notes go on each attendee who is a HubSpot contact, from a workflow or by asking Ask Nootle.",
+      "prs": [259, 261],
+      "to": "/settings?tab=integrations"
+    },
+    {
+      "id": "ask-across-meetings-actions",
+      "date": "2026-11-27",
+      "title": "Act on answers from across your meetings",
+      "body": "Chat can file Linear issues and add Notion or Confluence pages from what it finds across all your meetings.",
+      "prs": [257],
+      "to": "/chat"
+    },
+    {
+      "id": "ask-nootle-tools",
+      "date": "2026-11-25",
+      "title": "Ask Nootle files issues and writes pages",
+      "body": "In a meeting, ask for a Linear issue or a Notion or Confluence page, and the reply links to what it created.",
+      "prs": [250, 252, 255]
+    },
+    {
+      "id": "nootle-pro",
+      "date": "2026-11-24",
+      "title": "Nootle Pro",
+      "body": "Live Assist, workflows, Ask Nootle actions and pre-meeting briefs are part of Pro. Every install starts with a free trial, and Settings has your invite link.",
+      "prs": [254],
+      "to": "/settings?tab=plan"
+    },
+    {
+      "id": "live-playbook",
+      "date": "2026-11-21",
+      "title": "Playbook checklists in Live Assist",
+      "body": "Pick Discovery call, 1:1, Interview or your own list, and each topic ticks off as the conversation gets to it.",
+      "prs": [249]
+    },
+    {
+      "id": "digest-for-agents",
+      "date": "2026-11-20",
+      "title": "Daily digest for agents",
+      "body": "nootle-cli digest and the MCP server's get_daily_digest return the same digest the app shows.",
+      "prs": [248],
+      "to": "/help"
+    },
+    {
+      "id": "daily-digest",
+      "date": "2026-11-19",
+      "title": "Daily digest",
+      "body": "A card on the Meetings page sums up today's or yesterday's meetings: decisions, open action items, what's due, and a short AI recap.",
+      "prs": [247],
+      "to": "/"
+    },
+    {
+      "id": "note-suggestions",
+      "date": "2026-11-17",
+      "title": "AI note suggestions",
+      "body": "As you write notes, Nootle suggests how the line should continue from what was said. Tab accepts and Esc dismisses.",
+      "prs": [241]
+    },
+    {
+      "id": "live-snapshots",
+      "date": "2026-11-17",
+      "title": "See snapshots while you record",
+      "body": "Snapshots show up in a filmstrip as they're taken, and Live Assist can answer from what's on the slides.",
+      "prs": [239]
+    },
+    {
+      "id": "live-assist-panel",
+      "date": "2026-11-17",
+      "title": "Filter, resize and pop out Live Assist",
+      "body": "Switch between Q&A and reminders, drag the panel wider, or pop it into its own window.",
+      "prs": [240]
+    },
+    {
+      "id": "dismiss-insights",
+      "date": "2026-11-17",
+      "title": "Clear insights you've handled",
+      "body": "Dismiss a decision or action item from the Insights feed, or clear a whole section. The meeting keeps it.",
+      "prs": [236],
+      "to": "/insights"
+    },
+    {
+      "id": "custom-endpoints",
+      "date": "2026-11-15",
+      "title": "Bring your own model",
+      "body": "Add any OpenAI-compatible endpoint for summaries and chat, and send recordings to a hosted transcription model after the meeting.",
+      "prs": [232],
+      "to": "/settings?tab=api-keys"
+    }
+  ]
+}

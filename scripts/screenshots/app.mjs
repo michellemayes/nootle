@@ -4,7 +4,7 @@
  * demo-data.mjs.
  */
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
@@ -17,6 +17,8 @@ import {
 } from "./demo-data.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+// Demo pages start with What's new read, so its card doesn't cover them.
+const newestWhatsNew = JSON.parse(readFileSync(path.join(here, "../../src/whats-new.json"), "utf8")).entries[0].id;
 export const repoRoot = path.resolve(here, "../..");
 
 const PORT = Number(process.env.SCREENSHOT_PORT ?? 1420);
@@ -91,7 +93,8 @@ export async function newDemoContext(browser, { theme, viewport, scale }) {
      localStorage.setItem("llm_provider", "anthropic");
      localStorage.setItem("llm_model", "claude-opus-5-5");
      localStorage.setItem("meetingViewMode", "grid");
-     localStorage.setItem("nootle-sidebar-collapsed", "false");`,
+     localStorage.setItem("nootle-sidebar-collapsed", "false");
+     localStorage.setItem("whats_new_seen", ${JSON.stringify(newestWhatsNew)});`,
   );
   // Start "now" just after the demo library's latest meeting so relative
   // dates, the greeting, and the streak render the same on every run.

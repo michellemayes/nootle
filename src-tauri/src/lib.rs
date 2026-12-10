@@ -267,6 +267,7 @@ pub fn run() {
                 .close_window()
                 .build()?;
             let help_menu = SubmenuBuilder::new(handle, "Help")
+                .item(&MenuItemBuilder::with_id("whats-new", "What\u{2019}s New").build(handle)?)
                 .item(
                     &MenuItemBuilder::with_id("check-for-updates", "Check for Updates\u{2026}")
                         .build(handle)?,
@@ -293,6 +294,10 @@ pub fn run() {
                     // The window may be hidden; show it so the result is seen.
                     show_main_window(app);
                     let _ = app.emit("menu-check-for-updates", ());
+                }
+                "whats-new" => {
+                    show_main_window(app);
+                    let _ = app.emit("menu-whats-new", ());
                 }
                 "open-logs" => {
                     let _ = app
