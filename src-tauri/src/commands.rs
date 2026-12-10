@@ -1773,6 +1773,21 @@ pub async fn export_meeting(
     .map_err(|e| e.to_string())?
 }
 
+/// Write a PNG the app drew (a share card) to `path`, which the user picked in a save dialog.
+#[tauri::command]
+pub async fn save_png(path: String, png_base64: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(png_base64)
+        .map_err(|e| e.to_string())?;
+    if !bytes.starts_with(b"\x89PNG") {
+        return Err("Not a PNG image".into());
+    }
+    tokio::fs::write(&path, bytes)
+        .await
+        .map_err(|e| format!("Couldn't write {path}: {e}"))
+}
+
 /// The meeting's public share link, if it has one.
 #[tauri::command(async)]
 pub fn get_meeting_share(

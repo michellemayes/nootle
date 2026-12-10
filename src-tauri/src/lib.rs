@@ -500,6 +500,7 @@ pub fn run() {
             commands::import_extensions,
             commands::import_recording,
             commands::export_meeting,
+            commands::save_png,
             commands::get_meeting_share,
             commands::share_meeting,
             commands::unshare_meeting,

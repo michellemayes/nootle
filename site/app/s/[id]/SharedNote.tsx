@@ -20,6 +20,7 @@ import {
   Moon,
   Sun,
   Timer,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { SiClaude, SiOpenai } from "react-icons/si";
@@ -225,7 +226,7 @@ function Hero({ note }: { note: ParsedNote }) {
     note.transcript?.lines.length && { icon: MessageSquareText, label: "Transcript" },
   ].filter((c): c is { icon: LucideIcon; label: string } => Boolean(c));
   return (
-    <section className={styles.hero}>
+    <section className={styles.hero} data-share-hero>
       <p className={styles.eyebrow}>Meeting notes</p>
       <h1 className={styles.title}>{note.title}</h1>
       {chips.length > 0 && (
@@ -406,7 +407,7 @@ function NootleCta({ referral }: { referral?: string }) {
           <li><Check aria-hidden="true" />Share notes like this in one click</li>
         </ul>
         <div className={styles.ctaButtons}>
-          <DownloadButton />
+          <DownloadButton from="shared-note" />
           <Link href={referral ? `/r/${referral}` : "/"} className={styles.btnLink}>
             See how it works →
           </Link>
@@ -424,6 +425,64 @@ function NootleCta({ referral }: { referral?: string }) {
         />
       </picture>
     </section>
+  );
+}
+
+const DOCK_DISMISSED_KEY = "nootle-share-dock-dismissed";
+
+/**
+ * A slim "get Nootle" bar that floats in once the reader is into the note and
+ * steps aside when the full pitch at the bottom comes into view.
+ */
+function GetNootleDock({ referral }: { referral?: string }) {
+  const [pastTop, setPastTop] = useState(false);
+  const [ctaInView, setCtaInView] = useState(false);
+  const [dismissed, setDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(DOCK_DISMISSED_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+
+  useEffect(() => {
+    const hero = document.querySelector("[data-share-hero]");
+    const cta = document.getElementById("cta-title")?.closest("section");
+    const heroObs = new IntersectionObserver(([e]) => setPastTop(!e.isIntersecting && e.boundingClientRect.top < 0));
+    const ctaObs = new IntersectionObserver(([e]) => setCtaInView(e.isIntersecting));
+    if (hero) heroObs.observe(hero);
+    if (cta) ctaObs.observe(cta);
+    return () => {
+      heroObs.disconnect();
+      ctaObs.disconnect();
+    };
+  }, []);
+
+  if (dismissed || !pastTop || ctaInView) return null;
+
+  const dismiss = () => {
+    setDismissed(true);
+    try {
+      sessionStorage.setItem(DOCK_DISMISSED_KEY, "1");
+    } catch {}
+  };
+
+  return (
+    <aside className={styles.dock} aria-label="Get Nootle">
+      <Image src="/nootle-icon.svg" alt="" width={32} height={32} />
+      <p className={styles.dockText}>
+        Notes like these from your meetings
+        <span>
+          {referral ? `Free for Mac · ${REFERRAL_DISCOUNT_PERCENT}% off Pro with this link` : "Free and open source, for Mac"}
+        </span>
+      </p>
+      <Link href={referral ? `/r/${referral}` : "/"} className={styles.dockGet}>
+        Get Nootle
+      </Link>
+      <button type="button" className={styles.dockClose} onClick={dismiss} aria-label="Hide">
+        <X aria-hidden="true" />
+      </button>
+    </aside>
   );
 }
 
@@ -482,6 +541,7 @@ export function SharedNote({ id }: { id: string }) {
           </article>
         )}
         {(state.status === "error" || ready?.branding) && <NootleCta referral={ready?.ref} />}
+        {ready?.branding && <GetNootleDock referral={ready.ref} />}
       </main>
       <footer className={styles.footer}>
         <Lock aria-hidden="true" />

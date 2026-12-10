@@ -51,7 +51,7 @@ export function Hero() {
         </p>
 
         <div data-hero data-jelly className="flex flex-col sm:flex-row gap-4 justify-center">
-          <DownloadButton />
+          <DownloadButton from="hero" />
           <a
             href={SPONSOR_URL}
             className="group inline-flex items-center justify-center px-8 py-4 text-base font-semibold rounded-full bg-[var(--color-sponsor)] text-white hover:bg-[var(--color-sponsor-hover)] active:scale-[0.96] transition-[background-color,box-shadow,transform,scale] duration-200 hover:shadow-[0_0_30px_-5px_var(--color-sponsor)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-sponsor)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-bg)]"

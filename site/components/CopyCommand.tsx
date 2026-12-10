@@ -4,8 +4,9 @@ import { useEffect, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy } from "lucide-react";
 import { BREW_COMMAND } from "@/components/site-config";
+import { trackConversion } from "@/components/track";
 
-export function useCopy(text: string) {
+export function useCopy(text: string, onCopy?: () => void) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -18,6 +19,7 @@ export function useCopy(text: string) {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      onCopy?.();
     } catch {
       // Clipboard blocked (e.g. insecure context); the text stays selectable.
     }
@@ -60,7 +62,7 @@ export function CopyIcon({
 }
 
 export function CopyCommand({ className = "" }: { className?: string }) {
-  const [copied, copy] = useCopy(BREW_COMMAND);
+  const [copied, copy] = useCopy(BREW_COMMAND, () => trackConversion("Download", { from: "brew" }));
 
   return (
     <div

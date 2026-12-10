@@ -95,7 +95,7 @@ export default async function ReferralPage({ params }: Props) {
                 : "The open-source AI notetaker for Mac. No bot in your calls."}
             </p>
             <div data-hero data-jelly className="flex flex-col items-center justify-center gap-4 sm:flex-row">
-              <DownloadButton />
+              <DownloadButton from="referral" />
               <Link href="/pricing" className={`${secondaryButton} group px-8 py-4 text-base`}>
                 See pricing
                 <ArrowRight aria-hidden="true" className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
