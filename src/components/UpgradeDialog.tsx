@@ -43,7 +43,7 @@ export function UpgradeDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        <div role="radiogroup" aria-label="Plan" className="grid gap-2 sm:grid-cols-3">
+        <div role="radiogroup" aria-label="Plan" className="grid gap-2 sm:grid-cols-2">
           {PRICES.map((p) => {
             const selected = p.interval === interval;
             const best = p.interval === "yearly";
@@ -72,7 +72,7 @@ export function UpgradeDialog() {
                   <span className="text-xs text-muted-foreground">{p.cadence}</span>
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  {best ? `${monthlyEquivalent(p)}/month` : p.interval === "lifetime" ? "Pay once, keep it" : "Cancel anytime"}
+                  {best ? `${monthlyEquivalent(p)}/month` : "Cancel anytime"}
                 </span>
               </button>
             );

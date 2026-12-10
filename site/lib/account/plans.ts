@@ -12,8 +12,14 @@ export interface PriceOption {
 export const PRICES: PriceOption[] = [
   { interval: "monthly", label: "Monthly", price: 2.99, cadence: "/mo", productEnv: "POLAR_PRODUCT_MONTHLY" },
   { interval: "yearly", label: "Yearly", price: 29.99, cadence: "/yr", productEnv: "POLAR_PRODUCT_YEARLY" },
-  { interval: "lifetime", label: "Lifetime", price: 49.99, cadence: "once", productEnv: "POLAR_PRODUCT_LIFETIME" },
 ];
+
+/** Every Polar product that grants Pro. Lifetime is no longer sold but is still gifted from Polar. */
+export const PRODUCT_ENV: Record<PlanInterval, string> = {
+  monthly: "POLAR_PRODUCT_MONTHLY",
+  yearly: "POLAR_PRODUCT_YEARLY",
+  lifetime: "POLAR_PRODUCT_LIFETIME",
+};
 
 /** Percent off a referred friend's first payment. */
 export const REFERRAL_DISCOUNT_PERCENT = 30;
@@ -43,6 +49,9 @@ export const PRO_FEATURES = [
   "Share links without Nootle branding",
 ];
 
-export const priceFor = (interval: PlanInterval) => PRICES.find((p) => p.interval === interval)!;
+export const priceFor = (interval: PlanInterval) => PRICES.find((p) => p.interval === interval);
 
-export const productIdFor = (interval: PlanInterval) => process.env[priceFor(interval).productEnv];
+export const productIdFor = (interval: PlanInterval) => {
+  const option = priceFor(interval);
+  return option && process.env[option.productEnv];
+};

@@ -61,15 +61,13 @@ const productJsonLd = JSON.stringify({
       price: String(p.price),
       priceCurrency: "USD",
       url: `https://nootle.ai/api/checkout?plan=${p.interval}`,
-      ...(p.interval !== "lifetime" && {
-        priceSpecification: {
-          "@type": "UnitPriceSpecification",
-          price: String(p.price),
-          priceCurrency: "USD",
-          billingDuration: 1,
-          unitCode: p.interval === "monthly" ? "MON" : "ANN",
-        },
-      }),
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: String(p.price),
+        priceCurrency: "USD",
+        billingDuration: 1,
+        unitCode: p.interval === "monthly" ? "MON" : "ANN",
+      },
     })),
   ],
 });

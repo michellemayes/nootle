@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { describe, it } from "node:test";
+import { PRICES, productIdFor } from "@/lib/account/plans";
 import { accountStore, type AccountStore } from "@/lib/account/store";
 import { summarize } from "@/lib/account/summary";
 import { REFERRAL_CODE } from "@/lib/account/types";
@@ -225,6 +226,13 @@ describe("webhook", () => {
 describe("products", () => {
   it("maps configured product ids to intervals", () => {
     assert.deepEqual(productsFromEnv({ POLAR_PRODUCT_MONTHLY: "m", POLAR_PRODUCT_LIFETIME: "l" }), { m: "monthly", l: "lifetime" });
+  });
+
+  it("sells monthly and yearly but not lifetime, which is only gifted", () => {
+    assert.deepEqual(PRICES.map((p) => p.interval), ["monthly", "yearly"]);
+    process.env.POLAR_PRODUCT_LIFETIME = "l";
+    assert.equal(productIdFor("lifetime"), undefined);
+    delete process.env.POLAR_PRODUCT_LIFETIME;
   });
 });
 
