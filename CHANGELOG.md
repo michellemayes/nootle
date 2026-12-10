@@ -6,7 +6,14 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
+- **site:** Give invite links their own preview image (#307) ([1508062](https://github.com/michellemayes/nootle/commit/150806225e29ae86d130d9230778cbff1b0ebbc9))
+- Sign off recap emails with the sender's invite link (#306) ([9371e19](https://github.com/michellemayes/nootle/commit/9371e1905f9ce392bf96490cf2f77822e67d7f9e))
 - **site:** Download thank-you page with install steps and an account ask (#305) ([737c42b](https://github.com/michellemayes/nootle/commit/737c42b6198798f9343938f3d8ba7a5714fef511))
+
+## [0.61.0] - 2026-12-10
+
+### Features
+
 - Show the referral reward in the Share menu (#301) ([3020f7f](https://github.com/michellemayes/nootle/commit/3020f7fe2c67addeb8aa02acae641fdcbaa80645))
 - **site:** Split-test a focused home page against the current one (#302) ([d1025d3](https://github.com/michellemayes/nootle/commit/d1025d38ca2be3f591eca006f2b587efd238d6d4))
 - **site:** Float a Get Nootle bar on shared notes while reading (#300) ([9d6fb30](https://github.com/michellemayes/nootle/commit/9d6fb30d5b373ba31ba5d3784dd1c25c3d5987ff))
