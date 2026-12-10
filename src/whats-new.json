@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "share-your-year",
+      "date": "2026-12-10",
+      "title": "Share your year in meetings",
+      "body": "Open Your year in meetings on the home screen and hit Share for a card of your totals to copy, save, or post to X or LinkedIn. Friends who use your link get 30% off Pro.",
+      "prs": [],
+      "to": "/"
+    },
+    {
       "id": "whats-new",
       "date": "2026-12-10",
       "title": "What's new",

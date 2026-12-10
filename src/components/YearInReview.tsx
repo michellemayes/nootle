@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { CalendarDays, CheckCheck, Clock, Lightbulb, Sparkles, Timer, Users } from "lucide-react";
+import { ArrowLeft, CalendarDays, CheckCheck, Clock, Lightbulb, Share2, Sparkles, Timer, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import { LoadingState } from "@/components/LoadingState";
+import { Button } from "@/components/ui/button";
+import { YearShareCard } from "@/components/YearShareCard";
 import { formatMinutes } from "@/lib/momentum";
 import { cn } from "@/lib/utils";
 import type { Meeting, YearInReview as Review } from "@/types";
@@ -162,6 +164,7 @@ export function YearInReview({ meetings }: { meetings: Meeting[] }) {
     [meetings, year],
   );
   const [open, setOpen] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [review, setReview] = useState<Review | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -185,14 +188,28 @@ export function YearInReview({ meetings }: { meetings: Meeting[] }) {
         <Sparkles className="h-3.5 w-3.5 transition-transform group-hover:rotate-12" />
         Your {year} in meetings
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(o) => {
+          setOpen(o);
+          if (!o) setSharing(false);
+        }}
+      >
         <DialogContent className="max-h-[calc(100vh-2rem)] gap-5 overflow-y-auto sm:max-w-2xl">
-          <DialogHeader>
+          <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 pr-8">
             <DialogTitle className="text-xl">Your {year} in meetings</DialogTitle>
+            {review && !error && (
+              <Button size="sm" variant={sharing ? "ghost" : "outline"} onClick={() => setSharing((s) => !s)}>
+                {sharing ? <ArrowLeft className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                {sharing ? "Back" : "Share"}
+              </Button>
+            )}
             <DialogDescription className="sr-only">Your meetings this year in numbers.</DialogDescription>
           </DialogHeader>
           {error ? (
             <p className="text-sm text-destructive">Couldn't add up your year: {error}</p>
+          ) : review && sharing ? (
+            <YearShareCard review={review} />
           ) : review ? (
             <ReviewBody
               review={review}
