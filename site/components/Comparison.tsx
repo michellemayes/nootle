@@ -2,39 +2,7 @@
 
 import { motion, type Variants } from "framer-motion";
 import { Check, X } from "lucide-react";
-import { NOOTLE_PRICE } from "@/components/pricing";
-
-type Cell = { ok?: boolean; text?: string };
-
-const yes = (text?: string): Cell => ({ ok: true, text });
-const no: Cell = { ok: false };
-const note = (text: string): Cell => ({ text });
-
-const columns = ["Nootle", "Granola", "Otter", "Meetily"];
-
-const rows: { label: string; cells: Cell[] }[] = [
-  { label: "Records without a bot joining the call", cells: [yes(), yes(), note("Desktop app only"), yes()] },
-  { label: "Transcription on your Mac", cells: [yes(), no, no, yes()] },
-  { label: "Tells speakers apart, remembers names", cells: [yes("Free"), note("“Me / Them” on desktop"), yes(), note("Pro")] },
-  {
-    label: "Any AI, including local models or your Claude / ChatGPT subscription",
-    cells: [yes(), no, no, yes()],
-  },
-  {
-    label: "Full history as plain files you own",
-    cells: [yes(), note("Limited free history; encrypted local cache"), note("Paid plans"), yes()],
-  },
-  { label: "Answers from your own docs, live in the call", cells: [yes(), no, no, no] },
-  {
-    label: "MCP server and CLI for agents",
-    cells: [yes("Read-only mode available"), note("MCP on paid plans"), note("MCP (enterprise)"), note("—")],
-  },
-  { label: "Open source", cells: [yes("MIT"), no, no, note("Open core")] },
-  {
-    label: "Price",
-    cells: [note(NOOTLE_PRICE), note("Free / $14 a month"), note("Free / from $8.33 a month"), note("Free / about $10 a month")],
-  },
-];
+import { columns, rows, type Cell } from "@/components/comparison-data";
 
 // The table reveals in one pass: the body staggers its rows, and each row pops its icons.
 const bodyVariants: Variants = { hidden: {}, show: { transition: { staggerChildren: 0.04 } } };

@@ -406,7 +406,7 @@ function NootleCta({ referral }: { referral?: string }) {
           <li><Check aria-hidden="true" />Share notes like this in one click</li>
         </ul>
         <div className={styles.ctaButtons}>
-          <DownloadButton />
+          <DownloadButton from="shared-note" />
           <Link href={referral ? `/r/${referral}` : "/"} className={styles.btnLink}>
             See how it works →
           </Link>
