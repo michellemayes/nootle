@@ -505,6 +505,7 @@ pub fn run() {
             commands::unshare_meeting,
             commands::get_ai_connector,
             commands::create_ai_connector,
+            commands::approve_ai_connector_sign_in,
             commands::delete_ai_connector,
             commands::get_ai_connector_share_all,
             commands::set_ai_connector_share_all,

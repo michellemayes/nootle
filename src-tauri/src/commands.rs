@@ -1818,6 +1818,31 @@ pub async fn create_ai_connector(
     crate::share::create_connector(&db).await
 }
 
+/// Lets the AI app behind `request` in: makes a connector key if there's none
+/// yet, then finishes signing in in the browser.
+#[tauri::command]
+pub async fn approve_ai_connector_sign_in(
+    app: tauri::AppHandle,
+    db: State<'_, DbState>,
+    request: String,
+) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    crate::llm::ensure_may_send(&db, "nootle.ai")?;
+    let access = match crate::share::connector_access(&db)? {
+        Some(access) => access,
+        None => {
+            crate::account::require_pro(&db, ProFeature::AiConnector)?;
+            crate::share::create_connector(&db).await?
+        }
+    };
+    app.opener()
+        .open_url(
+            crate::share::sign_in_url(&request, &access.key),
+            None::<&str>,
+        )
+        .map_err(|e| e.to_string())
+}
+
 /// Turns the AI connector off, so its key stops working.
 #[tauri::command]
 pub async fn delete_ai_connector(db: State<'_, DbState>) -> Result<(), String> {

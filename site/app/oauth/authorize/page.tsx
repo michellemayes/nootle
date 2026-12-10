@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ChevronDown } from "lucide-react";
 import { parseAuthorizeRequest, sealAuthorizeRequest } from "@/lib/oauth";
 
 export const metadata: Metadata = {
@@ -7,9 +8,12 @@ export const metadata: Metadata = {
   referrer: "no-referrer",
 };
 
+const primary =
+  "flex w-full items-center justify-center rounded-full bg-[var(--color-accent)] px-6 py-3 font-semibold text-white hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--color-surface)]";
+
 /**
- * Where an AI app sends someone to connect Nootle: they paste the connector
- * key from their own Nootle app, so each person reaches their own meetings.
+ * Where an AI app sends someone to connect Nootle. The Nootle app approves it
+ * and hands over the person's connector key, or they paste the key themselves.
  */
 export default async function AuthorizePage({
   searchParams,
@@ -18,6 +22,8 @@ export default async function AuthorizePage({
 }) {
   const params = await searchParams;
   const request = parseAuthorizeRequest(params);
+  const sealed = typeof request === "string" ? "" : sealAuthorizeRequest(request);
+  const badKey = params.error === "key";
 
   return (
     <main className="min-h-screen flex items-center justify-center px-4 py-16">
@@ -28,40 +34,44 @@ export default async function AuthorizePage({
         {typeof request === "string" ? (
           <p className="text-[var(--color-text-secondary)]">{request} Try connecting again from the app.</p>
         ) : (
-          <form method="post" action="/api/oauth/approve" className="space-y-5">
+          <>
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
               <strong className="text-[var(--color-text)]">{request.client_name || "An AI app"}</strong> wants to read the meetings your
               Nootle AI connector shares. It can&apos;t change anything.
             </p>
-            <input type="hidden" name="request" value={sealAuthorizeRequest(request)} />
-            <label className="block space-y-2">
-              <span className="text-sm font-medium text-[var(--color-text)]">Your connector key</span>
-              <input
-                name="key"
-                required
-                autoFocus
-                autoComplete="off"
-                spellCheck={false}
-                placeholder="Paste it from Nootle"
-                className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 font-mono text-sm text-[var(--color-text)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
-              />
-            </label>
-            {params.error === "key" && (
-              <p role="alert" className="text-sm text-[var(--color-sponsor)]">
-                That key doesn&apos;t open a connector. Copy it again; if you reset the connector, use the new one.
-              </p>
-            )}
-            <p className="text-sm text-[var(--color-text-secondary)]">
-              In the Nootle app, open Settings → Integrations → AI connector and click <em>Copy key</em>. Each person
-              uses their own key, so they only see their own meetings.
-            </p>
-            <button
-              type="submit"
-              className="w-full rounded-full bg-[var(--color-accent)] px-6 py-3 font-semibold text-white hover:bg-[var(--color-accent-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
-            >
-              Connect
-            </button>
-          </form>
+            <a href={`nootle://connector/authorize?request=${encodeURIComponent(sealed)}`} className={primary}>
+              Open Nootle to connect
+            </a>
+            <details open={badKey} className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)]">
+              <summary className="flex cursor-pointer list-none items-center justify-between rounded-xl px-4 py-3 text-sm text-[var(--color-text-secondary)] hover:text-[var(--color-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] [&::-webkit-details-marker]:hidden">
+                Paste a key instead
+                <ChevronDown aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180" />
+              </summary>
+              <form method="post" action="/api/oauth/approve" className="space-y-4 px-4 pb-4">
+                <input type="hidden" name="request" value={sealed} />
+                <input
+                  name="key"
+                  required
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-label="Connector key"
+                  placeholder="Settings → Integrations → AI connector"
+                  className="w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 font-mono text-sm text-[var(--color-text)] placeholder:font-sans placeholder:text-[var(--color-text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent)]"
+                />
+                {badKey && (
+                  <p role="alert" className="text-sm text-[var(--color-sponsor)]">
+                    That key doesn&apos;t open a connector. Copy it again; if you reset the connector, use the new one.
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  className="w-full rounded-full border border-[var(--color-border)] px-6 py-2.5 text-sm font-semibold text-[var(--color-text)] hover:border-[var(--color-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"
+                >
+                  Connect
+                </button>
+              </form>
+            </details>
+          </>
         )}
       </div>
     </main>

@@ -20,7 +20,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="text-[var(--color-text-secondary)] text-sm mb-12">
-            Last updated: November 24, 2026
+            Last updated: December 10, 2026
           </p>
 
           <section className="space-y-6 text-[var(--color-text-secondary)] text-base leading-relaxed">
@@ -134,7 +134,7 @@ export default function PrivacyPage() {
                 If you turn on the AI connector, Claude, ChatGPT or another AI app you
                 connect can read the shared notes you choose for it. The app encrypts the
                 list of those notes, with their keys, under your private connector key.
-                You paste that key once when your AI app signs in to nootle.ai; the
+                When your AI app signs in to nootle.ai, the Nootle app hands that key to the sign-in page in your browser after you approve it (or you paste it yourself); the
                 sign-in token the AI app then holds carries it, sealed so only nootle.ai
                 can open it. Your AI app sends that token with each request, so nootle.ai
                 decrypts those notes in memory only to answer it, then forgets them.
