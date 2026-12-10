@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.56.0] - 2026-12-10
+
+### Features
+
+- Stop recording automatically when the meeting ends (#291) ([99b326d](https://github.com/michellemayes/nootle/commit/99b326dc7322dc85a7135fd2eccc6a5e885ec546))
+
 ## [0.55.2] - 2026-12-10
 
 ### CI
