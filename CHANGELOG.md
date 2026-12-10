@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.60.0] - 2026-12-10
+
+### Features
+
+- Show what's new after each update, with the last month backfilled (#295) ([0d1b80f](https://github.com/michellemayes/nootle/commit/0d1b80f28e93852e56d7c0ef9dc4e0c14cd08ed7))
+
 ## [0.59.0] - 2026-12-10
 
 ### Features
