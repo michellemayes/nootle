@@ -28,6 +28,7 @@ import { Collapsible } from "@/components/Collapsible";
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { Kbd } from "@/components/Kbd";
 import { AudioLevelMeter } from "@/components/AudioLevelMeter";
+import { AutoStopBanner } from "@/components/AutoStopBanner";
 import { cn, formatDuration } from "@/lib/utils";
 import { Markdown } from "@/components/Markdown";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
@@ -592,6 +593,7 @@ export function RecordingView() {
         </Button>
       </div>
 
+      {currentMeeting && isRecording && !stopping && <AutoStopBanner onStopNow={handleStop} />}
       {currentMeeting && isRecording && <ConsentReminder meetingId={currentMeeting.id} />}
 
       {silent && (

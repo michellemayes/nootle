@@ -67,6 +67,7 @@ pub const SUMMARIZATION_MODEL_SETTING: &str = "summarization_model";
 /// On/off settings the app's settings screen changes.
 pub const TOGGLE_SETTINGS: &[&str] = &[
     "detection_enabled",
+    crate::auto_stop::SETTING_KEY,
     crate::voices::SETTING_KEY,
     crate::llm::LOCAL_ONLY_SETTING,
     crate::crash_reports::SETTING_KEY,

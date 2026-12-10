@@ -38,6 +38,8 @@ pub struct AudioLevels {
     /// NaN while system audio isn't captured, so the UI can tell "silent"
     /// from "not captured".
     system: AtomicU32,
+    /// When someone last spoke, on either side of the call.
+    last_speech: Mutex<Instant>,
 }
 
 impl Default for AudioLevels {
@@ -45,6 +47,7 @@ impl Default for AudioLevels {
         Self {
             mic: AtomicU32::new(0f32.to_bits()),
             system: AtomicU32::new(f32::NAN.to_bits()),
+            last_speech: Mutex::new(Instant::now()),
         }
     }
 }
@@ -62,6 +65,14 @@ impl AudioLevels {
 
     pub fn system(&self) -> Option<f32> {
         Some(f32::from_bits(self.system.load(Ordering::Relaxed))).filter(|v| !v.is_nan())
+    }
+
+    pub fn heard_speech(&self) {
+        *self.last_speech.lock().unwrap() = Instant::now();
+    }
+
+    pub fn last_speech(&self) -> Instant {
+        *self.last_speech.lock().unwrap()
     }
 }
 

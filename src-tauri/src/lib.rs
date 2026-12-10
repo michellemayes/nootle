@@ -1,6 +1,7 @@
 pub mod account;
 pub mod analytics;
 pub mod audio;
+pub mod auto_stop;
 pub mod automation;
 pub mod brief;
 pub mod brief_popup;
@@ -306,6 +307,7 @@ pub fn run() {
         })
         .manage(db)
         .manage(recording_state)
+        .manage(std::sync::Arc::new(auto_stop::AutoStopState::default()))
         .manage(llm_state)
         .manage(download_manager)
         .manage(embedding_state)
@@ -436,6 +438,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            auto_stop::get_auto_stop,
+            auto_stop::keep_recording,
             commands::list_meetings,
             commands::get_meeting,
             commands::delete_meeting,
