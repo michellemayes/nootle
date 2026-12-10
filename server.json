@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "ai.nootle/nootle",
+  "title": "Nootle",
+  "description": "Read the meetings you share from Nootle, the open-source AI meeting recorder for Mac.",
+  "version": "1.0.0",
+  "websiteUrl": "https://nootle.ai/ai-connector",
+  "repository": {
+    "url": "https://github.com/michellemayes/nootle",
+    "source": "github"
+  },
+  "icons": [
+    {
+      "src": "https://nootle.ai/nootle-icon.png",
+      "mimeType": "image/png",
+      "sizes": ["1024x1024"]
+    }
+  ],
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://nootle.ai/mcp"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ const rows: { label: string; links: FooterLink[] }[] = [
       { label: "Michelle Mayes", href: "https://michellemayes.me" },
       { label: "GitHub", href: "https://github.com/michellemayes/nootle" },
       { label: "Pricing", href: "/pricing" },
+      { label: "AI connector", href: "/ai-connector" },
       { label: "Privacy", href: "/privacy" },
     ],
   },
