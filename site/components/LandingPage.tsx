@@ -278,7 +278,7 @@ export function LandingPage({ content }: { content: LandingContent }) {
             <p className="text-[var(--color-text-secondary)] mb-8">
               Free and open source under the MIT license. Requires macOS 14 or later on Apple Silicon.
             </p>
-            <DownloadButton />
+            <DownloadButton location="footer" />
             <p className="mt-10 mb-3 text-sm text-[var(--color-text-secondary)]">Or install with Homebrew:</p>
             <CopyCommand />
           </div>

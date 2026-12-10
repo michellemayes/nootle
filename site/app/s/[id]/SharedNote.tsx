@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import { SiClaude, SiOpenai } from "react-icons/si";
 import { DownloadButton } from "@/components/DownloadButton";
-import { RELEASES_URL } from "@/components/site-config";
+import { DOWNLOAD_PATH } from "@/components/site-config";
 import { REFERRAL_DISCOUNT_PERCENT } from "@/lib/account/plans";
 import { chatPrompt, initials, parseNote, type ParsedNote } from "./note";
 import { THEME_ATTR, THEME_KEY } from "./theme";
@@ -207,7 +207,7 @@ function Header({ branded }: { branded: boolean }) {
           {theme === "dark" ? <Sun aria-hidden="true" /> : <Moon aria-hidden="true" />}
         </button>
         {branded && (
-          <a href={RELEASES_URL} className={styles.getButton}>
+          <a href={DOWNLOAD_PATH} className={styles.getButton}>
             Get Nootle
           </a>
         )}

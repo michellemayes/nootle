@@ -14,10 +14,12 @@
     "test": "node --experimental-strip-types --no-warnings=ExperimentalWarning --import ./scripts/test-hooks.mjs --test \"tests/**/*.test.ts\""
   },
   "dependencies": {
+    "@flags-sdk/vercel": "1.6.3",
     "@gsap/react": "2.1.2",
     "@sentry/nextjs": "^11.21.0",
     "@vercel/analytics": "^1.6.1",
     "@vercel/blob": "^2.8.2",
+    "flags": "4.6.1",
     "framer-motion": "^12.34.3",
     "gsap": "3.15.0",
     "lucide-react": "^0.577.0",

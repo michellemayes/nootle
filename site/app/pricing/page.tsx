@@ -6,7 +6,7 @@ import { Navbar } from "@/components/Navbar";
 import { PageMotion } from "@/components/PageMotion";
 import { SiteFooter } from "@/components/SiteFooter";
 import { PRO_FROM, PRO_PRICE_SUMMARY } from "@/components/pricing";
-import { RELEASES_URL, outfit } from "@/components/site-config";
+import { DOWNLOAD_PATH, RELEASES_URL, outfit } from "@/components/site-config";
 import { cardClass, secondaryButton } from "@/components/ui";
 import { FREE_FEATURES, PRICES, PRO_FEATURES, TRIAL_DAYS } from "@/lib/account/plans";
 import { Notices } from "./Notices";
@@ -158,7 +158,7 @@ export default function PricingPage() {
                     <Feature key={f}>{f}</Feature>
                   ))}
                 </ul>
-                <a href={RELEASES_URL} className={`${secondaryButton} mt-8 w-full py-3.5 text-base`}>
+                <a href={DOWNLOAD_PATH} data-track="download" data-track-location="pricing" className={`${secondaryButton} mt-8 w-full py-3.5 text-base`}>
                   <AppleLogo className="h-4 w-4" />
                   Download for Mac
                 </a>
