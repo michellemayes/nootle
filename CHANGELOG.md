@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.67.0] - 2026-12-11
+
+### Features
+
+- Make Automations cards clickable and trim Insights and home copy (#313) ([648e2d8](https://github.com/michellemayes/nootle/commit/648e2d831b59512c4252869764cc08f0ddfd8fbd))
+
 ## [0.66.0] - 2026-12-11
 
 ### Features
