@@ -6,9 +6,11 @@ import { columns, rows, type Cell } from "@/components/comparison-data";
 import { CopyCommand } from "@/components/CopyCommand";
 import { Doodles, Squiggle } from "@/components/Doodles";
 import { DownloadButton } from "@/components/DownloadButton";
+import { Features } from "@/components/Features";
 import { LiveDemo } from "@/components/LiveDemo";
 import { Navbar } from "@/components/Navbar";
 import { PageMotion } from "@/components/PageMotion";
+import { Screenshots } from "@/components/Screenshots";
 import { SiteFooter } from "@/components/SiteFooter";
 import { REPO_URL, outfit } from "@/components/site-config";
 
@@ -137,6 +139,9 @@ export function FocusHome() {
             ))}
           </ul>
         </section>
+
+        <Screenshots />
+        <Features compact />
 
         <section aria-labelledby="versus-heading" className="px-6 py-16">
           <div data-reveal className="max-w-2xl mx-auto">
