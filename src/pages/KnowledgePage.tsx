@@ -33,6 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { useKnowledge } from "@/hooks/useKnowledge";
 import { formatDate, plural } from "@/lib/utils";
 import type { KnowledgeDocument, KnowledgeHit, KnowledgeSource } from "@/types";
+import { SectionHeading } from "@/components/SectionHeading";
 
 // Matches what the backend reads (knowledge::extract::kind_for_path).
 const FILE_EXTENSIONS = [
@@ -232,7 +233,7 @@ export function KnowledgePage() {
 
               <section>
                 <div className="mb-2 flex items-center justify-between">
-                  <h2 className="text-sm font-medium">Sources</h2>
+                  <SectionHeading as="h2">Sources</SectionHeading>
                   <Button size="xs" variant="ghost" onClick={() => reindex()}>
                     <RefreshCw /> Check for changes
                   </Button>

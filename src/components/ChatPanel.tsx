@@ -12,6 +12,7 @@ import { toast } from "@/components/Toaster";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useRecipes } from "@/hooks/useRecipes";
 import { SquarePen, X, Zap } from "lucide-react";
+import { SectionHeading } from "@/components/SectionHeading";
 
 interface ChatPanelProps {
   meetingId: string;
@@ -168,7 +169,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
           />
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b">
-            <h3 className="text-sm font-semibold">Ask Nootle</h3>
+            <SectionHeading>Ask Nootle</SectionHeading>
             <div className="flex items-center gap-0.5">
               {messages.length > 0 && (
                 <Button

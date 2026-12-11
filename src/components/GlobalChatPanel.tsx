@@ -14,6 +14,7 @@ import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { X, GripHorizontal, RotateCcw } from "lucide-react";
 import { SourceCitation } from "@/components/SourceCitation";
 import { useCompactMode } from "@/contexts/CompactModeContext";
+import { SectionHeading } from "@/components/SectionHeading";
 
 const DATE_PRESETS = [
   { label: "Last 7 days", days: 7 },
@@ -188,9 +189,9 @@ export function GlobalChatPanel() {
           >
             <div className="flex items-center gap-2">
               <GripHorizontal className="h-4 w-4 text-muted-foreground" />
-              <h3 className="font-semibold text-sm">
+              <SectionHeading>
                 Ask across meetings
-              </h3>
+              </SectionHeading>
             </div>
             <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()}>
               {messages.length > 0 && (

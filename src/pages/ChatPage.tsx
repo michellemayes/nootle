@@ -21,6 +21,7 @@ import type { AskScope, ChatActionOutcome, ChatSource, GlobalChatResponse } from
 import { Plus, Trash2, MessageSquare, PanelLeftOpen, PanelLeftClose } from "lucide-react";
 import { SourceCitation } from "@/components/SourceCitation";
 import { PageHeader } from "@/components/PageHeader";
+import { SectionHeading } from "@/components/SectionHeading";
 
 const DATE_PRESETS = [
   { value: "all", label: "All time" },
@@ -180,7 +181,7 @@ export function ChatPage() {
       >
         {isCompact && (
           <div className="flex h-12 items-center justify-between border-b px-4">
-            <h2 className="text-sm font-semibold">Conversations</h2>
+            <SectionHeading as="h2">Conversations</SectionHeading>
             <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(false)} title="Hide conversations">
               <PanelLeftClose />
             </Button>

@@ -12,6 +12,7 @@ import { YearShareCard } from "@/components/YearShareCard";
 import { formatMinutes } from "@/lib/momentum";
 import { cn } from "@/lib/utils";
 import type { Meeting, YearInReview as Review } from "@/types";
+import { SectionHeading } from "@/components/SectionHeading";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH_NAMES = new Intl.DateTimeFormat("en-US", { month: "long" });
@@ -51,7 +52,7 @@ function MonthBars({ months }: { months: number[] }) {
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-2">
-        <h3 className="text-sm font-medium">By month</h3>
+        <SectionHeading>By month</SectionHeading>
         <span className="truncate text-xs text-muted-foreground">
           Busiest: {MONTH_NAMES.format(new Date(2000, busiest, 1))} · {max} {max === 1 ? "meeting" : "meetings"}
         </span>
@@ -83,7 +84,7 @@ function Ranked({ title, rows }: { title: string; rows: { name: string; meetings
   const max = rows[0]?.meetings ?? 1;
   return (
     <div className="min-w-0 space-y-2">
-      <h3 className="text-sm font-medium">{title}</h3>
+      <SectionHeading>{title}</SectionHeading>
       <ol className="space-y-1.5">
         {rows.map((r) => (
           <li key={r.name} className="relative flex items-center gap-2 overflow-hidden rounded-md px-2 py-1 text-sm">
@@ -101,7 +102,7 @@ function Ranked({ title, rows }: { title: string; rows: { name: string; meetings
 function FollowThrough({ rows }: { rows: Review["follow_through"] }) {
   return (
     <div className="space-y-2">
-      <h3 className="text-sm font-medium">Commitments kept</h3>
+      <SectionHeading>Commitments kept</SectionHeading>
       <ol className="space-y-2.5">
         {rows.map((r, i) => {
           const percent = r.made ? Math.round((r.kept / r.made) * 100) : 0;

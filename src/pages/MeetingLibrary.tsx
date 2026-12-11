@@ -54,6 +54,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { SectionHeading } from "@/components/SectionHeading";
 
 function formatDuration(start: string, end: string | null): string {
   if (!end) return "In progress";
@@ -400,13 +401,13 @@ export function MeetingLibrary() {
       ) : (
         groups.map((group) => (
         <section key={group.label} className="space-y-2">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <SectionHeading as="h2" variant="eyebrow" className="flex items-center gap-1.5">
             {"pinned" in group && <Pin className="h-3 w-3" />}
             {group.label}
             <span className="ml-0.5 font-normal normal-case tracking-normal opacity-70">
               {group.meetings.length}
             </span>
-          </h2>
+          </SectionHeading>
       {viewMode === "grid" ? (
         <div className={`grid gap-4 ${isCompact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}`}>
           {group.meetings.map((meeting) => (

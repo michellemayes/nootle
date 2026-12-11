@@ -3,6 +3,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { Kbd } from "@/components/Kbd";
 import { navItems } from "@/lib/navigation";
 import { isTypingTarget } from "@/lib/utils";
+import { SectionHeading } from "@/components/SectionHeading";
 
 const TOGGLE_EVENT = "nootle:toggle-shortcuts-help";
 
@@ -74,9 +75,9 @@ export function ShortcutsHelp() {
         <div className="grid gap-5 sm:grid-cols-2">
           {SECTIONS.map((section) => (
             <section key={section.title} className="space-y-2">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+              <SectionHeading variant="eyebrow">
                 {section.title}
-              </h3>
+              </SectionHeading>
               <ul className="space-y-1.5">
                 {section.shortcuts.map((s) => (
                   <li key={s.label} className="flex items-center justify-between gap-3 text-sm">

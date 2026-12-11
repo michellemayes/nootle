@@ -14,6 +14,7 @@ import type { BriefItem, DailyDigest as Digest, Meeting } from "@/types";
 import { ProGate } from "@/components/ProGate";
 import { useBooleanSetting } from "@/hooks/useBooleanSetting";
 import { DAILY_DIGEST_SETTING } from "@/lib/digest";
+import { SectionHeading } from "@/components/SectionHeading";
 
 type Day = "today" | "yesterday";
 
@@ -115,7 +116,7 @@ export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
   return (
     <section className="space-y-2">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Daily digest</h2>
+        <SectionHeading as="h2" variant="eyebrow">Daily digest</SectionHeading>
         <div className="flex items-center gap-1">
           <Tabs value={day} onValueChange={(v) => setDay(v as Day)}>
             <TabsList className="h-8">

@@ -33,12 +33,19 @@ export function EmptyState({
         className,
       )}
     >
-      <Icon
-        className={cn("text-muted-foreground", isPage ? "h-10 w-10" : "h-8 w-8")}
-      />
-      {title && <h2 className="text-lg font-medium">{title}</h2>}
-      {description && <p className="max-w-sm text-sm text-muted-foreground">{description}</p>}
-      {action}
+      <div
+        className={cn(
+          "flex items-center justify-center rounded-xl bg-muted text-muted-foreground",
+          isPage ? "mb-1 size-12" : "size-10",
+        )}
+      >
+        <Icon className={isPage ? "size-6" : "size-5"} />
+      </div>
+      {title && (
+        <h2 className={cn("font-semibold tracking-tight", isPage ? "text-lg" : "text-base")}>{title}</h2>
+      )}
+      {description && <p className="max-w-sm text-sm text-balance text-muted-foreground">{description}</p>}
+      {action && <div className="mt-1">{action}</div>}
     </div>
   );
 }

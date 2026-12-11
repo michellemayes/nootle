@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 
 import { CopyButton } from "@/components/CopyButton";
+import { SectionHeading } from "@/components/SectionHeading";
 
 interface McpCommand {
   command: string;
@@ -22,7 +23,7 @@ function CodeSnippet({ title, code }: { title: string; code: string }) {
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-medium">{title}</h3>
+        <SectionHeading>{title}</SectionHeading>
         <CopyButton variant="button" text={code} />
       </div>
       <pre className="overflow-x-auto rounded-lg border bg-muted/50 p-4 font-mono text-xs leading-5">{code}</pre>

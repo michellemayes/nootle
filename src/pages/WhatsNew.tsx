@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
 import { Badge } from "@/components/ui/badge";
 import { markWhatsNewSeen, useUnseenWhatsNew, whatsNewEntries, type WhatsNewEntry } from "@/lib/whatsNew";
+import { SectionHeading } from "@/components/SectionHeading";
 
 const parse = (date: string) => new Date(`${date}T12:00:00`);
 const monthFmt = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
@@ -34,9 +35,9 @@ export function WhatsNewPage() {
         <div className="mx-auto max-w-2xl px-6 py-8">
           {byMonth(whatsNewEntries).map((group) => (
             <section key={group.month} className="mb-10 last:mb-0">
-              <h2 className="mb-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              <SectionHeading as="h2" variant="eyebrow" className="mb-4">
                 {group.month}
-              </h2>
+              </SectionHeading>
               <ol className="relative space-y-6 border-l border-border pl-6">
                 {group.entries.map((entry) => (
                   <Entry key={entry.id} entry={entry} fresh={fresh.has(entry.id)} />
@@ -66,7 +67,7 @@ function Entry({ entry, fresh }: { entry: WhatsNewEntry; fresh: boolean }) {
         </time>
         {fresh && <Badge size="sm">New</Badge>}
       </div>
-      <h3 className="mt-0.5 text-sm font-semibold">{entry.title}</h3>
+      <SectionHeading className="mt-0.5">{entry.title}</SectionHeading>
       <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{entry.body}</p>
       {entry.to && (
         <Link

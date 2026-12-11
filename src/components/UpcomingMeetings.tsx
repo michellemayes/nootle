@@ -21,6 +21,7 @@ import type {
 } from "@/types";
 import { ProGate } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
+import { SectionHeading } from "@/components/SectionHeading";
 
 const DISMISS_KEY = "calendarPromptDismissed";
 const REFRESH_MS = 5 * 60 * 1000;
@@ -253,9 +254,9 @@ export function UpcomingMeetings() {
   return (
     <section className="space-y-2">
       <BriefDialog event={briefFor} onClose={() => setBriefFor(null)} onRecord={record} />
-      <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <SectionHeading as="h2" variant="eyebrow">
         Up next
-      </h2>
+      </SectionHeading>
       <div className="divide-y rounded-xl border bg-card shadow-sm">
         {events.map((event) => {
           const live = new Date(event.start).getTime() <= now;

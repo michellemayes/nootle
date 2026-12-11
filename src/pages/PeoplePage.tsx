@@ -21,6 +21,7 @@ import type { CommitmentStatus, InsightWithActionItem, Meeting } from "@/types";
 import { ProGate } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
+import { SectionHeading } from "@/components/SectionHeading";
 
 interface Person {
   name: string;
@@ -220,7 +221,7 @@ export function PeoplePage() {
                 </div>
                 {owed.length > 0 && (
                   <section>
-                    <h3 className="mb-2 text-sm font-medium">Open commitments</h3>
+                    <SectionHeading className="mb-2">Open commitments</SectionHeading>
                     <ProGate feature="commitments" compact>
                       <div className="space-y-2">
                         {owed.map((c) => (
@@ -231,7 +232,7 @@ export function PeoplePage() {
                   </section>
                 )}
                 <section>
-                  <h3 className="mb-2 text-sm font-medium">Action items</h3>
+                  <SectionHeading className="mb-2">Action items</SectionHeading>
                   {detail.action_items.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Nothing assigned to them.</p>
                   ) : (
@@ -258,7 +259,7 @@ export function PeoplePage() {
                   )}
                 </section>
                 <section>
-                  <h3 className="mb-2 text-sm font-medium">Meetings</h3>
+                  <SectionHeading className="mb-2">Meetings</SectionHeading>
                   <ul className="divide-y">
                     {detail.meetings.map((m) => (
                       <li key={m.id}>

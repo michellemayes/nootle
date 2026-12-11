@@ -12,6 +12,7 @@ import { useBooleanSetting } from "@/hooks/useBooleanSetting";
 import { COACH_SETTING } from "@/hooks/useCoach";
 import { CoachCard } from "@/components/Coach";
 import { ProGate } from "@/components/ProGate";
+import { SectionHeading } from "@/components/SectionHeading";
 
 // Same order as the speaker colors in MeetingDetail, so a speaker keeps one
 // color between the transcript and these bars.
@@ -90,7 +91,7 @@ export function AnalyticsPanel({
       <EmptyState
         icon={BarChart3}
         size="panel"
-        description="No analytics yet. Compute talk time, interruptions, and engagement from the transcript."
+        title="No analytics yet"
         action={
           <div className="flex flex-col items-center gap-2">
             <Button size="sm" onClick={handleCompute} disabled={computing}>
@@ -116,7 +117,7 @@ export function AnalyticsPanel({
 
         {hasSpeakers && (
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold">Talk time</h3>
+            <SectionHeading>Talk time</SectionHeading>
             <div className="space-y-2">
               {speakers.map((speaker, i) => {
                 const pct = totalTalkTime > 0 ? (speaker.talk_time_ms / totalTalkTime) * 100 : 0;
@@ -175,7 +176,7 @@ export function AnalyticsPanel({
 
         {engagement && (
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Engagement</h3>
+            <SectionHeading>Engagement</SectionHeading>
             <div className="flex items-center gap-3">
               <Badge
                 variant={
@@ -199,7 +200,7 @@ export function AnalyticsPanel({
 
         {hasSentiment && (
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Sentiment timeline</h3>
+            <SectionHeading>Sentiment timeline</SectionHeading>
             <div className="flex h-4 w-full overflow-hidden rounded-full">
               {sentiment.map((seg) => {
                 const segDuration = seg.end_ms - seg.start_ms;

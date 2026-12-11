@@ -27,6 +27,7 @@ import { formatDate } from "@/lib/utils";
 import { insightIcon } from "@/lib/insightIcons";
 import { ProUpsell } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
+import { SectionHeading } from "@/components/SectionHeading";
 
 function ActionItemTicketButton({
   item,
@@ -288,7 +289,7 @@ function SectionHeader({
   return (
     <Toolbar className="pb-2">
       <Icon className="h-4 w-4 text-muted-foreground" />
-      <h2 className="text-base font-semibold">{title}</h2>
+      <SectionHeading as="h2">{title}</SectionHeading>
       <Badge variant="secondary" size="sm">{count}</Badge>
       {count > 1 && (
         <Button variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={onClear}>
@@ -371,7 +372,7 @@ function CommitmentsSection(props: CommitmentFilters) {
     <section>
       <Toolbar className="pb-2">
         <Handshake className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-base font-semibold">Commitments</h2>
+        <SectionHeading as="h2">Commitments</SectionHeading>
       </Toolbar>
       <ProUpsell feature="commitments" compact />
     </section>
@@ -411,7 +412,7 @@ function CommitmentsList({ owner, status, search }: CommitmentFilters) {
     <section>
       <Toolbar className="pb-2">
         <Handshake className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-base font-semibold">Commitments</h2>
+        <SectionHeading as="h2">Commitments</SectionHeading>
         <Badge variant="secondary" size="sm">{pending.length}</Badge>
         <span className="ml-auto" />
         {!checksOn && (

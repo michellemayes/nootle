@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "empty-states",
+      "date": "2026-12-11",
+      "title": "Clearer empty screens",
+      "body": "Empty pages and tabs now share one look with a short title, and the Workflows tab links straight to setting one up. Headings across the app follow one type scale.",
+      "prs": []
+    },
+    {
       "id": "people-search",
       "date": "2026-12-11",
       "title": "Search people",
