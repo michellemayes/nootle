@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.64.1] - 2026-12-11
+
+### Bug Fixes
+
+- Align Ask Nootle composer with the audio player bar (#310) ([1d984bf](https://github.com/michellemayes/nootle/commit/1d984bfeba6ed4b3a83faa172a1cb102f3cf926f))
+
 ## [0.64.0] - 2026-12-11
 
 ### Bug Fixes
