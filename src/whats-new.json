@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "recording-header",
+      "date": "2026-12-11",
+      "title": "A clearer recording screen",
+      "body": "The recording screen now matches a meeting's: the timer and title on one line with Highlight, Pause and Stop beside them, and the template and audio levels underneath.",
+      "prs": []
+    },
+    {
       "id": "meeting-more-menu",
       "date": "2026-12-11",
       "title": "A calmer meeting header",
