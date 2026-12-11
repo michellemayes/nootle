@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.64.0] - 2026-12-11
+
+### Bug Fixes
+
+- **site:** Bring the app screenshots and feature list back to the focused home page (#308) ([0c8179e](https://github.com/michellemayes/nootle/commit/0c8179e8c192f93c96c922b865b47b096a9c85d6))
+
+### Features
+
+- Show commitments kept in the year in review (#309) ([757d059](https://github.com/michellemayes/nootle/commit/757d059e764a11a59f33477f61697291e0743145))
+
 ## [0.63.0] - 2026-12-10
 
 ### Features
