@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.65.0] - 2026-12-11
+
+### Features
+
+- Move Ask across meetings into the sidebar and drop page taglines (#311) ([331d3ec](https://github.com/michellemayes/nootle/commit/331d3ec0cfe09f07012a44154ad9afa3b644efd0))
+
 ## [0.64.1] - 2026-12-11
 
 ### Bug Fixes
