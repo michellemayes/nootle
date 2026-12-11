@@ -413,18 +413,18 @@ function CommitmentsList({ owner, status, search }: CommitmentFilters) {
         <Handshake className="h-4 w-4 text-muted-foreground" />
         <h2 className="text-base font-semibold">Commitments</h2>
         <Badge variant="secondary" size="sm">{pending.length}</Badge>
+        <span className="ml-auto" />
+        {!checksOn && (
+          <Button variant="ghost" size="xs" asChild title="Mark these done or slipped from each new meeting">
+            <Link to="/settings?tab=insight-types">Track automatically</Link>
+          </Button>
+        )}
         {closed.length > 0 && status === undefined && (
-          <Button variant="ghost" size="xs" className="ml-auto" onClick={() => setShowClosed((v) => !v)}>
+          <Button variant="ghost" size="xs" onClick={() => setShowClosed((v) => !v)}>
             {showClosed ? "Hide done and dropped" : `Show done and dropped (${closed.length})`}
           </Button>
         )}
       </Toolbar>
-      {!checksOn && (
-        <p className="pb-2 text-xs text-muted-foreground">
-          Turn on <Link to="/settings?tab=insight-types" className="underline">follow-through checks</Link> and
-          each new meeting marks these done or slipped when it comes up.
-        </p>
-      )}
       <div className="space-y-2">
         {shown.length === 0 && <p className="text-sm text-muted-foreground">Nothing owed right now.</p>}
         {shown.map((c) => (

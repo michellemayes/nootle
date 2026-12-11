@@ -1,10 +1,10 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
@@ -27,7 +27,7 @@ import {
 import { useTemplates } from "@/hooks/useTemplates";
 
 import { useRecipes } from "@/hooks/useRecipes";
-import { FileText, Pencil, Plus, Trash2, Sparkles, Star, SquareSlash } from "lucide-react";
+import { FileText, Plus, Trash2, Star, SquareSlash } from "lucide-react";
 import type { Template, Recipe } from "@/types";
 import { WorkflowsManager } from "@/components/WorkflowsManager";
 import { ProBadge, ProGate } from "@/components/ProGate";
@@ -404,74 +404,19 @@ export function TemplatesPage() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <CardGrid>
                 {templates.map((template) => (
-                    <div key={template.id}>
-                      <Card className="h-full">
-                        <CardContent>
-                          <div className="flex flex-col gap-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="font-medium leading-snug">{template.name}</h3>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="text-muted-foreground hover:text-foreground"
-                                  onClick={() => startEditing(template)}
-                                  title="Edit"
-                                  aria-label="Edit"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                {!template.is_builtin && (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="text-muted-foreground hover:text-destructive"
-                                    onClick={() => setDeleteTemplateTarget(template)}
-                                    title="Delete"
-                                    aria-label="Delete"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {template.is_favorite && (
-                                <Star
-                                  className="h-3.5 w-3.5 fill-highlight text-highlight"
-                                  aria-label="Favorite"
-                                />
-                              )}
-                              {template.is_auto_run && (
-                                <Badge variant="secondary" size="sm">
-                                  Auto-run
-                                </Badge>
-                              )}
-                              {template.is_builtin && (
-                                <Badge variant="outline" size="sm">
-                                  Built-in
-                                </Badge>
-                              )}
-                            </div>
-                            {template.description && (
-                              <p className="text-sm text-muted-foreground line-clamp-2">
-                                {template.description}
-                              </p>
-                            )}
-                            {template.prompt && (
-                              <div className="flex items-start gap-1.5 text-xs text-muted-foreground">
-                                <Sparkles className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-                                <span className="line-clamp-2">{template.prompt}</span>
-                              </div>
-                            )}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </div>
-                  ))}
-              </div>
+                  <AutomationCard
+                    key={template.id}
+                    name={template.name}
+                    description={template.description}
+                    favorite={template.is_favorite}
+                    meta={template.is_auto_run && <Badge variant="secondary" size="sm">Auto-run</Badge>}
+                    onEdit={() => startEditing(template)}
+                    onDelete={template.is_builtin ? undefined : () => setDeleteTemplateTarget(template)}
+                  />
+                ))}
+              </CardGrid>
             )}
           </div>
         </TabsContent>
@@ -492,60 +437,18 @@ export function TemplatesPage() {
                 }
               />
             ) : (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <CardGrid>
                 {recipes.map((recipe) => (
-                    <div key={recipe.id}>
-                      <Card className="h-full">
-                        <CardContent>
-                          <div className="flex flex-col gap-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <h3 className="font-medium leading-snug">{recipe.name}</h3>
-                              <div className="flex items-center gap-1 shrink-0">
-                                <Button
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  className="text-muted-foreground hover:text-foreground"
-                                  onClick={() => startEditingRecipe(recipe)}
-                                  title="Edit"
-                                  aria-label="Edit"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </Button>
-                                {!recipe.is_builtin && (
-                                  <Button
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    className="text-muted-foreground hover:text-destructive"
-                                    onClick={() => setDeleteRecipeTarget(recipe)}
-                                    title="Delete"
-                                    aria-label="Delete"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </Button>
-                                )}
-                              </div>
-                            </div>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
-                                /{recipe.slash_command}
-                              </code>
-                              {recipe.is_builtin && (
-                                <Badge variant="outline" size="sm">
-                                  Built-in
-                                </Badge>
-                              )}
-                            </div>
-                            {recipe.description && (
-                              <p className="text-sm text-muted-foreground line-clamp-2">
-                                {recipe.description}
-                              </p>
-                            )}
-                          </div>
-                        </CardContent>
-                      </Card>
-                    </div>
-                  ))}
-              </div>
+                  <AutomationCard
+                    key={recipe.id}
+                    name={recipe.name}
+                    description={recipe.description}
+                    meta={<code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">/{recipe.slash_command}</code>}
+                    onEdit={() => startEditingRecipe(recipe)}
+                    onDelete={recipe.is_builtin ? undefined : () => setDeleteRecipeTarget(recipe)}
+                  />
+                ))}
+              </CardGrid>
             )}
           </div>
         </TabsContent>
@@ -592,5 +495,49 @@ export function TemplatesPage() {
         }}
       />
     </div>
+  );
+}
+
+function CardGrid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-1 gap-3 @xl/main:grid-cols-2 @4xl/main:grid-cols-3">{children}</div>;
+}
+
+/** A template or slash command: the whole card opens it for editing. */
+function AutomationCard({
+  name,
+  description,
+  favorite,
+  meta,
+  onEdit,
+  onDelete,
+}: {
+  name: string;
+  description?: string | null;
+  favorite?: boolean;
+  meta?: ReactNode;
+  onEdit: () => void;
+  onDelete?: () => void;
+}) {
+  return (
+    <Card className="group relative h-full gap-0 p-4 transition-colors hover:border-primary/40 hover:bg-accent/30">
+      <button type="button" onClick={onEdit} className="absolute inset-0 rounded-xl" aria-label={`Edit ${name}`} />
+      <div className="flex items-start gap-2">
+        <h3 className="min-w-0 flex-1 font-medium leading-snug">{name}</h3>
+        {favorite && <Star className="mt-0.5 size-3.5 shrink-0 fill-highlight text-highlight" aria-label="Favorite" />}
+        {onDelete && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="relative -mr-1 -mt-0.5 text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-destructive focus-visible:opacity-100"
+            onClick={onDelete}
+            title="Delete"
+          >
+            <Trash2 />
+          </Button>
+        )}
+      </div>
+      {description && <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">{description}</p>}
+      {meta && <div className="mt-3 flex flex-wrap items-center gap-1.5">{meta}</div>}
+    </Card>
   );
 }
