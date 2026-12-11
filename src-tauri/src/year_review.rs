@@ -1,6 +1,7 @@
 //! Year in review: a year of meetings in a few numbers. How many and how
 //! long, the busiest month, who you met with most, what you labelled them,
-//! and how many action items and decisions came out of them.
+//! how many action items and decisions came out of them, and who kept the
+//! commitments they made.
 
 use std::collections::{HashMap, HashSet};
 
@@ -29,6 +30,17 @@ pub struct YearInReview {
     pub action_items: usize,
     pub action_items_done: usize,
     pub decisions: usize,
+    /// You first, then whoever made the most commitments.
+    pub follow_through: Vec<FollowThrough>,
+}
+
+/// Commitments someone made in the year's meetings, leaving out dropped
+/// ones, and how many they finished.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct FollowThrough {
+    pub name: String,
+    pub made: usize,
+    pub kept: usize,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -154,6 +166,38 @@ pub fn build(db: &Database, year: i32) -> Result<YearInReview> {
             _ => {}
         }
     }
+
+    let you = crate::diarization::SELF_LABEL;
+    let mut owners: Vec<FollowThrough> = Vec::new();
+    for c in db.list_commitments(&crate::commitments::today())? {
+        if c.status == "dropped" || !ids.contains(c.meeting_id.as_str()) {
+            continue;
+        }
+        let name = if crate::commitments::same_person(&c.owner, you) {
+            you.to_string()
+        } else {
+            c.owner
+        };
+        let i = match owners
+            .iter()
+            .position(|o| crate::commitments::same_person(&o.name, &name))
+        {
+            Some(i) => i,
+            None => {
+                owners.push(FollowThrough::default());
+                owners.len() - 1
+            }
+        };
+        let owner = &mut owners[i];
+        if name.len() > owner.name.len() && owner.name != you {
+            owner.name = name;
+        }
+        owner.made += 1;
+        owner.kept += usize::from(c.status == "done");
+    }
+    owners.sort_by(|a, b| (a.name != you, b.made, &a.name).cmp(&(b.name != you, a.made, &b.name)));
+    owners.truncate(TOP);
+    review.follow_through = owners;
     Ok(review)
 }
 
@@ -186,6 +230,10 @@ mod tests {
     }
 
     fn insight(db: &Database, meeting_id: &str, kind: &str) -> String {
+        commitment(db, meeting_id, kind, None)
+    }
+
+    fn commitment(db: &Database, meeting_id: &str, kind: &str, owner: Option<&str>) -> String {
         let insight = db
             .create_insight(NewInsight {
                 meeting_id: meeting_id.into(),
@@ -201,7 +249,7 @@ mod tests {
         }
         db.create_action_item(NewActionItem {
             insight_id: insight.id,
-            assignee: None,
+            assignee: owner.map(Into::into),
             due_date: None,
         })
         .unwrap()
@@ -252,6 +300,8 @@ mod tests {
             (2, 1, 1)
         );
 
+        assert!(review.follow_through.is_empty());
+
         let last_year = build(&db, year - 1).unwrap();
         assert_eq!(
             last_year,
@@ -259,6 +309,38 @@ mod tests {
                 year: year - 1,
                 ..Default::default()
             }
+        );
+    }
+
+    #[test]
+    fn tallies_kept_commitments_with_you_first() {
+        let db = Database::new_in_memory().unwrap();
+        let sync = meeting(&db, "Sync", &[]);
+        let item = |owner, status: &str| {
+            let id = commitment(&db, &sync, "action_item", Some(owner));
+            db.update_action_item_status(&id, status).unwrap();
+        };
+        item("Priya", "done");
+        item("Priya Shah", "done");
+        item("Priya", "open");
+        item("Ben", "done");
+        item("Ben", "cancelled");
+        item("me", "done");
+        item("You", "open");
+
+        let review = build(&db, Local::now().year()).unwrap();
+        let tally = |name: &str, made, kept| FollowThrough {
+            name: name.into(),
+            made,
+            kept,
+        };
+        assert_eq!(
+            review.follow_through,
+            vec![
+                tally("You", 2, 1),
+                tally("Priya Shah", 3, 2),
+                tally("Ben", 1, 1),
+            ]
         );
     }
 }

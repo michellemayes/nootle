@@ -76,6 +76,8 @@ export interface YearInReview {
   action_items: number;
   action_items_done: number;
   decisions: number;
+  /** You first, then whoever made the most commitments; dropped ones left out. */
+  follow_through: { name: string; made: number; kept: number }[];
 }
 
 export interface DailyDigest {

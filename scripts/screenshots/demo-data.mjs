@@ -1456,6 +1456,13 @@ export const FIXTURES = {
     action_items: 318,
     action_items_done: 262,
     decisions: 147,
+    follow_through: [
+      { name: "You", made: 74, kept: 66 },
+      { name: "Priya Shah", made: 58, kept: 55 },
+      { name: "Alex Chen", made: 41, kept: 33 },
+      { name: "Jordan Lee", made: 29, kept: 21 },
+      { name: "Sam Ortiz", made: 12, kept: 11 },
+    ],
   },
   get_meeting_brief: MEETING_BRIEF,
   get_brief_popup: MEETING_BRIEF,
