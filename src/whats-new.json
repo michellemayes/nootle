@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "chat-knowledge-tidy",
+      "date": "2026-12-11",
+      "title": "Tidier Chat and Knowledge pages",
+      "body": "Chat gets a page header with New conversation and a date range picker with presets. On Knowledge, Add web page sits with Add files and Add folder.",
+      "prs": []
+    },
+    {
       "id": "recording-header",
       "date": "2026-12-11",
       "title": "A clearer recording screen",

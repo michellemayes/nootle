@@ -26,6 +26,7 @@ import { Collapsible } from "@/components/Collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useKnowledge } from "@/hooks/useKnowledge";
@@ -86,6 +87,7 @@ export function KnowledgePage() {
     }
   };
 
+  const [urlOpen, setUrlOpen] = useState(false);
   const addUrl = async (e: FormEvent) => {
     e.preventDefault();
     const address = url.trim();
@@ -127,6 +129,34 @@ export function KnowledgePage() {
         title="Knowledge"
         actions={
           <>
+            <Popover open={urlOpen} onOpenChange={setUrlOpen}>
+              <PopoverTrigger asChild>
+                <Button size="sm" variant="outline">
+                  <Globe /> Add web page
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-80 p-2">
+                <form
+                  onSubmit={async (e) => {
+                    await addUrl(e);
+                    setUrlOpen(false);
+                  }}
+                  className="flex gap-2"
+                >
+                  <Input
+                    value={url}
+                    onChange={(e) => setUrl(e.target.value)}
+                    placeholder="https://example.com/handbook"
+                    aria-label="Web page address"
+                    className="h-8 text-sm"
+                    autoFocus
+                  />
+                  <Button type="submit" size="sm" disabled={!url.trim()}>
+                    Add
+                  </Button>
+                </form>
+              </PopoverContent>
+            </Popover>
             <Button size="sm" variant="outline" onClick={addFiles}>
               <FilePlus /> Add files
             </Button>
@@ -137,19 +167,7 @@ export function KnowledgePage() {
         }
       />
       <ScrollArea className="flex-1">
-        <div className="mx-auto max-w-4xl space-y-6 p-6">
-          <form onSubmit={addUrl} className="flex gap-2">
-            <Input
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="Add a web page, e.g. https://example.com/handbook"
-              aria-label="Web page address"
-              className="h-8 text-sm"
-            />
-            <Button type="submit" size="sm" variant="outline" disabled={!url.trim()}>
-              <Globe /> Add page
-            </Button>
-          </form>
+        <div className="space-y-6 p-6">
 
           {sources === null ? (
             <LoadingState message="Loading your knowledge base…" />
@@ -158,7 +176,7 @@ export function KnowledgePage() {
               icon={BookOpen}
               size="panel"
               title="Teach Nootle what you know"
-              description="Add project folders, reference docs, decks, spreadsheets and bookmarks. Nootle indexes them on your Mac, then uses them to answer questions in Chat, fill in your meeting notes, and suggest answers live during calls. A Google Drive for desktop folder works too."
+              description="Folders, files and web pages you add here answer questions in Chat, fill in notes and power Live Assist. They're indexed on your Mac."
               action={
                 <Button size="sm" onClick={addFolder}>
                   <FolderPlus /> Add a folder
@@ -177,7 +195,7 @@ export function KnowledgePage() {
                         setQuery(e.target.value);
                         if (!e.target.value) setHits(null);
                       }}
-                      placeholder="Search your documents by meaning or keyword"
+                      placeholder="Search documents"
                       aria-label="Search knowledge"
                       className="h-8 pl-8 text-sm"
                     />
