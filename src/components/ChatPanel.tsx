@@ -5,7 +5,7 @@ import { ChatComposer, ChatMessage, ChatThinking } from "@/components/ChatMessag
 import { SuggestedPrompts, MEETING_PROMPTS } from "@/components/SuggestedPrompts";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
+import { PaneFooter } from "@/components/ui/pane-footer";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useChat } from "@/hooks/useChat";
 import { toast } from "@/components/Toaster";
@@ -212,9 +212,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
             </div>
           </ScrollArea>
 
-          <Separator />
-
-          <div className="relative">
+          <PaneFooter>
             <AnimatePresence>
               {showSlashMenu && (
                 <motion.div
@@ -254,7 +252,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
             </AnimatePresence>
 
             <ChatComposer
-              className="p-3"
+              className="flex-1"
               inputRef={inputRef}
               placeholder="Ask about this meeting…"
               value={input}
@@ -263,7 +261,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
               onKeyDown={handleKeyDown}
               disabled={isLoading}
             />
-          </div>
+          </PaneFooter>
         </div>
   );
 }

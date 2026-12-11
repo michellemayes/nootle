@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo, useDeferredValue } from "react";
 import { useParams, useNavigate, useSearchParams, Link } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { PaneFooter } from "@/components/ui/pane-footer";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -2202,35 +2203,33 @@ export function MeetingDetail() {
         onRemove={removeAnnotation}
       />
 
-      {/* Audio player */}
-      <div className="shrink-0 border-t px-5 py-3">
+      <PaneFooter className="px-5">
         {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" />}
-        <div className="flex items-center gap-2">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={!audioSrc || audioMissing}
-            onClick={togglePlayback}
-            aria-label={isPlaying ? "Pause" : "Play"}
-            title={isPlaying ? "Pause (Space)" : "Play (Space)"}
-          >
-            {isPlaying ? (
-              <Pause className="h-4 w-4" />
-            ) : (
-              <Play className="h-4 w-4" />
-            )}
-          </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={!audioSrc || audioMissing}
+          onClick={togglePlayback}
+          aria-label={isPlaying ? "Pause" : "Play"}
+          title={isPlaying ? "Pause (Space)" : "Play (Space)"}
+        >
+          {isPlaying ? (
+            <Pause className="h-4 w-4" />
+          ) : (
+            <Play className="h-4 w-4" />
+          )}
+        </Button>
+        {audioMissing ? (
+          <span className="text-xs text-muted-foreground">Audio file not found</span>
+        ) : (
           <AudioPlayerControls
             audio={audioElement}
             showBar={!isCompact}
-            disabled={!audioSrc || audioMissing}
+            disabled={!audioSrc}
             markers={annotationMarkers}
           />
-        </div>
-        {audioMissing && (
-          <p className="text-xs text-muted-foreground mt-1">Audio file not found</p>
         )}
-      </div>
+      </PaneFooter>
     </div>
       <ChatPanel
         meetingId={id!}
