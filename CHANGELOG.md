@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.66.0] - 2026-12-11
+
+### Features
+
+- Redesign the meeting, recording, Chat, Knowledge and Settings screens (#312) ([7c51e3d](https://github.com/michellemayes/nootle/commit/7c51e3ddd6b16854f0215f21a3b8f335c6e0888a))
+
 ## [0.65.0] - 2026-12-11
 
 ### Features
