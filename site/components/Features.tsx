@@ -120,7 +120,8 @@ const groups: { heading: string; items: { title: string; body: string }[] }[] = 
   },
 ];
 
-export function Features() {
+/** `compact` lists the "everything around the call" features by name only. */
+export function Features({ compact = false }: { compact?: boolean }) {
   return (
     <section id="features" aria-label="Meeting recording features" className="py-24 px-6 bg-[var(--color-surface)] scroll-mt-16">
       <div className="max-w-6xl mx-auto">
@@ -164,27 +165,42 @@ export function Features() {
             And everything around the call
           </h3>
         </div>
-        <div className="grid gap-10 md:grid-cols-3">
-          {groups.map((group) => (
-            <div key={group.heading} data-reveal>
-              <p className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-accent)]">
-                {group.heading}
-              </p>
-              <ul className="space-y-4">
-                {group.items.map((item) => (
-                  <li key={item.title} className="group flex gap-3">
-                    <span className="mt-0.5 flex w-5 h-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)]/15 text-[var(--color-accent)] transition-transform duration-200 group-hover:scale-110 group-hover:rotate-12">
-                      <Check className="w-3 h-3" strokeWidth={3} />
-                    </span>
-                    <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
-                      <span className="font-semibold text-[var(--color-text)]">{item.title}.</span> {item.body}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
+        {compact ? (
+          <div data-reveal className="mx-auto flex max-w-4xl flex-wrap justify-center gap-2">
+            {groups.flatMap((group) => group.items).map((item) => (
+              <span
+                key={item.title}
+                title={item.body}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] px-3.5 py-1.5 text-sm text-[var(--color-text)]"
+              >
+                <Check aria-hidden="true" className="w-3.5 h-3.5 text-[var(--color-accent)]" strokeWidth={3} />
+                {item.title}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-10 md:grid-cols-3">
+            {groups.map((group) => (
+              <div key={group.heading} data-reveal>
+                <p className="mb-4 text-xs font-semibold uppercase tracking-[0.2em] text-[var(--color-accent)]">
+                  {group.heading}
+                </p>
+                <ul className="space-y-4">
+                  {group.items.map((item) => (
+                    <li key={item.title} className="group flex gap-3">
+                      <span className="mt-0.5 flex w-5 h-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)]/15 text-[var(--color-accent)] transition-transform duration-200 group-hover:scale-110 group-hover:rotate-12">
+                        <Check className="w-3 h-3" strokeWidth={3} />
+                      </span>
+                      <p className="text-sm leading-relaxed text-[var(--color-text-secondary)]">
+                        <span className="font-semibold text-[var(--color-text)]">{item.title}.</span> {item.body}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );
