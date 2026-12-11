@@ -343,7 +343,7 @@ function SourceRow({
         <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm font-medium" title={source.location}>
+            <span className="min-w-0 truncate text-sm font-medium" title={source.location}>
               {source.name}
             </span>
             {indexing ? (
@@ -352,13 +352,12 @@ function SourceRow({
               </Badge>
             ) : source.status === "error" ? (
               <Badge variant="destructive" size="sm">Error</Badge>
-            ) : (
-              <span className="text-xs text-muted-foreground">
-                {plural(source.document_count, "document")}
-                {source.last_indexed_at && ` · updated ${formatDate(source.last_indexed_at)}`}
-              </span>
-            )}
+            ) : null}
           </div>
+          <p className="truncate text-xs text-muted-foreground">
+            {plural(source.document_count, "document")}
+            {source.last_indexed_at && ` · updated ${formatDate(source.last_indexed_at)}`}
+          </p>
           <p className="truncate text-xs text-muted-foreground">{source.location}</p>
           {source.error && !indexing && (
             <p className="mt-1 text-xs text-destructive">{source.error}</p>

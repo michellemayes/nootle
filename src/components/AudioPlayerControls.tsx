@@ -233,8 +233,9 @@ export function AudioPlayerControls({
       ) : (
         <span className="flex-1" />
       )}
-      <span className="text-xs font-mono text-muted-foreground tabular-nums">
-        {formatPlayerTime(currentTime)} / {duration ? formatPlayerTime(duration) : "--:--"}
+      <span className="flex min-w-0 flex-wrap justify-end gap-x-1 font-mono text-xs leading-tight text-muted-foreground tabular-nums">
+        <span className="whitespace-nowrap">{formatPlayerTime(currentTime)}</span>
+        <span className="whitespace-nowrap">/ {duration ? formatPlayerTime(duration) : "--:--"}</span>
       </span>
       <Button
         variant="ghost"
