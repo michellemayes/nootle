@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { RotateCcw, RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { formatMs } from "@/lib/utils";
+import { cn, formatMs } from "@/lib/utils";
 
 export const SKIP_SECONDS = 15;
 const SPEEDS = [1, 1.25, 1.5, 2];
@@ -10,6 +10,8 @@ function formatPlayerTime(seconds: number): string {
   if (!seconds || !isFinite(seconds)) return "00:00";
   return formatMs(seconds * 1000);
 }
+
+const knownDuration = (seconds: number) => (isFinite(seconds) && seconds > 0 ? seconds : 0);
 
 export function skipBy(audio: HTMLAudioElement | null, seconds: number) {
   if (!audio) return;
@@ -122,34 +124,43 @@ export function AudioPlayerControls({
   showBar,
   disabled,
   markers,
+  fallbackDuration = 0,
 }: {
   audio: HTMLAudioElement | null;
   showBar: boolean;
   disabled: boolean;
+  /** Seconds to show until the file reports its own length. */
+  fallbackDuration?: number;
   /** Drawn over the seek bar, given the recording's length in seconds. */
   markers?: (duration: number) => ReactNode;
 }) {
   const [currentTime, setCurrentTime] = useState(0);
-  const [duration, setDuration] = useState(0);
+  const [mediaDuration, setMediaDuration] = useState(0);
   const [speed, setSpeed] = useState(1);
 
   useEffect(() => {
     if (!audio) return;
     const onTimeUpdate = () => setCurrentTime(audio.currentTime);
-    const onDuration = () => setDuration(audio.duration);
+    const onDuration = () => setMediaDuration(knownDuration(audio.duration));
+    onDuration();
+    onTimeUpdate();
+    const durationEvents = ["loadedmetadata", "durationchange", "emptied"] as const;
     audio.addEventListener("timeupdate", onTimeUpdate);
     audio.addEventListener("seeked", onTimeUpdate);
-    audio.addEventListener("loadedmetadata", onDuration);
+    durationEvents.forEach((e) => audio.addEventListener(e, onDuration));
     return () => {
       audio.removeEventListener("timeupdate", onTimeUpdate);
       audio.removeEventListener("seeked", onTimeUpdate);
-      audio.removeEventListener("loadedmetadata", onDuration);
+      durationEvents.forEach((e) => audio.removeEventListener(e, onDuration));
     };
   }, [audio]);
 
   useEffect(() => {
     if (audio) audio.playbackRate = speed;
   }, [audio, speed]);
+
+  const duration = mediaDuration || knownDuration(fallbackDuration);
+  const loading = !disabled && !duration;
 
   const seekToRatio = (ratio: number) => {
     if (!audio || !duration) return;
@@ -191,6 +202,7 @@ export function AudioPlayerControls({
           aria-valuemax={Math.round(duration)}
           aria-valuenow={Math.round(currentTime)}
           aria-valuetext={`${formatPlayerTime(currentTime)} of ${formatPlayerTime(duration)}`}
+          aria-busy={loading || undefined}
           className="group/seek flex-1 cursor-pointer rounded-full py-2 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
@@ -206,7 +218,7 @@ export function AudioPlayerControls({
             }
           }}
         >
-          <div className="relative h-1.5 rounded-full bg-muted">
+          <div className={cn("relative h-1.5 rounded-full bg-muted", loading && "animate-pulse")}>
             <div
               className="h-1.5 rounded-full bg-primary transition-[width] duration-150"
               style={{ width: progress }}
@@ -222,7 +234,7 @@ export function AudioPlayerControls({
         <span className="flex-1" />
       )}
       <span className="text-xs font-mono text-muted-foreground tabular-nums">
-        {formatPlayerTime(currentTime)} / {formatPlayerTime(duration)}
+        {formatPlayerTime(currentTime)} / {duration ? formatPlayerTime(duration) : "--:--"}
       </span>
       <Button
         variant="ghost"

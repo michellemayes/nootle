@@ -1278,6 +1278,7 @@ export function MeetingDetail() {
   // Stream the recording straight from disk; the webview fetches ranges on
   // demand instead of the whole WAV crossing IPC as base64.
   const audioSrc = meeting?.audio_path ? convertFileSrc(meeting.audio_path) : null;
+  const transcriptSeconds = segments.length ? segments[segments.length - 1].end_ms / 1000 : 0;
   const audioMissing = audioSrc !== null && failedAudioSrc === audioSrc;
 
   useEffect(() => {
@@ -2240,6 +2241,7 @@ export function MeetingDetail() {
             showBar={!isCompact}
             disabled={!audioSrc}
             markers={annotationMarkers}
+            fallbackDuration={transcriptSeconds}
           />
         )}
       </PaneFooter>

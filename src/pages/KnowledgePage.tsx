@@ -26,6 +26,7 @@ import { Collapsible } from "@/components/Collapsible";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/SearchField";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
@@ -187,19 +188,17 @@ export function KnowledgePage() {
             <>
               <section className="space-y-3">
                 <form onSubmit={search} className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-48 flex-1">
-                    <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      value={query}
-                      onChange={(e) => {
-                        setQuery(e.target.value);
-                        if (!e.target.value) setHits(null);
-                      }}
-                      placeholder="Search documents"
-                      aria-label="Search knowledge"
-                      className="h-8 pl-8 text-sm"
-                    />
-                  </div>
+                  <SearchField
+                    size="sm"
+                    value={query}
+                    onChange={(value) => {
+                      setQuery(value);
+                      if (!value) setHits(null);
+                    }}
+                    placeholder="Search documents"
+                    label="Search knowledge"
+                    className="min-w-48"
+                  />
                   {tags.length > 0 && (
                     <Select
                       size="xs"

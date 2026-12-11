@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "people-search",
+      "date": "2026-12-11",
+      "title": "Search people",
+      "body": "Find anyone on the People page by name. Every search box now clears with Escape or its × button, and the audio player shows the recording's length right away instead of 00:00.",
+      "prs": []
+    },
+    {
       "id": "automation-cards",
       "date": "2026-12-11",
       "title": "Cleaner Automations cards",
