@@ -98,6 +98,34 @@ function Ranked({ title, rows }: { title: string; rows: { name: string; meetings
   );
 }
 
+function FollowThrough({ rows }: { rows: Review["follow_through"] }) {
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-medium">Commitments kept</h3>
+      <ol className="space-y-2.5">
+        {rows.map((r, i) => {
+          const percent = r.made ? Math.round((r.kept / r.made) * 100) : 0;
+          return (
+            <motion.li
+              key={r.name}
+              initial={{ opacity: 0, x: -6 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.25, delay: 0.2 + i * 0.05 }}
+              className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-3 text-sm"
+            >
+              <span className={cn("truncate", r.name === "You" && "font-medium")}>{r.name}</span>
+              <Progress percent={percent} className="h-1.5" />
+              <span className="tabular-nums text-muted-foreground">
+                <span className="font-medium text-foreground">{r.kept}</span> of {r.made}
+              </span>
+            </motion.li>
+          );
+        })}
+      </ol>
+    </div>
+  );
+}
+
 function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: (id: string) => void }) {
   const done = review.action_items ? Math.round((review.action_items_done / review.action_items) * 100) : 0;
   return (
@@ -117,6 +145,8 @@ function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: 
           {review.labels.length > 0 && <Ranked title="Labels" rows={review.labels} />}
         </div>
       )}
+
+      {review.follow_through.length > 0 && <FollowThrough rows={review.follow_through} />}
 
       <div className="grid gap-2 sm:grid-cols-3">
         <div className="min-w-0 rounded-xl border bg-card p-3 sm:col-span-1">

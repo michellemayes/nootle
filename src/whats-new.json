@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "year-commitments-kept",
+      "date": "2026-12-11",
+      "title": "See who kept their commitments this year",
+      "body": "Your year in meetings now shows how many of your commitments you kept, and how the people you meet with did on theirs.",
+      "prs": []
+    },
+    {
       "id": "recap-email-invite",
       "date": "2026-12-10",
       "title": "Recap emails carry your invite link",
