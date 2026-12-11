@@ -1,3 +1,4 @@
+import { SettingRow } from "@/components/SettingRow";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -12,7 +13,6 @@ import {
   CardContent,
   CardHeader,
   CardTitle,
-  CardDescription,
 } from "@/components/ui/card";
 import { useDictionary, parseVariants } from "@/hooks/useDictionary";
 import { FileUp, Pencil, Plus, Trash2 } from "lucide-react";
@@ -87,10 +87,6 @@ export function DictionaryManager() {
     <Card>
       <CardHeader>
         <CardTitle>Dictionary</CardTitle>
-        <CardDescription>
-          Names and jargon the transcriber gets wrong. Misheard variants are corrected as you
-          record, and every term is passed to the AI as a spelling reference.
-        </CardDescription>
         <CardAction>
           <Button
             variant="outline"
@@ -103,19 +99,17 @@ export function DictionaryManager() {
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium">Learn from transcript edits</p>
-            <p className="text-sm text-muted-foreground">
-              When you fix a word in a transcript, remember the fix for future meetings
-            </p>
-          </div>
-          <Switch
-            checked={autoLearn}
-            onCheckedChange={toggleAutoLearn}
-            aria-label="Learn from transcript edits"
-          />
-        </div>
+        <SettingRow
+          label="Learn from transcript edits"
+          description="Reuse your transcript fixes in future meetings"
+          control={
+            <Switch
+              checked={autoLearn}
+              onCheckedChange={toggleAutoLearn}
+              aria-label="Learn from transcript edits"
+            />
+          }
+        />
 
         <form
           className="flex flex-wrap items-center gap-2"

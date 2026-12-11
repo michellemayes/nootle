@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Sparkles, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { SettingRow } from "@/components/SettingRow";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { PRO_FEATURES, type ProFeatureId } from "@/lib/plan";
@@ -136,18 +137,20 @@ export function ProSwitch({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div>
-        <p className="flex items-center gap-2 text-sm font-medium">
+    <SettingRow
+      label={
+        <>
           {label}
           {locked && <ProBadge />}
-        </p>
-        <p className="text-sm text-muted-foreground">{children}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {on && extra}
-        <Switch checked={on} onCheckedChange={setOn} aria-label={label} />
-      </div>
-    </div>
+        </>
+      }
+      description={children}
+      control={
+        <>
+          {on && extra}
+          <Switch checked={on} onCheckedChange={setOn} aria-label={label} />
+        </>
+      }
+    />
   );
 }

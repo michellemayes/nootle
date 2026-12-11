@@ -34,6 +34,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useBooleanSetting, useSetting } from "@/hooks/useBooleanSetting";
 import { AUTO_STOP_SETTING } from "@/components/AutoStopBanner";
 import { plural } from "@/lib/utils";
+import { SettingRow } from "@/components/SettingRow";
 
 import { useInsightTypes } from "@/hooks/useInsightTypes";
 import { useAppVersion } from "@/hooks/useAppVersion";
@@ -367,9 +368,6 @@ function IntegrationsManager() {
     <Card>
       <CardHeader>
         <CardTitle>Integrations</CardTitle>
-        <CardDescription>
-          Connect services for post-meeting workflows. AI provider keys live under API keys.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {loading ? (
@@ -574,9 +572,6 @@ function InsightTypesManager() {
     <Card>
       <CardHeader>
         <CardTitle>Insight types</CardTitle>
-        <CardDescription>
-          What Nootle extracts from meetings, and the prompt used for each.
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
         {types.map((t) => (
@@ -769,15 +764,11 @@ interface VoiceProfile {
 function AutoStopSetting() {
   const [enabled, setEnabled] = useBooleanSetting(AUTO_STOP_SETTING, true);
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm font-medium">Stop when the meeting ends</p>
-        <p className="text-sm text-muted-foreground">
-          When the call ends, the calendar event is over, or no one has spoken for 10 minutes
-        </p>
-      </div>
-      <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Stop when the meeting ends" />
-    </div>
+    <SettingRow
+      label="Stop when the meeting ends"
+      description="When the call or calendar event ends, or after 10 silent minutes"
+      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Stop when the meeting ends" />}
+    />
   );
 }
 
@@ -786,17 +777,11 @@ function AutoStopSetting() {
 function CallNames() {
   const [enabled, setEnabled] = useBooleanSetting("call_names_enabled", true);
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm font-medium">Names from the call</p>
-        <p className="text-sm text-muted-foreground">
-          During a call, read the names on people's video tiles (Zoom, Meet, Teams, …) on this
-          Mac and use them to name speakers. Only the names are kept. Needs Screen Recording
-          permission
-        </p>
-      </div>
-      <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Names from the call" />
-    </div>
+    <SettingRow
+      label="Names from the call"
+      description="Name speakers from the call's video tiles. Needs Screen Recording"
+      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Names from the call" />}
+    />
   );
 }
 
@@ -819,17 +804,11 @@ function RememberedVoices() {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium">Remember voices</p>
-          <p className="text-sm text-muted-foreground">
-            When you name a speaker, or their name is read from the call, Nootle learns their
-            voice and names them in later meetings on any app, even in person. Voice fingerprints
-            stay in Nootle's database on this Mac and are never uploaded
-          </p>
-        </div>
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Remember voices" />
-      </div>
+      <SettingRow
+        label="Remember voices"
+        description="Name people you've named before by their voice. Voiceprints stay on this Mac"
+        control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Remember voices" />}
+      />
       {voices.length > 0 && (
         <div className="rounded-md bg-muted/50 p-3">
           <div className="mb-2 flex items-center justify-between">
@@ -877,16 +856,11 @@ function RememberedVoices() {
 function NoteSuggestionsSetting() {
   const [enabled, setEnabled] = useBooleanSetting(NOTE_SUGGESTIONS_SETTING, true);
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm font-medium">Note suggestions</p>
-        <p className="text-sm text-muted-foreground">
-          As you write a meeting's notes, your chosen model suggests how each line goes on from
-          what was said. Tab accepts it
-        </p>
-      </div>
-      <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Note suggestions" />
-    </div>
+    <SettingRow
+      label="Note suggestions"
+      description="Suggest how each line goes on from what was said. Tab accepts"
+      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Note suggestions" />}
+    />
   );
 }
 
@@ -894,9 +868,8 @@ function NoteSuggestionsSetting() {
 function LiveAssistSetting() {
   return (
     <ProSwitch label="Live Assist" setting={useProSetting("live_assist", "live-assist")}>
-      While recording, answer questions people ask using your{" "}
-      <RouterLink to="/knowledge" className="underline">knowledge base</RouterLink> and past meetings,
-      with sources. You can always ask Live Assist yourself from the recording screen
+      Answer questions asked in calls from your{" "}
+      <RouterLink to="/knowledge" className="underline">knowledge</RouterLink> and past meetings
     </ProSwitch>
   );
 }
@@ -908,22 +881,13 @@ function FollowThroughCard() {
     <Card>
       <CardHeader>
         <CardTitle>Follow-through</CardTitle>
-        <CardDescription>
-          Commitments are action items someone owns. See them on the{" "}
-          <RouterLink to="/insights" className="underline">Insights</RouterLink> and{" "}
-          <RouterLink to="/people" className="underline">People</RouterLink> pages.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <ProSwitch
           label="Check follow-through after each meeting"
           setting={useProSetting("commitment_checks", "commitments")}
         >
-          When a meeting ends, open commitments whose owner was there, or whose topic came up,
-          are checked against what was said, using your summary model. Each is marked done or
-          slipped, with the moment that shows it. Only those commitments and the passages about
-          them are sent. You can always check a meeting from its Insights tab, or mark
-          commitments yourself
+          Mark open commitments done or slipped from what was said, using your summary model
         </ProSwitch>
       </CardContent>
     </Card>
@@ -966,9 +930,7 @@ function PreMeetingBriefSetting() {
           </Select>
         }
       >
-        Shortly before each calendar meeting, show who's coming and when you last met, open action
-        items, what was decided last time, and related documents, put together on this Mac. Every
-        upcoming meeting on the Meetings page has its brief too
+        Who's coming, open items and last decisions, shortly before each calendar meeting
       </ProSwitch>
       {calendarMissing && (
         <p className="text-xs text-muted-foreground">
@@ -999,9 +961,7 @@ function PreMeetingBriefSetting() {
 function MeetingCoachSetting() {
   return (
     <ProSwitch label="Meeting Coach" setting={useProSetting(COACH_SETTING, "coach")}>
-      After a call, show a private card on how you showed up: talk share, interruptions,
-      questions, filler words, pace and monologues, with trends on the People page. Worked out
-      on this Mac and never shared or exported
+      A private card after each call on talk share, interruptions and pace
     </ProSwitch>
   );
 }
@@ -1010,16 +970,10 @@ function MeetingCoachSetting() {
 function DailyDigestSetting() {
   const [enabled, setEnabled] = useBooleanSetting(DAILY_DIGEST_SETTING, true);
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm font-medium">Daily digest</p>
-        <p className="text-sm text-muted-foreground">
-          Show today's or yesterday's meetings, decisions and action items at the top of the
-          Meetings page
-        </p>
-      </div>
-      <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Daily digest" />
-    </div>
+    <SettingRow
+      label="Daily digest"
+      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Daily digest" />}
+    />
   );
 }
 
@@ -1029,26 +983,17 @@ function MenuBarSetting() {
   const [hideDock, setHideDock] = useBooleanSetting("menu_bar_hide_dock", false);
   return (
     <>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium">Show in menu bar</p>
-          <p className="text-sm text-muted-foreground">
-            Start, pause and stop recordings, jot quick notes and see your next meeting from the
-            menu bar, so Nootle can stay out of the way during calls
-          </p>
-        </div>
-        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Show in menu bar" />
-      </div>
+      <SettingRow
+        label="Show in menu bar"
+        description="Recording controls, quick notes and your next meeting"
+        control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Show in menu bar" />}
+      />
       {enabled && (
-        <div className="ml-4 flex items-center justify-between border-l pl-4">
-          <div>
-            <p className="text-sm font-medium">Hide Dock icon</p>
-            <p className="text-sm text-muted-foreground">
-              Open Nootle from the menu bar icon instead
-            </p>
-          </div>
-          <Switch checked={hideDock} onCheckedChange={setHideDock} aria-label="Hide Dock icon" />
-        </div>
+        <SettingRow
+          nested
+          label="Hide Dock icon"
+          control={<Switch checked={hideDock} onCheckedChange={setHideDock} aria-label="Hide Dock icon" />}
+        />
       )}
     </>
   );
@@ -1074,19 +1019,13 @@ function PrivacyCard() {
     <Card>
       <CardHeader>
         <CardTitle>Privacy</CardTitle>
-        <CardDescription>Consent and where meeting content may go</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium">Consent reminder</p>
-            <p className="text-sm text-muted-foreground">
-              When a recording starts, remind me to tell everyone, with a message to paste into
-              the meeting chat. Many places require everyone's consent to record
-            </p>
-          </div>
-          <Switch checked={reminder} onCheckedChange={setReminder} aria-label="Consent reminder" />
-        </div>
+        <SettingRow
+          label="Consent reminder"
+          description="When a recording starts, with a message to paste into the call's chat"
+          control={<Switch checked={reminder} onCheckedChange={setReminder} aria-label="Consent reminder" />}
+        />
         {reminder && (
           <Textarea
             value={message}
@@ -1101,33 +1040,23 @@ function PrivacyCard() {
             aria-label="Consent message"
           />
         )}
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium">Local-only mode</p>
-            <p className="text-sm text-muted-foreground">
-              Meeting content never leaves this Mac: summaries and chat use only local models
-              (Ollama), recordings are only transcribed here, and workflows don't send anything
-              to integrations
-            </p>
-          </div>
-          <Switch checked={localOnly} onCheckedChange={setLocalOnly} aria-label="Local-only mode" />
-        </div>
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-medium">Send crash reports</p>
-            <p className="text-sm text-muted-foreground">
-              {localOnly
-                ? "Off while Local-only mode is on"
-                : "When Nootle crashes or hits an unexpected error, send the error and where it happened to Sentry so it gets fixed. Never recordings, transcripts, notes or names"}
-            </p>
-          </div>
-          <Switch
-            checked={crashReports && !localOnly}
-            disabled={localOnly}
-            onCheckedChange={setCrashReports}
-            aria-label="Send crash reports"
-          />
-        </div>
+        <SettingRow
+          label="Local-only mode"
+          description="Only local models and transcription. Workflows send nothing out"
+          control={<Switch checked={localOnly} onCheckedChange={setLocalOnly} aria-label="Local-only mode" />}
+        />
+        <SettingRow
+          label="Send crash reports"
+          description={localOnly ? "Off while Local-only mode is on" : "Errors only. Never recordings, transcripts, notes or names"}
+          control={
+            <Switch
+              checked={crashReports && !localOnly}
+              disabled={localOnly}
+              onCheckedChange={setCrashReports}
+              aria-label="Send crash reports"
+            />
+          }
+        />
         <ExportAllMeetings />
       </CardContent>
     </Card>
@@ -1138,31 +1067,30 @@ function PrivacyCard() {
 function ExportAllMeetings() {
   const [result, setResult] = useState<string | null>(null);
   return (
-    <div className="flex items-center justify-between">
-      <div>
-        <p className="text-sm font-medium">Your data</p>
-        <p className="text-sm text-muted-foreground">
-          {result ??
-            "Export every meeting as a Markdown file: summaries, action items, notes and transcript. Import transcripts from Otter, Fathom, Granola or Zoom from the Meetings page"}
-        </p>
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={async () => {
-          const dir = await open({ directory: true, multiple: false });
-          if (typeof dir !== "string") return;
-          try {
-            const count = await invoke<number>("export_all_meetings", { dir });
-            setResult(`Exported ${plural(count, "meeting")} to ${dir}`);
-          } catch (err) {
-            setResult(String(err));
-          }
-        }}
-      >
-        Export all…
-      </Button>
-    </div>
+    <SettingRow
+      label="Export all meetings"
+      description={result ?? "Every meeting as a Markdown file"}
+      control={
+        <>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              const dir = await open({ directory: true, multiple: false });
+              if (typeof dir !== "string") return;
+              try {
+                const count = await invoke<number>("export_all_meetings", { dir });
+                setResult(`Exported ${plural(count, "meeting")} to ${dir}`);
+              } catch (err) {
+                setResult(String(err));
+              }
+            }}
+          >
+            Export…
+          </Button>
+        </>
+      }
+    />
   );
 }
 
@@ -1268,20 +1196,16 @@ export function SettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Appearance</CardTitle>
-                <CardDescription>Theme, colors, and where Nootle shows up</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium">Theme</p>
-                    <p className="text-sm text-muted-foreground">
-                      {theme === "light" ? "Light mode" : "Dark mode"}
-                    </p>
-                  </div>
-                  <Button variant="outline" size="sm" onClick={toggleTheme}>
-                    {theme === "light" ? <><Moon className="h-4 w-4" /> Dark</> : <><Sun className="h-4 w-4" /> Light</>}
-                  </Button>
-                </div>
+                <SettingRow
+                  label="Theme"
+                  control={
+                    <Button variant="outline" size="sm" onClick={toggleTheme}>
+                      {theme === "light" ? <><Moon /> Dark</> : <><Sun /> Light</>}
+                    </Button>
+                  }
+                />
                 <BackgroundThemePicker />
                 <AccentColorPicker />
                 <DailyDigestSetting />
@@ -1291,53 +1215,46 @@ export function SettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Recording</CardTitle>
-                <CardDescription>How meetings are captured</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium">Auto-detect meetings</p>
-                    <p className="text-sm text-muted-foreground">
-                      Get notified when a meeting app starts using your microphone so you can start recording
-                    </p>
-                  </div>
-                  <Switch
-                    checked={detectionEnabled}
-                    onCheckedChange={toggleDetection}
-                    aria-label="Auto-detect meetings"
-                  />
-                </div>
+                <SettingRow
+                  label="Auto-detect meetings"
+                  description="Notify me when a meeting app turns on the microphone"
+                  control={
+                    <Switch
+                      checked={detectionEnabled}
+                      onCheckedChange={toggleDetection}
+                      aria-label="Auto-detect meetings"
+                    />
+                  }
+                />
                 <AutoStopSetting />
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium">Snapshots</p>
-                    <p className="text-sm text-muted-foreground">
-                      When someone shares their screen (you included), snap slides, designs, docs and charts into your notes so you can ask about them later. Only the meeting window, or the screen you're sharing, is captured, and text is read on your Mac
-                    </p>
-                  </div>
-                  <Switch
-                    checked={snapshotsEnabled}
-                    onCheckedChange={toggleSnapshots}
-                    aria-label="Snapshots"
-                  />
-                </div>
+                <SettingRow
+                  label="Snapshots"
+                  description="Capture shared slides and screens into your notes. Read on this Mac"
+                  control={
+                    <Switch
+                      checked={snapshotsEnabled}
+                      onCheckedChange={toggleSnapshots}
+                      aria-label="Snapshots"
+                    />
+                  }
+                />
                 <NoteSuggestionsSetting />
                 <LiveAssistSetting />
                 <PreMeetingBriefSetting />
                 <MeetingCoachSetting />
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium">Allow URL control</p>
-                    <p className="text-sm text-muted-foreground">
-                      Let other apps start and stop recordings via nootle:// links
-                    </p>
-                  </div>
-                  <Switch
-                    checked={remoteControlEnabled}
-                    onCheckedChange={toggleRemoteControl}
-                    aria-label="Allow URL control"
-                  />
-                </div>
+                <SettingRow
+                  label="Allow URL control"
+                  description="Start and stop recordings from nootle:// links"
+                  control={
+                    <Switch
+                      checked={remoteControlEnabled}
+                      onCheckedChange={toggleRemoteControl}
+                      aria-label="Allow URL control"
+                    />
+                  }
+                />
                 {remoteControlEnabled && <UrlControlLink />}
                 <CallNames />
                 <RememberedVoices />
@@ -1359,10 +1276,6 @@ export function SettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>API keys</CardTitle>
-                <CardDescription>
-                  Keys for cloud AI providers. Ollama and the subscription CLIs
-                  don't need one; see below.
-                </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="divide-y">
@@ -1382,9 +1295,6 @@ export function SettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Auto-detected providers</CardTitle>
-                <CardDescription>
-                  Detected when Nootle starts. No API key needed.
-                </CardDescription>
               </CardHeader>
               <CardContent>
                 <div className="divide-y">
@@ -1518,9 +1428,6 @@ function PermissionsCard() {
     <Card>
       <CardHeader>
         <CardTitle>Permissions</CardTitle>
-        <CardDescription>
-          macOS access needed for recording and meeting detection
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {!permissions ? (
@@ -1612,10 +1519,6 @@ function ModelManagementCard() {
     <Card>
       <CardHeader>
         <CardTitle>Local models</CardTitle>
-        <CardDescription>
-          Models for transcription and speaker identification. They run entirely on your Mac.
-          Delete the ones you don't use to free up space.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         <div className="divide-y">
@@ -1804,7 +1707,6 @@ function StorageCard({ refreshKey, onCleaned }: { refreshKey: unknown; onCleaned
     <Card>
       <CardHeader>
         <CardTitle>Storage</CardTitle>
-        <CardDescription>What Nootle keeps on this Mac.</CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 text-sm [&>dd]:text-right">

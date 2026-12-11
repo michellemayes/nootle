@@ -73,7 +73,6 @@ interface Swatch {
 
 interface SwatchPickerProps {
   label: string;
-  description: string;
   swatches: Swatch[];
   /** Border for inactive swatches — light swatches need one to stay visible. */
   idleBorder: string;
@@ -82,7 +81,7 @@ interface SwatchPickerProps {
   onCustom: (hex: string) => void;
 }
 
-function SwatchPicker({ label, description, swatches, idleBorder, currentColor, onCustom }: SwatchPickerProps) {
+function SwatchPicker({ label, swatches, idleBorder, currentColor, onCustom }: SwatchPickerProps) {
   const customColor = swatches.some((s) => s.active) ? null : currentColor;
   const colorInputRef = useRef<HTMLInputElement>(null);
   const check = (bg: string) => (
@@ -92,8 +91,7 @@ function SwatchPicker({ label, description, swatches, idleBorder, currentColor, 
   return (
     <div className="space-y-2">
       <p className="text-sm font-medium">{label}</p>
-      <p className="text-sm text-muted-foreground">{description}</p>
-      <div className="flex flex-wrap items-center gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2">
         {swatches.map((s) => (
           <button
             key={s.name}
@@ -150,7 +148,6 @@ export function AccentColorPicker() {
   return (
     <SwatchPicker
       label="Accent color"
-      description="Tints buttons, focus rings, and active elements"
       swatches={swatches}
       idleBorder="transparent"
       currentColor={`oklch(0.55 ${accentChroma} ${accentHue})`}
@@ -176,7 +173,6 @@ export function BackgroundThemePicker() {
   return (
     <SwatchPicker
       label="Background theme"
-      description="Tints the window, sidebar, cards, and borders — separate from the accent color"
       swatches={swatches}
       idleBorder="var(--border)"
       currentColor={preview(surfaceHue, surfaceTint)}

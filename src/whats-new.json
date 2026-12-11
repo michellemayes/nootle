@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "settings-rows",
+      "date": "2026-12-11",
+      "title": "Settings that read at a glance",
+      "body": "Every setting now shares one layout with a short note under its name, and the sections lose their taglines.",
+      "prs": []
+    },
+    {
       "id": "chat-knowledge-tidy",
       "date": "2026-12-11",
       "title": "Tidier Chat and Knowledge pages",

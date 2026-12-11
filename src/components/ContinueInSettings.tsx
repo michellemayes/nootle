@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmojiPicker } from "@/components/EmojiPicker";
 import { HandoffIcon } from "@/components/ContinueInMenuItem";
@@ -7,6 +7,7 @@ import { useSetting } from "@/hooks/useBooleanSetting";
 import { useHandoffApp } from "@/hooks/useHandoffApp";
 import { CUSTOM_HANDOFF, HANDOFF_APPS, HANDOFF_URL_SETTING } from "@/lib/handoff";
 import { cn } from "@/lib/utils";
+import { SettingRow } from "@/components/SettingRow";
 
 /** Picks the app a meeting's "Continue in…" button opens, and its icon. */
 export function ContinueInSettings() {
@@ -17,10 +18,6 @@ export function ContinueInSettings() {
     <Card>
       <CardHeader>
         <CardTitle>Continue in</CardTitle>
-        <CardDescription>
-          The app the button in a meeting's header opens with that meeting's notes, so you can keep
-          talking about it there. Off in Local-only mode.
-        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-5">
         <div role="radiogroup" aria-label="App" className="grid grid-cols-5 gap-2">
@@ -56,22 +53,21 @@ export function ContinueInSettings() {
           </div>
         )}
 
-        <div className="flex items-center justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium">Button icon</p>
-            <p className="text-sm text-muted-foreground">The app's logo, or an emoji of your own</p>
-          </div>
-          <div className="flex items-center gap-3">
-            <EmojiPicker value={icon} onChange={setIcon} placeholder="App logo" />
-            <span
-              className="flex size-8 items-center justify-center rounded-md border bg-background shadow-xs"
-              title={`Continue in ${name}`}
-              aria-label="Preview"
-            >
-              <HandoffIcon icon={icon} Logo={Logo} />
-            </span>
-          </div>
-        </div>
+        <SettingRow
+          label="Button icon"
+          control={
+            <div className="flex items-center gap-3">
+              <EmojiPicker value={icon} onChange={setIcon} placeholder="App logo" />
+              <span
+                className="flex size-8 items-center justify-center rounded-md border bg-background shadow-xs"
+                title={`Continue in ${name}`}
+                aria-label="Preview"
+              >
+                <HandoffIcon icon={icon} Logo={Logo} />
+              </span>
+            </div>
+          }
+        />
       </CardContent>
     </Card>
   );
