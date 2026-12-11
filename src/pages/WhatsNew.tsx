@@ -32,7 +32,7 @@ export function WhatsNewPage() {
     <div className="flex flex-1 flex-col overflow-hidden">
       <PageHeader title="What's new" />
       <div className="flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-2xl px-6 py-8">
+        <div className="max-w-3xl p-6">
           {byMonth(whatsNewEntries).map((group) => (
             <section key={group.month} className="mb-10 last:mb-0">
               <SectionHeading as="h2" variant="eyebrow" className="mb-4">
