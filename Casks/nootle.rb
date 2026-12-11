@@ -5,8 +5,8 @@
 #
 # The release workflow bumps version and sha256 on every release.
 cask "nootle" do
-  version "0.62.0"
-  sha256 "4130c56b82dfef8b06877f05719b37a13518880a8790e9844b0396c629504c04"
+  version "0.63.0"
+  sha256 "a6419d22469aabc7297913e4aee1343d1a1a1f842a048a1ddd7258efc274608d"
 
   url "https://github.com/michellemayes/nootle/releases/download/v#{version}/Nootle_#{version}_aarch64.dmg"
   name "Nootle"
