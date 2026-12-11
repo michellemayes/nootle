@@ -6,7 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ### Features
 
+- **connector:** Connect AI apps through the Nootle app instead of pasting a key (#304) ([faf7316](https://github.com/michellemayes/nootle/commit/faf7316590448cd8d6c7120d9fb8eb79a75ad1db))
 - **site:** Give invite links their own preview image (#307) ([1508062](https://github.com/michellemayes/nootle/commit/150806225e29ae86d130d9230778cbff1b0ebbc9))
+
+## [0.62.0] - 2026-12-10
+
+### Features
+
 - Sign off recap emails with the sender's invite link (#306) ([9371e19](https://github.com/michellemayes/nootle/commit/9371e1905f9ce392bf96490cf2f77822e67d7f9e))
 - **site:** Download thank-you page with install steps and an account ask (#305) ([737c42b](https://github.com/michellemayes/nootle/commit/737c42b6198798f9343938f3d8ba7a5714fef511))
 
