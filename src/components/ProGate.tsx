@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Sparkles, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import { SettingRow } from "@/components/SettingRow";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { PRO_FEATURES, type ProFeatureId } from "@/lib/plan";
 import { cn } from "@/lib/utils";
@@ -110,20 +112,15 @@ export function ProGate({
   return fallback ?? <ProUpsell feature={feature} compact={compact} className={className} />;
 }
 
-export function ProLockedButton({ feature, icon: Icon }: { feature: ProFeatureId; icon: LucideIcon }) {
+/** A menu item for a Pro feature without Pro: it opens the upgrade dialog. */
+export function ProLockedMenuItem({ feature, icon: Icon }: { feature: ProFeatureId; icon: LucideIcon }) {
   const { name } = PRO_FEATURES[feature];
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="gap-1 px-2"
-      title={`${name} is part of Nootle Pro`}
-      aria-label={`${name} (Pro)`}
-      onClick={() => openUpgrade(feature)}
-    >
-      <Icon className="h-4 w-4" />
-      <ProBadge />
-    </Button>
+    <DropdownMenuItem onClick={() => openUpgrade(feature)}>
+      <Icon />
+      {name}
+      <ProBadge className="ml-auto" />
+    </DropdownMenuItem>
   );
 }
 
@@ -140,18 +137,20 @@ export function ProSwitch({
   children: ReactNode;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4">
-      <div>
-        <p className="flex items-center gap-2 text-sm font-medium">
+    <SettingRow
+      label={
+        <>
           {label}
           {locked && <ProBadge />}
-        </p>
-        <p className="text-sm text-muted-foreground">{children}</p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">
-        {on && extra}
-        <Switch checked={on} onCheckedChange={setOn} aria-label={label} />
-      </div>
-    </div>
+        </>
+      }
+      description={children}
+      control={
+        <>
+          {on && extra}
+          <Switch checked={on} onCheckedChange={setOn} aria-label={label} />
+        </>
+      }
+    />
   );
 }

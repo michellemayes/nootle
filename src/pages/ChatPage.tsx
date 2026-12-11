@@ -20,6 +20,15 @@ import { useKnowledgeTags } from "@/hooks/useKnowledge";
 import type { AskScope, ChatActionOutcome, ChatSource, GlobalChatResponse } from "@/types";
 import { Plus, Trash2, MessageSquare, PanelLeftOpen, PanelLeftClose } from "lucide-react";
 import { SourceCitation } from "@/components/SourceCitation";
+import { PageHeader } from "@/components/PageHeader";
+
+const DATE_PRESETS = [
+  { value: "all", label: "All time" },
+  { value: "7", label: "Last 7 days" },
+  { value: "30", label: "Last 30 days" },
+  { value: "90", label: "Last 90 days" },
+  { value: "custom", label: "Custom range…" },
+];
 
 function parseList<T>(json: string | null): T[] {
   if (!json) return [];
@@ -55,6 +64,14 @@ export function ChatPage() {
   const knowledgeTags = useKnowledgeTags();
   const [dateFromValue, setDateFromValue] = useState("");
   const [dateToValue, setDateToValue] = useState("");
+  const [datePreset, setDatePreset] = useState("all");
+  const pickDatePreset = (value: string) => {
+    setDatePreset(value);
+    if (value === "custom") return;
+    const days = Number(value);
+    setDateFromValue(days ? new Date(Date.now() - days * 86_400_000).toLocaleDateString("en-CA") : "");
+    setDateToValue("");
+  };
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
   const { sentinelRef } = useStickToBottom(scrollRef, pendingHere ?? dbMessages);
@@ -145,32 +162,30 @@ export function ChatPage() {
 
 
   return (
-    <div className="flex flex-1 overflow-hidden">
+    <div className="flex flex-1 flex-col overflow-hidden">
+    <PageHeader
+      title="Chat"
+      actions={
+        <Button size="sm" onClick={handleNewConversation}>
+          <Plus /> New conversation
+        </Button>
+      }
+    />
+    <div className="flex min-h-0 flex-1 overflow-hidden">
       {/* Left panel - conversation list */}
       {showSidebar && (
       <div
         style={{ width: isCompact ? "100%" : sidebarWidth }}
         className="relative flex shrink-0 flex-col border-r bg-background"
       >
-        <div className="flex items-center justify-between px-4 h-12 border-b">
-          <h2 className="text-sm font-semibold">Conversations</h2>
-          <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              onClick={handleNewConversation}
-              title="New conversation"
-              aria-label="New conversation"
-            >
-              <Plus className="h-4 w-4" />
+        {isCompact && (
+          <div className="flex h-12 items-center justify-between border-b px-4">
+            <h2 className="text-sm font-semibold">Conversations</h2>
+            <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(false)} title="Hide conversations">
+              <PanelLeftClose />
             </Button>
-            {isCompact && (
-              <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(false)} title="Hide conversations" aria-label="Hide conversations">
-                <PanelLeftClose className="h-4 w-4" />
-              </Button>
-            )}
           </div>
-        </div>
+        )}
         <ScrollArea className="flex-1">
           <div className="p-2 space-y-1">
             {conversations.length === 0 && (
@@ -289,8 +304,18 @@ export function ChatPage() {
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </Select>
-          {/* The date range wraps as one piece. */}
-          <span className="flex items-center gap-3">
+          <Select
+            size="xs"
+            value={datePreset}
+            onChange={(e) => pickDatePreset(e.target.value)}
+            aria-label="Date range"
+          >
+            {DATE_PRESETS.map((p) => (
+              <option key={p.value} value={p.value}>{p.label}</option>
+            ))}
+          </Select>
+          {datePreset === "custom" && (
+          <span className="flex items-center gap-2">
             <Input
               type="date"
               value={dateFromValue}
@@ -298,7 +323,7 @@ export function ChatPage() {
               className="h-7 w-auto px-2 text-xs"
               aria-label="From date"
             />
-            <span className="text-xs text-muted-foreground">to</span>
+            <span className="text-xs text-muted-foreground">–</span>
             <Input
               type="date"
               value={dateToValue}
@@ -307,6 +332,7 @@ export function ChatPage() {
               aria-label="To date"
             />
           </span>
+          )}
           </>
           )}
         </Toolbar>
@@ -315,13 +341,7 @@ export function ChatPage() {
         {!activeId ? (
           <EmptyState
             icon={MessageSquare}
-            title="No conversation selected"
-            description="Ask questions across your meetings and documents. Answers cite the meetings and documents they came from."
-            action={
-              <Button size="sm" onClick={handleNewConversation}>
-                <Plus /> New conversation
-              </Button>
-            }
+            title="Ask across your meetings and documents"
           />
         ) : (
           <>
@@ -392,6 +412,7 @@ export function ChatPage() {
         )}
       </div>
       )}
+    </div>
       <ConfirmDialog
         open={deleteTarget !== null}
         onOpenChange={(open) => !open && setDeleteTarget(null)}

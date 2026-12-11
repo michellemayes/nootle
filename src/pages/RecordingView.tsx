@@ -32,7 +32,8 @@ import { AutoStopBanner } from "@/components/AutoStopBanner";
 import { cn, formatDuration } from "@/lib/utils";
 import { Markdown } from "@/components/Markdown";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
-import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, MicOff, Pause, Play, ScanLine, Sparkles } from "lucide-react";
+import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, History, Loader2, MicOff, Pause, Play, ScanLine, Sparkles } from "lucide-react";
+import { Toolbar } from "@/components/Toolbar";
 
 /** One live line, with its highlight button. Memoized so a new line doesn't re-render the rest. */
 const LiveSegment = memo(function LiveSegment({
@@ -192,12 +193,13 @@ function CatchUp({ meetingId }: { meetingId: string }) {
         disabled={state === "loading"}
         title="Summarize the last five minutes"
       >
+        {state === "loading" ? <Loader2 className="animate-spin" /> : <History />}
         {state === "loading" ? "Catching up…" : "What did I miss?"}
       </Button>
       {state === "done" && (
         <div
           role="status"
-          className="absolute right-6 top-14 z-20 w-96 max-w-[calc(100%-3rem)] rounded-lg border bg-popover p-4 text-sm shadow-lg"
+          className="absolute right-6 top-full z-20 mt-2 w-96 max-w-[calc(100%-3rem)] rounded-lg border bg-popover p-4 text-sm shadow-lg"
         >
           <div className="mb-2 flex items-center justify-between">
             <p className="font-medium">The last five minutes</p>
@@ -465,28 +467,22 @@ export function RecordingView() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* Header bar: recording indicator, title, timer, waveform, stop. Wraps
-          onto a second line rather than push the controls out of a narrow window. */}
-      <div className="relative flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-6 py-3">
-        <div className="flex items-center gap-2">
-          <span
-            className={
-              isPaused
-                ? "h-2.5 w-2.5 rounded-full bg-muted-foreground"
-                : "h-2.5 w-2.5 animate-pulse rounded-full bg-destructive"
-            }
-          />
-          <span className="text-xs font-medium text-muted-foreground">
-            {isPaused ? "PAUSED" : "REC"}
-          </span>
-        </div>
-
-        {isCompact ? (
-          <span className="text-sm font-semibold truncate max-w-[120px]">
-            {title || "New recording"}
-          </span>
-        ) : (
-          <>
+      {/* Same shape as a meeting's header: the title row with its controls,
+          then a row of details. Both wrap rather than push controls out of a
+          narrow window. */}
+      <div className="relative shrink-0 border-b px-6 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
+            <span
+              className={cn(
+                "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-xs font-medium tabular-nums",
+                isPaused ? "bg-muted text-muted-foreground" : "bg-destructive/10 text-destructive",
+              )}
+              title={isPaused ? "Paused" : "Recording"}
+            >
+              <span className={cn("size-2 rounded-full", isPaused ? "bg-muted-foreground" : "animate-pulse bg-destructive")} />
+              {formatDuration(elapsed)}
+            </span>
             {isEditingTitle ? (
               <Input
                 value={title}
@@ -495,100 +491,86 @@ export function RecordingView() {
                 onKeyDown={(e) => {
                   if (e.key === "Enter") commitTitle();
                 }}
-                className="text-sm font-semibold border-none bg-transparent h-auto py-0 max-w-xs"
+                aria-label="Meeting title"
+                className="h-8 min-w-0 border-none bg-transparent px-0 py-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent"
                 autoFocus
               />
             ) : (
-              <button
-                className="text-sm font-semibold hover:text-muted-foreground transition-colors truncate max-w-xs"
+              <h1
+                className="min-w-0 cursor-text truncate text-xl font-semibold tracking-tight"
+                title="Rename"
                 onClick={() => setIsEditingTitle(true)}
               >
                 {title || "New recording"}
-              </button>
+              </h1>
             )}
+          </div>
 
-            <Select
-              size="xs"
-              icon={FileText}
-              value={selectedTemplateId}
-              onChange={(e) => handleTemplateChange(e.target.value)}
-              aria-label="Summary template"
-              title="Summarize with this template when the recording ends"
+          <Toolbar className="ml-auto">
+            {currentMeeting && isRecording && !isCompact && <CatchUp meetingId={currentMeeting.id} />}
+            {currentMeeting && isRecording && (
+              <HighlightLatest
+                latest={latestSegment}
+                highlights={highlights}
+                onHighlight={highlight}
+                compact={isCompact}
+              />
+            )}
+            {currentMeeting && isRecording && (isCompact || liveAssistWindow.open) && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => (canPopIn ? liveAssistWindow.popIn() : liveAssistWindow.popOut(currentMeeting.id))}
+                title={canPopIn ? "Put Live Assist back beside your notes" : "Open Live Assist in its own window"}
+              >
+                <Sparkles />
+                {!isCompact && "Live Assist"}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setPaused(!isPaused).catch(() => {})}
+              disabled={!isRecording || stopping}
+              title={isPaused ? "Resume recording" : "Pause recording. Nothing is recorded or transcribed until you resume"}
             >
-              <option value="">No template</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
-                </option>
-              ))}
-            </Select>
-          </>
-        )}
+              {isPaused ? <Play /> : <Pause />}
+              {!isCompact && (isPaused ? "Resume" : "Pause")}
+            </Button>
+            <Button size="sm" variant="destructive" onClick={handleStop} disabled={stopping} title="Stop and save (⌘↵)">
+              <Square /> {stopping ? "Stopping…" : "Stop"}
+              {!isCompact && !stopping && <Kbd onSolid>⌘↵</Kbd>}
+            </Button>
+          </Toolbar>
+        </div>
 
-        <span className="font-mono text-sm tabular-nums text-muted-foreground">
-          {formatDuration(elapsed)}
-        </span>
-
-        <AudioLevelMeter
-          active={isRecording && !stopping}
-          paused={isPaused}
-          onSilenceChange={setSilent}
-        />
-
-        {snapshotsEnabled && snapshots.length === 0 && (
-          <span
-            className="flex items-center gap-1 text-xs text-muted-foreground"
-            title="Snapshots: when someone shares their screen, slides, designs and charts are snapped from the meeting window into your notes"
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <Select
+            size="xs"
+            icon={FileText}
+            value={selectedTemplateId}
+            onChange={(e) => handleTemplateChange(e.target.value)}
+            aria-label="Summary template"
+            title="Summarize with this template when the recording ends"
           >
-            <ScanLine className="h-3.5 w-3.5 text-primary" />
-            {!isCompact && "Snapshots"}
-          </span>
-        )}
-
-        <span className="ml-auto" />
-        {currentMeeting && isRecording && !isCompact && <CatchUp meetingId={currentMeeting.id} />}
-        {currentMeeting && isRecording && (
-          <HighlightLatest
-            latest={latestSegment}
-            highlights={highlights}
-            onHighlight={highlight}
-            compact={isCompact}
-          />
-        )}
-
-        {currentMeeting && isRecording && (isCompact || liveAssistWindow.open) && (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => (canPopIn ? liveAssistWindow.popIn() : liveAssistWindow.popOut(currentMeeting.id))}
-            title={canPopIn ? "Put Live Assist back beside your notes" : "Open Live Assist in its own window"}
-          >
-            <Sparkles />
-            {!isCompact && "Live Assist"}
-          </Button>
-        )}
-
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => setPaused(!isPaused).catch(() => {})}
-          disabled={!isRecording || stopping}
-          title={isPaused ? "Resume recording" : "Pause recording. Nothing is recorded or transcribed until you resume"}
-        >
-          {isPaused ? <Play /> : <Pause />}
-          {!isCompact && (isPaused ? "Resume" : "Pause")}
-        </Button>
-
-        <Button
-          size="sm"
-          variant="destructive"
-          onClick={handleStop}
-          disabled={stopping}
-          title="Stop and save (⌘↵)"
-        >
-          <Square /> {stopping ? "Stopping…" : "Stop"}
-          {!isCompact && !stopping && <Kbd onSolid className="ml-1">⌘↵</Kbd>}
-        </Button>
+            <option value="">No template</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </Select>
+          <AudioLevelMeter active={isRecording && !stopping} paused={isPaused} onSilenceChange={setSilent} />
+          {snapshotsEnabled && snapshots.length === 0 && (
+            <span
+              className="flex items-center gap-1 text-xs text-muted-foreground"
+              title="Snapshots: when someone shares their screen, slides, designs and charts are snapped from the meeting window into your notes"
+            >
+              <ScanLine className="size-3.5 text-primary" />
+              Snapshots
+            </span>
+          )}
+        </div>
       </div>
 
       {currentMeeting && isRecording && !stopping && <AutoStopBanner onStopNow={handleStop} />}
@@ -615,7 +597,7 @@ export function RecordingView() {
           onValueChange={setNotes}
           suggest={suggestNotes}
           aria-label="Meeting notes"
-          placeholder="Jot shorthand as you go (e.g. “pricing → $12, Ana to confirm”). When the meeting ends, Nootle expands it into full notes from the transcript."
+          placeholder="Jot notes in shorthand…"
           className="flex-1 min-w-0 w-full bg-transparent p-6 text-sm leading-relaxed resize-none focus:outline-none placeholder:text-muted-foreground/40"
           autoFocus
         />

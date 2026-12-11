@@ -112,6 +112,16 @@ const PAGES = [
     },
   },
   {
+    name: "meeting-more-menu",
+    route: "/meeting/m1",
+    ready: "role=tab[name='Summaries']",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More actions" }).click();
+      await page.getByRole("menuitem", { name: "Export" }).click();
+      await page.getByRole("menuitem", { name: /Markdown/ }).waitFor();
+    },
+  },
+  {
     name: "meeting-ask",
     route: "/meeting/m1",
     ready: "role=tab[name='Summaries']",

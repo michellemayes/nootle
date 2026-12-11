@@ -2,6 +2,34 @@
   "skip": {},
   "entries": [
     {
+      "id": "settings-rows",
+      "date": "2026-12-11",
+      "title": "Settings that read at a glance",
+      "body": "Every setting now shares one layout with a short note under its name, and the sections lose their taglines.",
+      "prs": []
+    },
+    {
+      "id": "chat-knowledge-tidy",
+      "date": "2026-12-11",
+      "title": "Tidier Chat and Knowledge pages",
+      "body": "Chat gets a page header with New conversation and a date range picker with presets. On Knowledge, Add web page sits with Add files and Add folder.",
+      "prs": []
+    },
+    {
+      "id": "recording-header",
+      "date": "2026-12-11",
+      "title": "A clearer recording screen",
+      "body": "The recording screen now matches a meeting's: the timer and title on one line with Highlight, Pause and Stop beside them, and the template and audio levels underneath.",
+      "prs": []
+    },
+    {
+      "id": "meeting-more-menu",
+      "date": "2026-12-11",
+      "title": "A calmer meeting header",
+      "body": "Run workflow, Translate, Export and Continue in Claude now live in a labeled More menu (…) next to Share and Ask Nootle, instead of four unlabeled icons.",
+      "prs": []
+    },
+    {
       "id": "ask-anything-sidebar",
       "date": "2026-12-11",
       "title": "Ask anything from the sidebar",

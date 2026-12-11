@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/Toaster";
 import { useHandoffApp } from "@/hooks/useHandoffApp";
 import type { HandoffApp } from "@/lib/handoff";
@@ -17,8 +17,8 @@ export function HandoffIcon({ icon, Logo }: { icon: string; Logo: HandoffApp["Lo
   return icon ? <span className="text-base leading-none">{icon}</span> : <Logo className="h-4 w-4" />;
 }
 
-/** Starts a conversation in the "Continue in…" app, seeded with the meeting. */
-export function ContinueInButton({ meetingId }: { meetingId: string }) {
+/** Starts a conversation in the "Continue in…" app, seeded with the meeting. An item in the meeting's More menu. */
+export function ContinueInMenuItem({ meetingId }: { meetingId: string }) {
   const { name, icon, Logo } = useHandoffApp();
   const [busy, setBusy] = useState(false);
 
@@ -40,8 +40,9 @@ export function ContinueInButton({ meetingId }: { meetingId: string }) {
   };
 
   return (
-    <Button variant="outline" size="icon-sm" disabled={busy} onClick={open} title={`Continue in ${name}`} aria-label={`Continue in ${name}`}>
+    <DropdownMenuItem disabled={busy} onClick={open}>
       <HandoffIcon icon={icon} Logo={Logo} />
-    </Button>
+      Continue in {name}
+    </DropdownMenuItem>
   );
 }
