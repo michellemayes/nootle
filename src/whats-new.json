@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "automation-cards",
+      "date": "2026-12-11",
+      "title": "Cleaner Automations cards",
+      "body": "Click a template or slash command anywhere on its card to edit it. Cards drop the Built-in tag and prompt preview, so names and what they do stand out.",
+      "prs": []
+    },
+    {
       "id": "settings-rows",
       "date": "2026-12-11",
       "title": "Settings that read at a glance",
