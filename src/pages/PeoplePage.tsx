@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Link, useSearchParams } from "react-router-dom";
@@ -6,6 +6,7 @@ import { GraduationCap, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
+import { SearchField } from "@/components/SearchField";
 import { LoadingState } from "@/components/LoadingState";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +21,7 @@ import type { CommitmentStatus, InsightWithActionItem, Meeting } from "@/types";
 import { ProGate } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
+import { SectionHeading } from "@/components/SectionHeading";
 
 interface Person {
   name: string;
@@ -51,6 +53,11 @@ export function PeoplePage() {
     searchParams.has("coach") ? "you" : null,
   );
   const [detail, setDetail] = useState<PersonDetail | null>(null);
+  const [query, setQuery] = useState("");
+  const visiblePeople = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? (people ?? []).filter((p) => p.name.toLowerCase().includes(q)) : (people ?? []);
+  }, [people, query]);
   const [coachEnabled] = useBooleanSetting(COACH_SETTING, false);
   const { pro } = usePlan();
   const trends = useCoachTrends(coachEnabled && pro);
@@ -126,57 +133,67 @@ export function PeoplePage() {
         <EmptyState
           icon={Users}
           title="No people yet"
-          description="Click a speaker's name in a meeting's transcript and give them their real name. They'll show up here with every meeting you've had together. Turn on Remember voices in Settings to have Nootle name them for you next time."
+          description="Name a speaker in any transcript and they'll show up here."
         />
       ) : (
         // Side by side when there's room; in a narrow window the list sits
         // above the details instead of squeezing them.
         <div className="flex min-h-0 flex-1 flex-col @2xl/main:flex-row">
-          <ScrollArea className="max-h-48 shrink-0 border-b @2xl/main:max-h-none @2xl/main:w-64 @2xl/main:border-r @2xl/main:border-b-0">
-            <ul className="p-2">
-              {coachEnabled && (
-                <li>
-                  <button
-                    onClick={() => setSelected("you")}
-                    className={cn(
-                      "w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted",
-                      showYou && "bg-muted",
-                    )}
-                  >
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <GraduationCap className="h-3.5 w-3.5 text-muted-foreground" />
-                      You
-                    </span>
-                    <p className="text-xs text-muted-foreground">Your coaching trends</p>
-                  </button>
-                </li>
-              )}
-              {people.map((p) => (
-                <li key={p.name}>
-                  <button
-                    onClick={() => setSelected(p)}
-                    className={cn(
-                      "w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted",
-                      person?.name === p.name && "bg-muted",
-                    )}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate font-medium">{p.name}</span>
-                      {p.open_action_items > 0 && (
-                        <Badge variant="secondary" size="sm">
-                          {p.open_action_items}
-                        </Badge>
+          <div className="flex max-h-60 shrink-0 flex-col border-b @2xl/main:max-h-none @2xl/main:w-64 @2xl/main:border-r @2xl/main:border-b-0">
+            {people.length > 0 && (
+              <div className="px-2 pt-2">
+                <SearchField size="sm" value={query} onChange={setQuery} placeholder="Search people" />
+              </div>
+            )}
+            <ScrollArea className="min-h-0 flex-1">
+              <ul className="p-2">
+                {coachEnabled && !query && (
+                  <li>
+                    <button
+                      onClick={() => setSelected("you")}
+                      className={cn(
+                        "w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted",
+                        showYou && "bg-muted",
                       )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {plural(p.meeting_count, "meeting")} · last{" "}
-                      {formatDate(p.last_met)}
-                    </p>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </ScrollArea>
+                    >
+                      <span className="flex items-center gap-1.5 font-medium">
+                        <GraduationCap className="h-3.5 w-3.5 text-muted-foreground" />
+                        You
+                      </span>
+                      <p className="text-xs text-muted-foreground">Your coaching trends</p>
+                    </button>
+                  </li>
+                )}
+                {query && visiblePeople.length === 0 && (
+                  <li className="px-3 py-2 text-sm text-muted-foreground">No one matches “{query}”</li>
+                )}
+                {visiblePeople.map((p) => (
+                  <li key={p.name}>
+                    <button
+                      onClick={() => setSelected(p)}
+                      className={cn(
+                        "w-full rounded-md px-3 py-2 text-left text-sm hover:bg-muted",
+                        person?.name === p.name && "bg-muted",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate font-medium">{p.name}</span>
+                        {p.open_action_items > 0 && (
+                          <Badge variant="secondary" size="sm">
+                            {p.open_action_items}
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {plural(p.meeting_count, "meeting")} · last{" "}
+                        {formatDate(p.last_met)}
+                      </p>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </ScrollArea>
+          </div>
           <ScrollArea className="min-h-0 flex-1">
             {showYou && (
               <ProGate feature="coach" className="m-6 max-w-3xl">
@@ -204,7 +221,7 @@ export function PeoplePage() {
                 </div>
                 {owed.length > 0 && (
                   <section>
-                    <h3 className="mb-2 text-sm font-medium">Open commitments</h3>
+                    <SectionHeading className="mb-2">Open commitments</SectionHeading>
                     <ProGate feature="commitments" compact>
                       <div className="space-y-2">
                         {owed.map((c) => (
@@ -215,7 +232,7 @@ export function PeoplePage() {
                   </section>
                 )}
                 <section>
-                  <h3 className="mb-2 text-sm font-medium">Action items</h3>
+                  <SectionHeading className="mb-2">Action items</SectionHeading>
                   {detail.action_items.length === 0 ? (
                     <p className="text-sm text-muted-foreground">Nothing assigned to them.</p>
                   ) : (
@@ -242,7 +259,7 @@ export function PeoplePage() {
                   )}
                 </section>
                 <section>
-                  <h3 className="mb-2 text-sm font-medium">Meetings</h3>
+                  <SectionHeading className="mb-2">Meetings</SectionHeading>
                   <ul className="divide-y">
                     {detail.meetings.map((m) => (
                       <li key={m.id}>

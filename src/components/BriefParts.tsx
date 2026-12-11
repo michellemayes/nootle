@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { SectionHeading } from "@/components/SectionHeading";
 
 export function BriefSection({
   icon,
@@ -16,10 +17,10 @@ export function BriefSection({
 }) {
   return (
     <section className={cn("space-y-1.5", className)}>
-      <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+      <SectionHeading variant="eyebrow" className="flex items-center gap-1.5">
         {icon}
         {title}
-      </h3>
+      </SectionHeading>
       {children}
     </section>
   );

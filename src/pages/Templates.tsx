@@ -1,3 +1,4 @@
+import { useSearchParams } from "react-router-dom";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,7 +64,8 @@ export function TemplatesPage() {
   const [recipeOutputFormat, setRecipeOutputFormat] = useState("markdown");
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [slashCommandError, setSlashCommandError] = useState("");
-  const [activeTab, setActiveTab] = useState("templates");
+  const [searchParams] = useSearchParams();
+  const [activeTab, setActiveTab] = useState(searchParams.get("tab") ?? "templates");
   const [deleteTemplateTarget, setDeleteTemplateTarget] = useState<Template | null>(null);
   const [deleteRecipeTarget, setDeleteRecipeTarget] = useState<Recipe | null>(null);
   const [workflowDialogOpen, setWorkflowDialogOpen] = useState(false);

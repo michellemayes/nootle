@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { Link, useNavigate } from "react-router-dom";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/SearchField";
 import { Select } from "@/components/ui/select";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { PageHeader } from "@/components/PageHeader";
@@ -16,7 +16,7 @@ import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useLinearTeams, useLinearProjects, useLinearSettings } from "@/hooks/useLinear";
 import type { InsightWithActionItem, InsightType, LinearTeam } from "@/types";
 import type { LucideIcon } from "lucide-react";
-import { CheckCheck, Handshake, Lightbulb, Search, Ticket, X } from "lucide-react";
+import { CheckCheck, Handshake, Lightbulb, Ticket, X } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ActionItemCheckbox } from "@/components/ActionItemCheckbox";
 import { CommitmentRow, isPending } from "@/components/CommitmentRow";
@@ -27,6 +27,7 @@ import { formatDate } from "@/lib/utils";
 import { insightIcon } from "@/lib/insightIcons";
 import { ProUpsell } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
+import { SectionHeading } from "@/components/SectionHeading";
 
 function ActionItemTicketButton({
   item,
@@ -288,7 +289,7 @@ function SectionHeader({
   return (
     <Toolbar className="pb-2">
       <Icon className="h-4 w-4 text-muted-foreground" />
-      <h2 className="text-base font-semibold">{title}</h2>
+      <SectionHeading as="h2">{title}</SectionHeading>
       <Badge variant="secondary" size="sm">{count}</Badge>
       {count > 1 && (
         <Button variant="ghost" size="xs" className="ml-auto text-muted-foreground" onClick={onClear}>
@@ -371,7 +372,7 @@ function CommitmentsSection(props: CommitmentFilters) {
     <section>
       <Toolbar className="pb-2">
         <Handshake className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-base font-semibold">Commitments</h2>
+        <SectionHeading as="h2">Commitments</SectionHeading>
       </Toolbar>
       <ProUpsell feature="commitments" compact />
     </section>
@@ -411,7 +412,7 @@ function CommitmentsList({ owner, status, search }: CommitmentFilters) {
     <section>
       <Toolbar className="pb-2">
         <Handshake className="h-4 w-4 text-muted-foreground" />
-        <h2 className="text-base font-semibold">Commitments</h2>
+        <SectionHeading as="h2">Commitments</SectionHeading>
         <Badge variant="secondary" size="sm">{pending.length}</Badge>
         <span className="ml-auto" />
         {!checksOn && (
@@ -521,15 +522,12 @@ export function InsightsDashboard() {
       />
 
       <Toolbar className="shrink-0 gap-3 px-6 pt-6">
-        <div className="relative min-w-48 flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search insights…"
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            className="pl-9"
-          />
-        </div>
+        <SearchField
+          value={search}
+          onChange={handleSearchChange}
+          placeholder="Search insights…"
+          className="min-w-48"
+        />
         <Select
           value={typeFilter ?? ""}
           onChange={(e) => setTypeFilter(e.target.value || undefined)}

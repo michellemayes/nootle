@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Input } from "@/components/ui/input";
+import { SearchField } from "@/components/SearchField";
 import { Badge } from "@/components/ui/badge";
 import { statusLabel, statusVariant, labelTextColor, isTypingTarget } from "@/lib/utils";
 import { formatMinutes, groupByDay, relativeWhen } from "@/lib/momentum";
@@ -44,7 +44,6 @@ import { LabelEditor } from "@/components/LabelEditor";
 import { toast } from "@/components/Toaster";
 import type { Meeting } from "@/types";
 import {
-  Search,
   Mic,
   MoreVertical,
   Pin,
@@ -55,6 +54,7 @@ import {
   Upload,
   X,
 } from "lucide-react";
+import { SectionHeading } from "@/components/SectionHeading";
 
 function formatDuration(start: string, end: string | null): string {
   if (!end) return "In progress";
@@ -290,25 +290,13 @@ export function MeetingLibrary() {
 
       {/* Search and filters */}
       <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            ref={searchRef}
-            placeholder="Search titles and transcripts…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                setSearch("");
-                e.currentTarget.blur();
-              }
-            }}
-            className="pl-9 pr-9"
-          />
-          {!search && (
-            <Kbd className="absolute right-3 top-1/2 -translate-y-1/2">/</Kbd>
-          )}
-        </div>
+        <SearchField
+          inputRef={searchRef}
+          value={search}
+          onChange={setSearch}
+          placeholder="Search titles and transcripts…"
+          hint={<Kbd>/</Kbd>}
+        />
         <Button
           variant={showArchived ? "secondary" : "outline"}
           size="icon"
@@ -413,13 +401,13 @@ export function MeetingLibrary() {
       ) : (
         groups.map((group) => (
         <section key={group.label} className="space-y-2">
-          <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          <SectionHeading as="h2" variant="eyebrow" className="flex items-center gap-1.5">
             {"pinned" in group && <Pin className="h-3 w-3" />}
             {group.label}
             <span className="ml-0.5 font-normal normal-case tracking-normal opacity-70">
               {group.meetings.length}
             </span>
-          </h2>
+          </SectionHeading>
       {viewMode === "grid" ? (
         <div className={`grid gap-4 ${isCompact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}`}>
           {group.meetings.map((meeting) => (

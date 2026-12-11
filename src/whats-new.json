@@ -2,6 +2,20 @@
   "skip": {},
   "entries": [
     {
+      "id": "empty-states",
+      "date": "2026-12-11",
+      "title": "Clearer empty screens",
+      "body": "Empty pages and tabs now share one look with a short title, and the Workflows tab links straight to setting one up. Headings across the app follow one type scale.",
+      "prs": []
+    },
+    {
+      "id": "people-search",
+      "date": "2026-12-11",
+      "title": "Search people",
+      "body": "Find anyone on the People page by name. Every search box now clears with Escape or its × button, and the audio player shows the recording's length right away instead of 00:00.",
+      "prs": []
+    },
+    {
       "id": "automation-cards",
       "date": "2026-12-11",
       "title": "Cleaner Automations cards",

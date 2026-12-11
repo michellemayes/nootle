@@ -124,6 +124,7 @@ import {
 } from "lucide-react";
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { useWorkflows, useWorkflowRuns } from "@/hooks/useWorkflows";
+import { SectionHeading } from "@/components/SectionHeading";
 
 function parseResultMessage(json: string | null): string | null {
   if (!json) return null;
@@ -577,11 +578,8 @@ function InsightsPanel({
           <EmptyState
             icon={Lightbulb}
             size="panel"
-            description={
-              noProviders
-                ? "Add an AI provider in Settings to extract insights."
-                : "No insights yet. Choose a model in the sidebar, then extract insights."
-            }
+            title="No insights yet"
+            description={noProviders ? "Add an AI provider in Settings first." : undefined}
           />
         ) : (
           <div className="space-y-6 p-5">
@@ -844,7 +842,7 @@ function NotesPanel({
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <StickyNote className="h-3.5 w-3.5 text-highlight" />
-          <h3 className="text-sm font-semibold">Quick notes</h3>
+          <SectionHeading>Quick notes</SectionHeading>
         </div>
         <div className="space-y-1.5">
           {scratchNotes.map((note) => (
@@ -1278,6 +1276,7 @@ export function MeetingDetail() {
   // Stream the recording straight from disk; the webview fetches ranges on
   // demand instead of the whole WAV crossing IPC as base64.
   const audioSrc = meeting?.audio_path ? convertFileSrc(meeting.audio_path) : null;
+  const transcriptSeconds = segments.length ? segments[segments.length - 1].end_ms / 1000 : 0;
   const audioMissing = audioSrc !== null && failedAudioSrc === audioSrc;
 
   useEffect(() => {
@@ -1673,7 +1672,7 @@ export function MeetingDetail() {
             >
               <div className="flex flex-1 flex-col overflow-hidden">
                 <div className="flex items-center justify-between px-5 border-b h-12">
-                  <h2 className="text-sm font-semibold">Transcript</h2>
+                  <SectionHeading as="h2">Transcript</SectionHeading>
                   <div className="flex items-center gap-1">
                     <Button
                       variant="ghost"
@@ -2001,16 +2000,17 @@ export function MeetingDetail() {
                 {summaries.length === 0 ? (
                   (() => {
                     const empty = generating
-                      ? { icon: Sparkles, text: "Generating summary…" }
+                      ? { icon: Sparkles, title: "Generating summary…" }
                       : processing
-                        ? { icon: Sparkles, text: "Finishing the transcript…" }
+                        ? { icon: Sparkles, title: "Finishing the transcript…" }
                         : generateError
-                          ? { icon: AlertTriangle, text: generateError }
-                          : { icon: FileText, text: "No summaries yet. Pick a template above and generate one." };
+                          ? { icon: AlertTriangle, title: "Couldn't summarize", text: generateError }
+                          : { icon: FileText, title: "No summary yet" };
                     return (
                       <EmptyState
                         icon={empty.icon}
                         size="panel"
+                        title={empty.title}
                         description={empty.text}
                         action={
                           generating ? (
@@ -2135,23 +2135,23 @@ export function MeetingDetail() {
             <TabsContent value="workflows" className="flex flex-1 flex-col mt-0">
               <ScrollArea className="flex-1">
                 <div className="p-5 space-y-3">
-                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2 mb-3">
-                    <Zap className="h-4 w-4" />
-                    Workflow runs
-                  </h3>
+                  {runs.length > 0 && (
+                    <SectionHeading className="flex items-center gap-2 mb-3">
+                      <Zap className="h-4 w-4" />
+                      Workflow runs
+                    </SectionHeading>
+                  )}
                   {runs.length === 0 ? (
-                    <div className="space-y-2 text-sm text-muted-foreground">
-                      <p>No workflow runs yet.</p>
-                      <p>
-                        Set up workflows under{" "}
-                        <Link to="/templates" className="text-primary underline-offset-2 hover:underline">
-                          Automations &rarr; Workflows
-                        </Link>{" "}
-                        and turn them on. Enabled workflows appear in the{" "}
-                        <span className="font-medium">Run</span> menu at the top
-                        of this page.
-                      </p>
-                    </div>
+                    <EmptyState
+                      size="panel"
+                      icon={Zap}
+                      title="No workflow runs yet"
+                      action={
+                        <Button asChild variant="outline" size="sm">
+                          <Link to="/templates?tab=post-meeting">Set up workflows</Link>
+                        </Button>
+                      }
+                    />
                   ) : (
                     runs.map((run) => {
                       const output = parseResultOutput(run.result_json);
@@ -2240,6 +2240,7 @@ export function MeetingDetail() {
             showBar={!isCompact}
             disabled={!audioSrc}
             markers={annotationMarkers}
+            fallbackDuration={transcriptSeconds}
           />
         )}
       </PaneFooter>

@@ -2,6 +2,7 @@ import { Images } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { SnapshotTile, useSnapshotLightbox } from "@/components/SnapshotLightbox";
 import type { Snapshot } from "@/types";
+import { SectionHeading } from "@/components/SectionHeading";
 
 /** Snapshots of shared screens, shown at the bottom of a meeting's notes. */
 export function SnapshotsSection({
@@ -19,7 +20,7 @@ export function SnapshotsSection({
     <div className="space-y-2">
       <div className="flex items-center gap-2">
         <Images className="h-3.5 w-3.5 text-muted-foreground" />
-        <h3 className="text-sm font-semibold">Snapshots</h3>
+        <SectionHeading>Snapshots</SectionHeading>
         <Badge variant="secondary" size="sm">
           {snapshots.length}
         </Badge>

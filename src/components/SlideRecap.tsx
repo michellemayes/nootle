@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn, formatMs } from "@/lib/utils";
 import type { Slide } from "@/types";
+import { SectionHeading } from "@/components/SectionHeading";
 
 function slideWindow(slide: Slide) {
   return `${formatMs(slide.offset_ms)}–${formatMs(slide.end_ms)}`;
@@ -113,7 +114,7 @@ export function SlideRecapSection({
     <section className="space-y-3">
       <div className="flex items-center gap-2">
         <Presentation className="h-3.5 w-3.5 text-muted-foreground" />
-        <h3 className="text-sm font-semibold">Slide recap</h3>
+        <SectionHeading>Slide recap</SectionHeading>
         <Badge variant="secondary" size="sm">
           {slides.length}
         </Badge>

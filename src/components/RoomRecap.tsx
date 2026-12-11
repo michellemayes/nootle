@@ -10,6 +10,7 @@ import { AudioPlayerControls, playheadIndex, useFollowPlayback, useIsPlaying } f
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { cn, formatMs } from "@/lib/utils";
 import type { AudioRecap, RoomAnswer } from "@/types";
+import { SectionHeading } from "@/components/SectionHeading";
 
 /** Plays `audio` and pauses every other player on the page (the meeting's
  * recording, the recap, the last answer), so two never talk over each other. */
@@ -243,7 +244,7 @@ export function RoomRecap({
           </ScrollArea>
 
           <div className="shrink-0 space-y-2 border-t px-5 py-4">
-            <h3 className="text-sm font-semibold">Ask the room</h3>
+            <SectionHeading>Ask the room</SectionHeading>
             <p className="text-xs text-muted-foreground">
               Ask anything about the meeting and hear the answer in the voice of whoever it comes from.
             </p>
