@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Bug Fixes
+
+- Keep the player clock and Knowledge sources readable in narrow windows (#315) ([7b8ffa1](https://github.com/michellemayes/nootle/commit/7b8ffa1b9cbafa7ca5ae5b571437d6e565f12103))
+
+## [0.68.0] - 2026-12-11
+
+### Features
+
+- Add People search, one search field, heading scale and empty states (#314) ([f2eaef3](https://github.com/michellemayes/nootle/commit/f2eaef3096f743bf411917a020642821b41086b5))
+
 ## [0.67.0] - 2026-12-11
 
 ### Features
