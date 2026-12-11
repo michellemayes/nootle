@@ -119,7 +119,6 @@ export function PeoplePage() {
     <div className="flex flex-1 flex-col overflow-hidden">
       <PageHeader
         title="People"
-        description="Everyone you've named in a transcript, and what you've discussed"
       />
       {people === null ? (
         <LoadingState message="Loading people…" />

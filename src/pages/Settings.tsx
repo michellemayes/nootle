@@ -1249,7 +1249,6 @@ export function SettingsPage() {
       >
         <PageHeader
           title="Settings"
-          description="Preferences, AI providers, integrations, and local models"
           tabs={
             <TabsList>
               <TabsTrigger value="general">General</TabsTrigger>

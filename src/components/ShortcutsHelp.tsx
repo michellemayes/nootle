@@ -16,6 +16,7 @@ const SECTIONS: { title: string; shortcuts: { keys: string[]; label: string }[] 
     title: "Anywhere",
     shortcuts: [
       { keys: ["⌘", "K"], label: "Command palette" },
+      { keys: ["⌘", "J"], label: "Ask across meetings" },
       { keys: ["⌘", "N"], label: "Start recording" },
       { keys: ["⌘", `1–${navItems.length}`], label: "Jump to a page" },
       { keys: ["⌘", ","], label: "Settings" },

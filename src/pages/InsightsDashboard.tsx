@@ -518,7 +518,6 @@ export function InsightsDashboard() {
     <div className="flex flex-1 flex-col overflow-hidden">
       <PageHeader
         title="Insights"
-        description="Commitments, action items, decisions, and key moments from your meetings"
       />
 
       <Toolbar className="shrink-0 gap-3 px-6 pt-6">

@@ -49,7 +49,6 @@ export function HelpPage() {
       <Tabs defaultValue="getting-started" className="flex flex-1 flex-col gap-0 overflow-hidden">
         <PageHeader
           title="Help"
-          description="Setup guides, integrations, and troubleshooting"
           tabs={
             <TabsList>
               {tabs.map((tab) => (

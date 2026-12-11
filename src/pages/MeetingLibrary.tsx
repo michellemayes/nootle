@@ -258,7 +258,6 @@ export function MeetingLibrary() {
     <div className="flex flex-1 flex-col overflow-hidden">
       <PageHeader
         title="Meetings"
-        description="Recorded meetings, transcripts, and summaries"
         actions={
           <Button
             variant="outline"

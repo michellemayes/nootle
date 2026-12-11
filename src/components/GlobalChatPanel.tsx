@@ -11,10 +11,9 @@ import { Separator } from "@/components/ui/separator";
 import { useGlobalChat } from "@/hooks/useGlobalChat";
 import { useLabels } from "@/hooks/useLabels";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
-import { X, MessageSquare, GripHorizontal } from "lucide-react";
+import { X, GripHorizontal, RotateCcw } from "lucide-react";
 import { SourceCitation } from "@/components/SourceCitation";
 import { useCompactMode } from "@/contexts/CompactModeContext";
-import { useChatButtonHidden } from "@/hooks/useChatButton";
 
 const DATE_PRESETS = [
   { label: "Last 7 days", days: 7 },
@@ -22,6 +21,13 @@ const DATE_PRESETS = [
   { label: "Last 90 days", days: 90 },
   { label: "All time", days: null },
 ] as const;
+
+const TOGGLE_EVENT = "nootle:toggle-global-chat";
+
+/** Opens (or closes) the Ask across meetings panel from anywhere: the sidebar, ⌘J. */
+export function toggleGlobalChat() {
+  window.dispatchEvent(new Event(TOGGLE_EVENT));
+}
 
 export function GlobalChatPanel() {
   const [open, setOpen] = useState(false);
@@ -41,9 +47,7 @@ export function GlobalChatPanel() {
   const navigate = useNavigate();
   const location = useLocation();
   const onChatPage = location.pathname === "/chat";
-  // Meeting detail page has an audio player pinned to the bottom; lift the
-  // chat bubble so it doesn't sit on top of the timestamp readout.
-  const onMeetingPage = location.pathname.startsWith("/meeting/");
+  const { isCompact } = useCompactMode();
 
   const [input, setInput] = useState("");
   const [selectedLabel, setSelectedLabel] = useState(""); // "" = all
@@ -57,6 +61,26 @@ export function GlobalChatPanel() {
   useEffect(() => {
     if (open) refreshEmbeddingStatus();
   }, [open, refreshEmbeddingStatus]);
+
+  // The floating panel needs room beside the page; in a narrow window, and on
+  // the Chat page itself, the full Chat page is the place to ask.
+  useEffect(() => {
+    const toggle = () => {
+      if (onChatPage || isCompact) navigate("/chat");
+      else setOpen((v) => !v);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.altKey || e.ctrlKey || e.shiftKey || e.key.toLowerCase() !== "j") return;
+      e.preventDefault();
+      toggle();
+    };
+    window.addEventListener(TOGGLE_EVENT, toggle);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener(TOGGLE_EVENT, toggle);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [onChatPage, isCompact, navigate]);
 
   // Dragging state – use right/bottom offsets so framer-motion's transform doesn't conflict
   const [offset, setOffset] = useState({ right: 24, bottom: 24 });
@@ -141,200 +165,159 @@ export function GlobalChatPanel() {
     embeddingStatus.model_available &&
     embeddingStatus.embedded < embeddingStatus.total;
 
-  const { isCompact } = useCompactMode();
-  const buttonHidden = useChatButtonHidden();
-
   if (onChatPage || isCompact) return null;
 
   return (
-    <>
-      {/* Floating Action Button */}
-      <AnimatePresence initial={false}>
-        {!open && !buttonHidden && (
-          <motion.button
-            initial={{ scale: 0 }}
-            animate={{ scale: 1 }}
-            exit={{ scale: 0 }}
-            onClick={() => setOpen(true)}
-            className={`fixed right-6 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg hover:shadow-xl transition-shadow ${onMeetingPage ? "bottom-24" : "bottom-6"}`}
-            title="Ask across meetings"
-            aria-label="Ask across meetings"
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.95 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.95 }}
+          transition={{ type: "spring", damping: 25, stiffness: 300 }}
+          style={{
+            right: offset.right,
+            bottom: offset.bottom,
+          }}
+          className="fixed z-50 flex h-[600px] max-h-[calc(100vh-3rem)] w-[400px] max-w-[calc(100vw-3rem)] flex-col rounded-xl border bg-background shadow-2xl"
+        >
+          {/* Header */}
+          <div
+            onMouseDown={handleDragStart}
+            className="flex items-center justify-between px-4 py-3 border-b cursor-grab active:cursor-grabbing select-none"
           >
-            <MessageSquare className="h-5 w-5" />
-          </motion.button>
-        )}
-      </AnimatePresence>
-
-      {/* Chat Panel */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            style={{
-              right: offset.right,
-              bottom: offset.bottom,
-            }}
-            className="fixed z-50 flex h-[600px] max-h-[calc(100vh-3rem)] w-[400px] max-w-[calc(100vw-3rem)] flex-col rounded-xl border bg-background shadow-2xl"
-          >
-            {/* Header */}
-            <div
-              onMouseDown={handleDragStart}
-              className="flex items-center justify-between px-4 py-3 border-b cursor-grab active:cursor-grabbing select-none"
-            >
-              <div className="flex items-center gap-2">
-                <GripHorizontal className="h-4 w-4 text-muted-foreground" />
-                <h3 className="font-semibold text-sm">
-                  Ask across meetings
-                </h3>
-              </div>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onMouseDown={(e) => e.stopPropagation()}
-                onClick={() => setOpen(false)}
-                aria-label="Close chat"
-              >
-                <X className="h-4 w-4" />
-              </Button>
+            <div className="flex items-center gap-2">
+              <GripHorizontal className="h-4 w-4 text-muted-foreground" />
+              <h3 className="font-semibold text-sm">
+                Ask across meetings
+              </h3>
             </div>
-
-            {/* Filters */}
-            <div className="flex flex-col gap-2 px-4 py-2 border-b">
-              <div className="flex items-center gap-2">
-                <Select
-                  size="xs"
-                  containerClassName="flex-1"
-                  value={selectedLabel}
-                  onChange={(e) => handleLabelChange(e.target.value)}
-                  aria-label="Filter by label"
-                >
-                  <option value="">All labels</option>
-                  {labels.map((label) => (
-                    <option key={label.id} value={label.id}>
-                      {label.name}
-                    </option>
-                  ))}
-                </Select>
-                <Select
-                  size="xs"
-                  value={selectedDatePreset}
-                  onChange={(e) =>
-                    handleDatePresetChange(Number(e.target.value))
-                  }
-                  aria-label="Filter by date range"
-                >
-                  {DATE_PRESETS.map((preset, i) => (
-                    <option key={i} value={i}>
-                      {preset.label}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              {embeddingStatus && (
-                <div className="flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">
-                    {embeddingStatus.embedded} of {embeddingStatus.total}{" "}
-                    meetings indexed
-                  </p>
-                  {!modelNotReady && needsBackfill && (
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      onClick={handleEmbedAll}
-                      disabled={embedding}
-                    >
-                      {embedding ? "Indexing…" : `Index ${embeddingStatus.total - embeddingStatus.embedded} meetings`}
-                    </Button>
-                  )}
-                </div>
+            <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()}>
+              {messages.length > 0 && (
+                <Button variant="ghost" size="icon-sm" onClick={clearMessages} title="Clear conversation">
+                  <RotateCcw />
+                </Button>
               )}
-            </div>
-
-            {/* Messages */}
-            <ScrollArea className="flex-1" viewportRef={scrollRef}>
-              <div className="flex flex-col gap-3 p-4">
-                {modelNotReady && (
-                  <p className="rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
-                    Download the search model in Settings → Models to search
-                    across meetings.
-                  </p>
-                )}
-
-                {messages.length === 0 && !modelNotReady && (
-                  <SuggestedPrompts
-                    intro="Ask a question across all of your meetings."
-                    prompts={LIBRARY_PROMPTS}
-                    onPick={(prompt) => handleSend(prompt)}
-                    disabled={loading}
-                  />
-                )}
-
-                {messages.map((msg, i) => (
-                  <ChatMessage
-                    key={i}
-                    role={msg.role}
-                    content={msg.content}
-                    actions={msg.actions}
-                    footer={
-                      msg.sources && msg.sources.length > 0 && (
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {msg.sources.map((source, j) => (
-                            <SourceCitation
-                              key={j}
-                              source={source}
-                              onOpenMeeting={(path) => {
-                                setOpen(false);
-                                navigate(path);
-                              }}
-                            />
-                          ))}
-                        </div>
-                      )
-                    }
-                  />
-                ))}
-
-                {loading && <ChatThinking />}
-
-                {error && (
-                  <p className="text-xs text-destructive text-center">
-                    {error}
-                  </p>
-                )}
-                <div ref={sentinelRef} />
-              </div>
-            </ScrollArea>
-
-            <Separator />
-
-            {/* Input */}
-            <ChatComposer
-              className="p-3"
-              placeholder="Ask about your meetings and documents…"
-              value={input}
-              onChange={setInput}
-              onSend={() => handleSend()}
-              disabled={loading || !!modelNotReady}
-            />
-
-            {/* Clear button */}
-            <div className="px-3 pb-3">
-              <Button
-                variant="ghost"
-                size="xs"
-                className="w-full text-muted-foreground"
-                onClick={clearMessages}
-              >
-                Clear conversation
+              <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)} title="Close (⌘J)">
+                <X />
               </Button>
             </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+          </div>
+
+          {/* Filters */}
+          <div className="flex flex-col gap-2 px-4 py-2 border-b">
+            <div className="flex items-center gap-2">
+              <Select
+                size="xs"
+                containerClassName="flex-1"
+                value={selectedLabel}
+                onChange={(e) => handleLabelChange(e.target.value)}
+                aria-label="Filter by label"
+              >
+                <option value="">All labels</option>
+                {labels.map((label) => (
+                  <option key={label.id} value={label.id}>
+                    {label.name}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                size="xs"
+                value={selectedDatePreset}
+                onChange={(e) =>
+                  handleDatePresetChange(Number(e.target.value))
+                }
+                aria-label="Filter by date range"
+              >
+                {DATE_PRESETS.map((preset, i) => (
+                  <option key={i} value={i}>
+                    {preset.label}
+                  </option>
+                ))}
+              </Select>
+            </div>
+
+            {needsBackfill && (
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-muted-foreground">
+                  {embeddingStatus.embedded} of {embeddingStatus.total} meetings indexed
+                </p>
+                <Button variant="outline" size="xs" onClick={handleEmbedAll} disabled={embedding}>
+                  {embedding ? "Indexing…" : `Index ${embeddingStatus.total - embeddingStatus.embedded} meetings`}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Messages */}
+          <ScrollArea className="flex-1" viewportRef={scrollRef}>
+            <div className="flex flex-col gap-3 p-4">
+              {modelNotReady && (
+                <p className="rounded-lg bg-muted p-4 text-center text-sm text-muted-foreground">
+                  Download the search model in Settings → Models to search
+                  across meetings.
+                </p>
+              )}
+
+              {messages.length === 0 && !modelNotReady && (
+                <SuggestedPrompts
+                  intro="Ask a question across all of your meetings."
+                  prompts={LIBRARY_PROMPTS}
+                  onPick={(prompt) => handleSend(prompt)}
+                  disabled={loading}
+                />
+              )}
+
+              {messages.map((msg, i) => (
+                <ChatMessage
+                  key={i}
+                  role={msg.role}
+                  content={msg.content}
+                  actions={msg.actions}
+                  footer={
+                    msg.sources && msg.sources.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {msg.sources.map((source, j) => (
+                          <SourceCitation
+                            key={j}
+                            source={source}
+                            onOpenMeeting={(path) => {
+                              setOpen(false);
+                              navigate(path);
+                            }}
+                          />
+                        ))}
+                      </div>
+                    )
+                  }
+                />
+              ))}
+
+              {loading && <ChatThinking />}
+
+              {error && (
+                <p className="text-xs text-destructive text-center">
+                  {error}
+                </p>
+              )}
+              <div ref={sentinelRef} />
+            </div>
+          </ScrollArea>
+
+          <Separator />
+
+          {/* Input */}
+          <ChatComposer
+            className="p-3"
+            placeholder="Ask about your meetings and documents…"
+            value={input}
+            onChange={setInput}
+            onSend={() => handleSend()}
+            disabled={loading || !!modelNotReady}
+          />
+
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -5,6 +5,7 @@
  *   pnpm check:layout                 # every page at every size
  *   pnpm check:layout --shots out/    # also save a screenshot of each
  *   pnpm check:layout --only /chat    # just the pages whose name or route contains "/chat"
+ *   pnpm check:layout --shots out/ --theme dark --sizes default,narrow --scale 2   # PR screenshots
  *
  * It boots the real frontend against the demo library (see app.mjs) and, for
  * each page and window size, fails on content you can't fully see or reach:
@@ -134,7 +135,7 @@ const PAGES = [
     route: "/",
     ready: "text=Design Review — Onboarding Flow",
     async prepare(page) {
-      const open = page.getByRole("button", { name: "Ask across meetings" });
+      const open = page.getByRole("button", { name: "Ask anything" });
       if (await open.isVisible()) await open.click();
     },
   },
@@ -384,8 +385,8 @@ function shotPath(dir, pageSpec, viewport) {
 }
 
 /** Opens every page at one window size and returns what it found, in page order. */
-async function checkViewport(browser, viewport, pages, shotsDir) {
-  const context = await newDemoContext(browser, { theme: "light", viewport, scale: 1 });
+async function checkViewport(browser, viewport, pages, shotsDir, { theme = "light", scale = 1 } = {}) {
+  const context = await newDemoContext(browser, { theme, viewport, scale });
   if (viewport.longNames) await context.addInitScript(addLongNames);
   const results = [];
   for (const pageSpec of pages) {
@@ -414,6 +415,9 @@ async function main() {
   const args = process.argv.slice(2);
   const shotsDir = args.includes("--shots") ? args[args.indexOf("--shots") + 1] : null;
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
+  const theme = args.includes("--theme") ? args[args.indexOf("--theme") + 1] : "light";
+  const scale = args.includes("--scale") ? Number(args[args.indexOf("--scale") + 1]) : 1;
+  const sizes = args.includes("--sizes") ? args[args.indexOf("--sizes") + 1].split(",") : null;
   if (shotsDir) await mkdir(shotsDir, { recursive: true });
   const pages = PAGES.filter((p) => !only || (p.name ?? p.route).includes(only));
 
@@ -421,8 +425,12 @@ async function main() {
   let results;
   try {
     // Each size gets its own browser context, so they run side by side.
-    const viewports = process.env.CI ? VIEWPORTS : [...VIEWPORTS, LONG_NAMES_VIEWPORT];
-    results = (await Promise.all(viewports.map((v) => checkViewport(browser, v, pages, shotsDir)))).flat();
+    const viewports = (process.env.CI ? VIEWPORTS : [...VIEWPORTS, LONG_NAMES_VIEWPORT]).filter(
+      (v) => !sizes || sizes.includes(v.name),
+    );
+    results = (
+      await Promise.all(viewports.map((v) => checkViewport(browser, v, pages, shotsDir, { theme, scale })))
+    ).flat();
   } finally {
     await browser.close();
     server?.kill();

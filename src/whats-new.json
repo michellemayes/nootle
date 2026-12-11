@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "ask-anything-sidebar",
+      "date": "2026-12-11",
+      "title": "Ask anything from the sidebar",
+      "body": "The chat bubble that covered the corner of every page is gone. Ask across meetings from Ask anything in the sidebar, or press ⌘J anywhere.",
+      "prs": []
+    },
+    {
       "id": "year-commitments-kept",
       "date": "2026-12-11",
       "title": "See who kept their commitments this year",
