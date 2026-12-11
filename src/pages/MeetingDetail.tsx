@@ -27,10 +27,20 @@ import { Markdown, SafeLink } from "@/components/Markdown";
 import type { Components } from "react-markdown";
 import { NotesEditor } from "@/components/NotesEditor";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
-import { ExportMenu } from "@/components/ExportMenu";
+import { ExportSubmenu } from "@/components/ExportMenu";
 import { ShareMenu } from "@/components/ShareMenu";
 import { Toolbar } from "@/components/Toolbar";
-import { ContinueInButton } from "@/components/ContinueInButton";
+import { ContinueInMenuItem } from "@/components/ContinueInMenuItem";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useMeeting, updateMeetingTitle } from "@/hooks/useMeetings";
 import { useTranscript } from "@/hooks/useTranscripts";
 import { useSummaries } from "@/hooks/useSummaries";
@@ -45,7 +55,7 @@ import { useScratchPad } from "@/hooks/useScratchPad";
 import { useNoteSuggestions } from "@/hooks/useNoteSuggestions";
 import { useAnnotations } from "@/hooks/useAnnotations";
 import { useTranslations } from "@/hooks/useTranslations";
-import { TranslateMenu } from "@/components/TranslateMenu";
+import { TranslateSubmenu } from "@/components/TranslateMenu";
 import { useSnapshots } from "@/hooks/useSnapshots";
 import { SpeakerName } from "@/components/SpeakerName";
 import { SpeakerReview } from "@/components/SpeakerReview";
@@ -55,7 +65,7 @@ import { useSlides } from "@/hooks/useSlides";
 import { SlideCitation, SlideDialog, SlideRecapSection } from "@/components/SlideRecap";
 import { citedSlide, linkSlideCitations } from "@/lib/slides";
 import { RoomRecap } from "@/components/RoomRecap";
-import { ProBadge, ProGate, ProLockedButton } from "@/components/ProGate";
+import { ProBadge, ProGate, ProLockedMenuItem } from "@/components/ProGate";
 import { usePlan, useProAction } from "@/hooks/usePlan";
 import { emailSignature } from "@/lib/plan";
 import { toast } from "@/components/Toaster";
@@ -84,6 +94,7 @@ import {
   ArrowLeft,
   AudioLines,
   Loader2,
+  MoreHorizontal,
   BarChart3,
   BookA,
   Check,
@@ -111,7 +122,6 @@ import {
   Zap,
   Languages,
 } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { useWorkflows, useWorkflowRuns } from "@/hooks/useWorkflows";
 
@@ -941,7 +951,11 @@ function NotesPanel({
   );
 }
 
-function RunWorkflowMenu({
+/**
+ * Starts workflows on this meeting and tracks which are running. It lives in
+ * the page rather than the menu, which unmounts each time it closes.
+ */
+function useWorkflowLauncher({
   meetingId,
   workflows,
   runs,
@@ -957,24 +971,20 @@ function RunWorkflowMenu({
   onViewRuns: () => void;
 }) {
   const { selectedProvider, selectedModel } = useGlobalLLMSelection();
-  const [open, setOpen] = useState(false);
-  // Workflows started from this menu. The backend only records a run once
+  // Workflows started from the menu. The backend only records a run once
   // any summary it needs is generated, so the run list alone can't show it.
   const [startingIds, setStartingIds] = useState<Set<string>>(() => new Set());
 
-  const enabledWorkflows = workflows.filter((w) => w.is_enabled);
-  if (enabledWorkflows.length === 0) return null;
-
-  const items = enabledWorkflows.map((w) => {
-    const recentRun = runs.find((r) => r.workflow_id === w.id);
-    const isRunning =
-      startingIds.has(w.id) || recentRun?.status === "running" || recentRun?.status === "pending";
-    return { workflow: w, status: recentRun?.status, isRunning };
-  });
-  const anyRunning = items.some((i) => i.isRunning);
+  const items = workflows
+    .filter((w) => w.is_enabled)
+    .map((w) => {
+      const recentRun = runs.find((r) => r.workflow_id === w.id);
+      const isRunning =
+        startingIds.has(w.id) || recentRun?.status === "running" || recentRun?.status === "pending";
+      return { workflow: w, status: recentRun?.status, isRunning };
+    });
 
   const run = async (workflow: Workflow) => {
-    setOpen(false);
     setStartingIds((prev) => new Set(prev).add(workflow.id));
     toast(`Running "${workflow.name}"…`);
     let error: string | null = null;
@@ -1001,63 +1011,51 @@ function RunWorkflowMenu({
     await refreshRuns();
   };
 
+  return { items, anyRunning: items.some((i) => i.isRunning), run };
+}
+
+function WorkflowsSubmenu({ launcher }: { launcher: ReturnType<typeof useWorkflowLauncher> }) {
+  const { pro } = usePlan();
+  if (launcher.items.length === 0) return null;
+  if (!pro) return <ProLockedMenuItem feature="workflows" icon={Zap} />;
   return (
-    <ProGate feature="workflows" fallback={<ProLockedButton feature="workflows" icon={Zap} />}>
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-0.5 px-2"
-            title={anyRunning ? "Running a workflow…" : "Run a workflow"}
-            aria-label="Run a workflow"
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        {launcher.anyRunning ? <RotateCw className="animate-spin" /> : <Zap />}
+        Run workflow
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="w-72">
+        {launcher.items.map(({ workflow: w, status, isRunning }) => (
+          <DropdownMenuItem
+            key={w.id}
+            disabled={isRunning}
+            onClick={() => launcher.run(w)}
+            title={w.description || w.name}
+            className="items-start"
           >
-            {anyRunning ? (
-              <RotateCw className="h-4 w-4 animate-spin" />
-            ) : (
-              <Zap className="h-4 w-4" />
-            )}
-            <ChevronDown className="h-3 w-3 opacity-60" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="end" className="w-72 p-1.5">
-          <div className="space-y-0.5">
-            {items.map(({ workflow: w, status, isRunning }) => (
-              <button
-                key={w.id}
-                type="button"
-                disabled={isRunning}
-                onClick={() => run(w)}
-                className="w-full text-left rounded-md px-2.5 py-2 text-sm hover:bg-accent disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-start gap-2"
-                title={w.description || w.name}
-              >
-                <span className="flex h-5 w-5 shrink-0 items-center justify-center text-base leading-none">
-                  {isRunning ? (
-                    <RotateCw className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
-                  ) : status === "completed" ? (
-                    <Check className="h-3.5 w-3.5 text-success-foreground" />
-                  ) : status === "failed" ? (
-                    <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
-                  ) : w.icon ? (
-                    <span>{w.icon}</span>
-                  ) : (
-                    <Zap className="h-3.5 w-3.5 text-muted-foreground" />
-                  )}
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block font-medium leading-tight">{w.name}</span>
-                  {w.description && (
-                    <span className="block text-xs text-muted-foreground line-clamp-2 mt-0.5">
-                      {w.description}
-                    </span>
-                  )}
-                </span>
-              </button>
-            ))}
-          </div>
-        </PopoverContent>
-      </Popover>
-    </ProGate>
+            <span className="flex size-5 shrink-0 items-center justify-center text-base leading-none">
+              {isRunning ? (
+                <RotateCw className="animate-spin text-muted-foreground" />
+              ) : status === "completed" ? (
+                <Check className="text-success-foreground" />
+              ) : status === "failed" ? (
+                <AlertTriangle className="text-destructive" />
+              ) : w.icon ? (
+                <span>{w.icon}</span>
+              ) : (
+                <Zap className="text-muted-foreground" />
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium leading-tight">{w.name}</span>
+              {w.description && (
+                <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{w.description}</span>
+              )}
+            </span>
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
   );
 }
 
@@ -1154,6 +1152,15 @@ export function MeetingDetail() {
   const { projects: linearProjects } = useLinearProjects(linearTeamId);
   const { workflows, runWorkflow } = useWorkflows();
   const { runs, refresh: refreshRuns } = useWorkflowRuns(id);
+  const { pro } = usePlan();
+  const workflowLauncher = useWorkflowLauncher({
+    meetingId: id!,
+    workflows,
+    runs,
+    runWorkflow,
+    refreshRuns,
+    onViewRuns: () => setDetailTab("workflows"),
+  });
   const [detailTab, setDetailTab] = useState("summaries");
   const [chatOpen, setChatOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
@@ -1554,20 +1561,19 @@ export function MeetingDetail() {
     <div className="relative flex flex-1 min-h-0 overflow-hidden">
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
       {/* Header */}
-      <div className="shrink-0 flex flex-wrap items-center justify-between gap-4 border-b px-6 py-4">
-        <div className="flex min-w-0 flex-1 basis-64 items-center gap-3">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="shrink-0"
-            onClick={() => navigate("/")}
-            title="Back to meetings"
-            aria-label="Back to meetings"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Button>
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
+      <div className="shrink-0 border-b px-6 py-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+          <div className="flex min-w-0 flex-1 basis-64 items-start gap-2">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="-ml-2 shrink-0 text-muted-foreground"
+              onClick={() => navigate("/")}
+              title="Back to meetings"
+            >
+              <ArrowLeft />
+            </Button>
+            <div className="min-w-0 flex-1">
               {editingTitle ? (
                 <Input
                   value={titleDraft}
@@ -1577,77 +1583,84 @@ export function MeetingDetail() {
                     if (e.key === "Enter") handleTitleSave();
                     if (e.key === "Escape") setEditingTitle(false);
                   }}
-                  className="text-xl font-bold h-auto py-0 border-none bg-transparent"
+                  aria-label="Meeting title"
+                  className="h-8 border-none bg-transparent px-0 py-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent"
                   autoFocus
                 />
               ) : (
                 <h1
-                  className="text-xl font-bold cursor-pointer group/title flex min-w-0 items-center gap-2 hover:text-muted-foreground transition-colors"
-                  title={meeting.title}
+                  className="group/title flex min-h-8 min-w-0 cursor-text items-center gap-2 text-xl font-semibold tracking-tight"
+                  title="Rename"
                   onClick={() => {
                     setTitleDraft(meeting.title);
                     setEditingTitle(true);
                   }}
                 >
                   <span className="line-clamp-2 break-words">{meeting.title}</span>
-                  <Pencil className="h-3.5 w-3.5 shrink-0 opacity-0 group-hover/title:opacity-50 transition-opacity" />
+                  <Pencil className="size-3.5 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover/title:opacity-100" />
                 </h1>
               )}
-            </div>
-            <div className="flex flex-wrap items-center gap-x-2">
-              <p className="text-sm text-muted-foreground whitespace-nowrap">
-                {formatDate(meeting.start_time, "long")}
-              </p>
-              <Badge variant={statusVariant(meeting.status)} size="sm">
-                {statusLabel(meeting.status)}
-              </Badge>
-            </div>
-            <div className="mt-1.5">
-            <LabelEditor
-              meetingId={meeting.id}
-              meetingLabels={meetingLabels}
-              allLabels={allLabels}
-              onAddLabel={handleAddMeetingLabel}
-              onRemoveLabel={handleRemoveMeetingLabel}
-              onCreateLabel={(name, color) => createLabel(name, color, null)}
-              onUpdateLabel={handleUpdateLabel}
-              onDeleteLabel={handleDeleteLabel}
-            />
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                <span className="whitespace-nowrap text-sm text-muted-foreground">{formatDate(meeting.start_time, "long")}</span>
+                {meeting.status !== "summarized" && (
+                  <Badge variant={statusVariant(meeting.status)} size="sm">
+                    {statusLabel(meeting.status)}
+                  </Badge>
+                )}
+                {translating && (
+                  <Badge variant="secondary" size="sm" className="gap-1">
+                    <Loader2 className="size-3 animate-spin" />
+                    Translating into {translating}…
+                  </Badge>
+                )}
+                <LabelEditor
+                  meetingId={meeting.id}
+                  meetingLabels={meetingLabels}
+                  allLabels={allLabels}
+                  onAddLabel={handleAddMeetingLabel}
+                  onRemoveLabel={handleRemoveMeetingLabel}
+                  onCreateLabel={(name, color) => createLabel(name, color, null)}
+                  onUpdateLabel={handleUpdateLabel}
+                  onDeleteLabel={handleDeleteLabel}
+                />
+              </div>
             </div>
           </div>
+          {/* Wraps under the title when the window is too narrow for both. */}
+          <Toolbar className="ml-auto">
+            <ShareMenu meeting={meeting} />
+            {!chatOpen && (
+              <Button size="sm" onClick={() => setChatOpen(true)} title="Ask Nootle">
+                <MessageSquare /> <span className="@max-md/main:sr-only">Ask Nootle</span>
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon-sm" title="More actions">
+                  {workflowLauncher.anyRunning || translating ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <WorkflowsSubmenu launcher={workflowLauncher} />
+                {pro ? (
+                  <TranslateSubmenu
+                    translations={translations}
+                    showing={translation?.language ?? null}
+                    translating={translating}
+                    canTranslate={!!selectedProvider && !!selectedModel}
+                    onShow={showLanguage}
+                    onTranslate={translateInto}
+                  />
+                ) : (
+                  <ProLockedMenuItem feature="translate" icon={Languages} />
+                )}
+                <ExportSubmenu meeting={meeting} />
+                <DropdownMenuSeparator />
+                <ContinueInMenuItem meetingId={meeting.id} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </Toolbar>
         </div>
-        {/* Wraps under the title when the window is too narrow for both. */}
-        <Toolbar className="ml-auto">
-          {/* One joined toolbar for the icon actions, then Share and the primary Ask Nootle. */}
-          <div className="flex items-center [&>*]:rounded-none [&>*:first-child]:rounded-l-md [&>*:last-child]:rounded-r-md [&>*+*]:-ml-px [&>*:focus-visible]:z-10">
-            <RunWorkflowMenu
-              meetingId={id!}
-              workflows={workflows}
-              runs={runs}
-              runWorkflow={runWorkflow}
-              refreshRuns={refreshRuns}
-              onViewRuns={() => setDetailTab("workflows")}
-            />
-            <ProGate feature="translate" fallback={<ProLockedButton feature="translate" icon={Languages} />}>
-              <TranslateMenu
-                translations={translations}
-                showing={translation?.language ?? null}
-                translating={translating}
-                canTranslate={!!selectedProvider && !!selectedModel}
-                onShow={showLanguage}
-                onTranslate={translateInto}
-              />
-            </ProGate>
-            <ExportMenu meeting={meeting} />
-            <ContinueInButton meetingId={meeting.id} />
-          </div>
-          <ShareMenu meeting={meeting} />
-          {!chatOpen && (
-            <Button size="sm" className="text-xs gap-1.5" onClick={() => setChatOpen(true)}>
-              <MessageSquare className="h-3 w-3" /> <span className="@max-md/main:sr-only">Ask Nootle</span>
-            </Button>
-          )}
-        </Toolbar>
       </div>
 
       {/* Two-column layout. A narrow window has room for one column, so the
@@ -1868,7 +1881,7 @@ export function MeetingDetail() {
             </div>
           )}
 
-        <div className={cn("flex flex-col min-w-0 flex-1 overflow-hidden", !transcriptCollapsed && "@max-3xl/main:hidden")}>
+        <div className={cn("@container/pane flex flex-col min-w-0 flex-1 overflow-hidden", !transcriptCollapsed && "@max-3xl/main:hidden")}>
           <Tabs value={detailTab} onValueChange={setDetailTab} className="flex flex-1 flex-col overflow-hidden">
             <div className="px-4 border-b flex items-center h-12 gap-2">
               <Button
@@ -1882,22 +1895,22 @@ export function MeetingDetail() {
               </Button>
               <TabsList>
                 <TabsTrigger value="summaries" title="Summaries">
-                  <Sparkles className="h-4 w-4 @xl/main:hidden" /><span className="@max-xl/main:sr-only">Summaries</span>
+                  <Sparkles className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Summaries</span>
                 </TabsTrigger>
                 <TabsTrigger value="notes" title="Notes">
-                  <FileText className="h-4 w-4 @xl/main:hidden" /><span className="@max-xl/main:sr-only">Notes</span>
+                  <FileText className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Notes</span>
                 </TabsTrigger>
                 <TabsTrigger value="insights" title="Insights">
-                  <Lightbulb className="h-4 w-4 @xl/main:hidden" /><span className="@max-xl/main:sr-only">Insights</span>
+                  <Lightbulb className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Insights</span>
                 </TabsTrigger>
                 <TabsTrigger value="analytics" title="Analytics">
-                  <BarChart3 className="h-4 w-4 @xl/main:hidden" /><span className="@max-xl/main:sr-only">Analytics</span>
+                  <BarChart3 className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Analytics</span>
                 </TabsTrigger>
                 <TabsTrigger value="workflows" title="Workflows">
-                  <Zap className="h-4 w-4 @xl/main:hidden" /><span className="@max-xl/main:sr-only">Workflows</span>
+                  <Zap className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Workflows</span>
                 </TabsTrigger>
                 <TabsTrigger value="listen" title="Listen">
-                  <Headphones className="h-4 w-4 @xl/main:hidden" /><span className="@max-xl/main:sr-only">Listen</span>
+                  <Headphones className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Listen</span>
                 </TabsTrigger>
               </TabsList>
             </div>

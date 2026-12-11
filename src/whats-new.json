@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "meeting-more-menu",
+      "date": "2026-12-11",
+      "title": "A calmer meeting header",
+      "body": "Run workflow, Translate, Export and Continue in Claude now live in a labeled More menu (…) next to Share and Ask Nootle, instead of four unlabeled icons.",
+      "prs": []
+    },
+    {
       "id": "ask-anything-sidebar",
       "date": "2026-12-11",
       "title": "Ask anything from the sidebar",

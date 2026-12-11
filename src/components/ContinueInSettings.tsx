@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { EmojiPicker } from "@/components/EmojiPicker";
-import { HandoffIcon } from "@/components/ContinueInButton";
+import { HandoffIcon } from "@/components/ContinueInMenuItem";
 import { useSetting } from "@/hooks/useBooleanSetting";
 import { useHandoffApp } from "@/hooks/useHandoffApp";
 import { CUSTOM_HANDOFF, HANDOFF_APPS, HANDOFF_URL_SETTING } from "@/lib/handoff";
