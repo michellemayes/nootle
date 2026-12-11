@@ -59,6 +59,7 @@ Already have a recording, like a voice memo, a Zoom cloud recording, or a video?
 | Shortcut | What it does |
 | --- | --- |
 | ⌘K | Command palette — jump to any meeting or page, start a recording, or ask a question across all meetings |
+| ⌘J | Ask a question across all meetings (also **Ask anything** in the sidebar) |
 | ⌘N | Start a recording (or return to the one in progress) |
 | ⌘↵ | Stop and save the current recording |
 | ⌘1 – ⌘8 | Meetings, Insights, People, Chat, Knowledge, Automations, Settings, Help |

@@ -173,7 +173,6 @@ export function TemplatesPage() {
       <Tabs value={activeTab} onValueChange={setActiveTab} className="flex flex-1 flex-col gap-0 overflow-hidden">
         <PageHeader
           title="Automations"
-          description="Summary templates, slash commands, and post-meeting workflows"
           tabs={
             <>
               <TabsList>

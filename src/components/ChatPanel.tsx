@@ -11,7 +11,6 @@ import { useChat } from "@/hooks/useChat";
 import { toast } from "@/components/Toaster";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useRecipes } from "@/hooks/useRecipes";
-import { useHideChatButton } from "@/hooks/useChatButton";
 import { SquarePen, X, Zap } from "lucide-react";
 
 interface ChatPanelProps {
@@ -150,7 +149,6 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
   const isLoading = loading || recipeLoading;
 
   // The floating chat button sits over this panel's messages and input.
-  useHideChatButton(open);
 
   if (!open) return null;
 

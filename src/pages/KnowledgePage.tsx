@@ -125,7 +125,6 @@ export function KnowledgePage() {
     <div className="flex flex-1 flex-col overflow-hidden">
       <PageHeader
         title="Knowledge"
-        description="Folders, files and web pages Nootle can draw on in Chat, notes and Live Assist. Indexed on your Mac; files never leave it."
         actions={
           <>
             <Button size="sm" variant="outline" onClick={addFiles}>

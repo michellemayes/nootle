@@ -9,13 +9,26 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { NootleLogo } from "@/components/NootleLogo";
-import { Circle, Moon, Sun, Bot, PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
+import { Circle, Moon, Sun, Bot, PanelLeftClose, PanelLeftOpen, Search, MessageCircleQuestion, Megaphone } from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { navItems } from "@/lib/navigation";
 import { Kbd } from "@/components/Kbd";
 import { useIsRecording } from "@/hooks/useRecording";
 import { toggleCommandPalette } from "@/components/CommandPalette";
 import { PlanChip } from "@/components/PlanChip";
 import { useUnseenWhatsNew } from "@/lib/whatsNew";
+import { toggleGlobalChat } from "@/components/GlobalChatPanel";
+
+/** One sidebar row: nav links and the quick actions above them share it, so their icons and labels line up. */
+const NAV_ROW = "flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors";
+
+/** The quieter, smaller rows in the sidebar's footer, icons still on the nav's column. */
+const FOOTER_ROW = "flex w-full min-w-0 items-center gap-3 rounded-md px-3 py-1.5 text-xs transition-colors";
+
+const quickActions: { label: string; keys: string; icon: LucideIcon; onClick: () => void }[] = [
+  { label: "Search", keys: "⌘K", icon: Search, onClick: toggleCommandPalette },
+  { label: "Ask anything", keys: "⌘J", icon: MessageCircleQuestion, onClick: toggleGlobalChat },
+];
 
 export function Sidebar() {
   const navigate = useNavigate();
@@ -50,12 +63,12 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className={cn("flex flex-col pb-3", isCompact ? "items-center gap-1 px-2" : "gap-1.5 px-3")}>
+      <div className={cn("flex flex-col gap-1 pb-3", isCompact ? "items-center px-2" : "px-3")}>
         <Button
           variant={isRecording ? "ghost" : "default"}
           size={isCompact ? "icon-sm" : "default"}
           className={cn(
-            !isCompact && "w-full justify-start gap-2",
+            !isCompact && "mb-1 w-full justify-start gap-2",
             isRecording && "bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive",
           )}
           onClick={() => navigate("/recording")}
@@ -67,28 +80,38 @@ export function Sidebar() {
             <Kbd onSolid className="ml-auto">⌘N</Kbd>
           )}
         </Button>
-        {isCompact ? (
-          <Button variant="ghost" size="icon-sm" onClick={toggleCommandPalette} title="Search or jump to… (⌘K)" className="text-muted-foreground">
-            <Search />
-          </Button>
-        ) : (
-          <button
-            type="button"
-            onClick={toggleCommandPalette}
-            title="Search or jump to… (⌘K)"
-            className="flex w-full items-center gap-2 rounded-md border border-sidebar-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent/50 hover:text-foreground"
-          >
-            <Search className="h-3.5 w-3.5 shrink-0" />
-            <span className="flex-1 text-left">Search or jump to…</span>
-            <Kbd>⌘K</Kbd>
-          </button>
+        {quickActions.map((action) =>
+          isCompact ? (
+            <Button
+              key={action.label}
+              variant="ghost"
+              size="icon-sm"
+              onClick={action.onClick}
+              title={`${action.label} (${action.keys})`}
+              className="text-muted-foreground"
+            >
+              <action.icon />
+            </Button>
+          ) : (
+            <button
+              key={action.label}
+              type="button"
+              onClick={action.onClick}
+              title={`${action.label} (${action.keys})`}
+              className={cn(NAV_ROW, "text-muted-foreground hover:bg-accent/50 hover:text-foreground")}
+            >
+              <action.icon className="size-4 shrink-0" />
+              <span className="flex-1 truncate text-left">{action.label}</span>
+              <Kbd>{action.keys}</Kbd>
+            </button>
+          ),
         )}
       </div>
 
       <Separator />
 
       {/* Navigation */}
-      <nav className={cn("flex flex-1 flex-col gap-1 pt-3", isCompact ? "items-center px-2" : "px-3")}>
+      <nav className={cn("flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto py-3", isCompact ? "items-center px-2" : "px-3")}>
         {navItems.map((item, i) => (
           <NavLink
             key={item.to}
@@ -98,8 +121,7 @@ export function Sidebar() {
             className={({ isActive }) =>
               cn(
                 "flex items-center rounded-md transition-colors",
-                isCompact ? "size-8 justify-center" : "gap-3 px-3 py-2",
-                "text-sm font-medium",
+                isCompact ? "size-8 justify-center" : NAV_ROW,
                 isActive
                   ? "bg-accent text-accent-foreground"
                   : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
@@ -114,13 +136,12 @@ export function Sidebar() {
 
       {isCompact && <PlanChip compact />}
 
-      {/* Footer */}
       {!isCompact && (
-        <div className="space-y-2 px-3 pb-4">
+        <div className="flex flex-col gap-0.5 px-3 pb-3">
           <Popover>
             <PopoverTrigger asChild>
-              <button className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent/50 hover:text-foreground transition-colors">
-                <Bot className="h-3.5 w-3.5 shrink-0" />
+              <button type="button" className={cn(FOOTER_ROW, "text-muted-foreground hover:bg-accent/50 hover:text-foreground")}>
+                <Bot className="size-4 shrink-0" />
                 <span className="truncate">
                   {selectedModel
                     ? models.find((m) => m.id === selectedModel)?.name ?? selectedModel
@@ -157,31 +178,30 @@ export function Sidebar() {
               </div>
             </PopoverContent>
           </Popover>
-          <div className="flex items-center gap-1.5 px-2">
+          <PlanChip className={FOOTER_ROW} />
+          <div className="flex items-center gap-1">
             <NavLink
               to="/whats-new"
               title="What's new"
               className={({ isActive }) =>
-                cn(
-                  "relative -ml-1.5 shrink-0 rounded px-1.5 py-0.5 text-xs transition-colors hover:bg-accent/50 hover:text-foreground",
-                  isActive ? "text-foreground" : "text-muted-foreground",
-                )
+                cn(FOOTER_ROW, "w-auto", isActive ? "text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground")
               }
             >
+              <span className="relative shrink-0">
+                <Megaphone className="size-4" />
+                {hasNews && <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-primary" />}
+              </span>
               v{version}
-              {hasNews && (
-                <span className="absolute right-0 top-0 size-1.5 rounded-full bg-primary" aria-label="New features" />
-              )}
+              {hasNews && <span className="sr-only">New features</span>}
             </NavLink>
-            <PlanChip />
             <Button
               variant="ghost"
               size="icon-sm"
-              className="ml-auto"
+              className="ml-auto text-muted-foreground"
               onClick={toggleTheme}
               title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
             >
-              {theme === "light" ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              {theme === "light" ? <Moon /> : <Sun />}
             </Button>
           </div>
         </div>
