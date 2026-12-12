@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.69.0] - 2026-12-12
+
+### Features
+
+- Show the year's topics in the year in review (#316) ([4578227](https://github.com/michellemayes/nootle/commit/457822765506443bc8e4431567d14998d57ba6d6))
+
 ## [0.68.1] - 2026-12-11
 
 ### Bug Fixes
