@@ -99,6 +99,30 @@ function Ranked({ title, rows }: { title: string; rows: { name: string; meetings
   );
 }
 
+function Topics({ topics }: { topics: Review["topics"] }) {
+  const max = topics[0]?.meetings ?? 1;
+  return (
+    <div className="space-y-2">
+      <h3 className="text-sm font-medium">Topics</h3>
+      <ul className="flex flex-wrap gap-1.5">
+        {topics.map((t, i) => (
+          <motion.li
+            key={t.name}
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.2, delay: 0.15 + i * 0.04 }}
+            className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm"
+            style={{ backgroundColor: `color-mix(in oklch, var(--primary) ${Math.round(6 + 16 * (t.meetings / max))}%, transparent)` }}
+          >
+            <span className="truncate">{t.name}</span>
+            <span className="shrink-0 tabular-nums text-xs text-muted-foreground">{t.meetings}</span>
+          </motion.li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function FollowThrough({ rows }: { rows: Review["follow_through"] }) {
   return (
     <div className="space-y-2">
@@ -146,6 +170,8 @@ function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: 
           {review.labels.length > 0 && <Ranked title="Labels" rows={review.labels} />}
         </div>
       )}
+
+      {review.topics.length > 0 && <Topics topics={review.topics} />}
 
       {review.follow_through.length > 0 && <FollowThrough rows={review.follow_through} />}
 

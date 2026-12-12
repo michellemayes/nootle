@@ -1,5 +1,6 @@
 //! Year in review: a year of meetings in a few numbers. How many and how
 //! long, the busiest month, who you met with most, what you labelled them,
+//! the topics their titles keep coming back to,
 //! how many action items and decisions came out of them, and who kept the
 //! commitments they made.
 
@@ -12,6 +13,112 @@ use serde::{Deserialize, Serialize};
 use crate::db::{Database, Meeting};
 
 const TOP: usize = 5;
+/// At most this many topics.
+const TOP_TOPICS: usize = 8;
+
+/// Words that never make a topic and split the words around them.
+const STOP: &[&str] = &[
+    "a",
+    "about",
+    "after",
+    "all",
+    "an",
+    "and",
+    "are",
+    "at",
+    "be",
+    "before",
+    "by",
+    "call",
+    "calls",
+    "can",
+    "catch",
+    "catchup",
+    "chat",
+    "check",
+    "checkin",
+    "daily",
+    "do",
+    "for",
+    "from",
+    "get",
+    "google",
+    "how",
+    "in",
+    "into",
+    "is",
+    "it",
+    "its",
+    "meet",
+    "meeting",
+    "meetings",
+    "monthly",
+    "my",
+    "new",
+    "next",
+    "of",
+    "on",
+    "or",
+    "our",
+    "out",
+    "over",
+    "quick",
+    "re",
+    "recording",
+    "standup",
+    "sync",
+    "syncs",
+    "teams",
+    "the",
+    "this",
+    "to",
+    "untitled",
+    "up",
+    "us",
+    "vs",
+    "we",
+    "weekly",
+    "what",
+    "with",
+    "you",
+    "your",
+    "zoom",
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+    "january",
+    "february",
+    "march",
+    "april",
+    "may",
+    "june",
+    "july",
+    "august",
+    "september",
+    "october",
+    "november",
+    "december",
+];
+/// Words that can sharpen a topic ("Design review") but aren't one alone.
+const GENERIC: &[&str] = &[
+    "discussion",
+    "followup",
+    "follow",
+    "intro",
+    "kickoff",
+    "notes",
+    "planning",
+    "prep",
+    "review",
+    "session",
+    "team",
+    "update",
+    "updates",
+];
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct YearInReview {
@@ -32,6 +139,8 @@ pub struct YearInReview {
     pub decisions: usize,
     /// You first, then whoever made the most commitments.
     pub follow_through: Vec<FollowThrough>,
+    /// Words and two-word phrases in the most meeting titles, most first.
+    pub topics: Vec<Tally>,
 }
 
 /// Commitments someone made in the year's meetings, leaving out dropped
@@ -130,6 +239,10 @@ pub fn build(db: &Database, year: i32) -> Result<YearInReview> {
             *people.entry(speaker).or_default() += 1;
         }
     }
+    let names: HashSet<String> = people
+        .keys()
+        .flat_map(|name| name.split_whitespace().map(str::to_lowercase))
+        .collect();
     review.people = top(people)
         .into_iter()
         .map(|(name, meetings)| Tally { name, meetings })
@@ -167,6 +280,8 @@ pub fn build(db: &Database, year: i32) -> Result<YearInReview> {
         }
     }
 
+    review.topics = topics(meetings.iter().map(|(_, m)| m.title.as_str()), &names);
+
     let you = crate::diarization::SELF_LABEL;
     let mut owners: Vec<FollowThrough> = Vec::new();
     for c in db.list_commitments(&crate::commitments::today())? {
@@ -199,6 +314,81 @@ pub fn build(db: &Database, year: i32) -> Result<YearInReview> {
     owners.truncate(TOP);
     review.follow_through = owners;
     Ok(review)
+}
+
+/// The runs of words in a title that could name a topic: split at
+/// punctuation and stop words, with numbers and people's names left out.
+fn runs(title: &str, names: &HashSet<String>) -> Vec<Vec<String>> {
+    let mut runs = vec![Vec::new()];
+    for word in title.split(|c: char| !(c.is_alphanumeric() || c == '\'')) {
+        let key = word.trim_matches('\'').to_lowercase();
+        let keep = key.chars().count() > 1
+            && !key.chars().all(|c| c.is_ascii_digit())
+            && !STOP.contains(&key.as_str())
+            && !names.contains(&key);
+        match runs.last_mut() {
+            Some(run) if keep => run.push(word.trim_matches('\'').to_string()),
+            Some(run) if !run.is_empty() => runs.push(Vec::new()),
+            _ => {}
+        }
+    }
+    runs.retain(|r| !r.is_empty());
+    runs
+}
+
+/// The words and adjacent pairs in at least two titles, most first. A
+/// pair wins over its own words when it is as common; a word or pair
+/// overlapping one already picked is skipped.
+fn topics<'a>(titles: impl Iterator<Item = &'a str>, names: &HashSet<String>) -> Vec<Tally> {
+    // Meetings per lowercase phrase, and the spelling first seen.
+    let mut counts: HashMap<String, (usize, String)> = HashMap::new();
+    for title in titles {
+        let mut seen = HashSet::new();
+        for run in runs(title, names) {
+            let generic = |w: &String| GENERIC.contains(&w.to_lowercase().as_str());
+            let mut phrases: Vec<String> = run.iter().filter(|w| !generic(w)).cloned().collect();
+            phrases.extend(
+                run.windows(2)
+                    .filter(|p| !(generic(&p[0]) && generic(&p[1])))
+                    .map(|p| p.join(" ")),
+            );
+            for phrase in phrases {
+                let key = phrase.to_lowercase();
+                if seen.insert(key.clone()) {
+                    counts.entry(key).or_insert((0, phrase)).0 += 1;
+                }
+            }
+        }
+    }
+    let mut ranked: Vec<(String, usize, String)> = counts
+        .into_iter()
+        .filter(|(_, (n, _))| *n >= 2)
+        .map(|(key, (n, name))| (key, n, name))
+        .collect();
+    let words = |key: &str| key.split(' ').count();
+    ranked.sort_by(|a, b| (b.1, words(&b.0), &a.0).cmp(&(a.1, words(&a.0), &b.0)));
+    let count: HashMap<String, usize> = ranked.iter().map(|(k, n, _)| (k.clone(), *n)).collect();
+    // Words only ever seen in a pair that was skipped.
+    let mut covered: HashSet<String> = HashSet::new();
+    let mut picked: Vec<(String, Tally)> = Vec::new();
+    for (key, meetings, name) in ranked {
+        let overlaps = picked
+            .iter()
+            .any(|(k, _)| k.split(' ').any(|w| key.split(' ').any(|x| x == w)));
+        if overlaps {
+            covered.extend(
+                key.split(' ')
+                    .filter(|w| count.get(*w) == Some(&meetings))
+                    .map(String::from),
+            );
+        } else if !covered.contains(&key) {
+            picked.push((key, Tally { name, meetings }));
+        }
+        if picked.len() == TOP_TOPICS {
+            break;
+        }
+    }
+    picked.into_iter().map(|(_, t)| t).collect()
 }
 
 #[cfg(test)]
@@ -340,6 +530,36 @@ mod tests {
                 tally("You", 2, 1),
                 tally("Priya Shah", 3, 2),
                 tally("Ben", 1, 1),
+            ]
+        );
+    }
+
+    #[test]
+    fn finds_topics_in_titles_without_names_or_filler() {
+        let titles = [
+            "Design Review — Onboarding Flow",
+            "Onboarding flow: copy pass",
+            "Weekly sync with Priya",
+            "1:1 Priya / Ana",
+            "Pricing experiment readout",
+            "Pricing experiment, round 2",
+            "Pricing page",
+            "Design review: settings",
+            "Meeting 2026-12-11 14:05",
+            "Team sync",
+            "Team planning",
+        ];
+        let names: HashSet<String> = ["priya", "ana"].iter().map(|s| s.to_string()).collect();
+        let topics: Vec<(String, usize)> = topics(titles.into_iter(), &names)
+            .into_iter()
+            .map(|t| (t.name, t.meetings))
+            .collect();
+        assert_eq!(
+            topics,
+            vec![
+                ("Pricing".to_string(), 3),
+                ("Design Review".to_string(), 2),
+                ("Onboarding Flow".to_string(), 2),
             ]
         );
     }
