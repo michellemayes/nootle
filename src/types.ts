@@ -78,6 +78,8 @@ export interface YearInReview {
   decisions: number;
   /** You first, then whoever made the most commitments; dropped ones left out. */
   follow_through: { name: string; made: number; kept: number }[];
+  /** Words and two-word phrases in the most meeting titles, most first. */
+  topics: { name: string; meetings: number }[];
 }
 
 export interface DailyDigest {
