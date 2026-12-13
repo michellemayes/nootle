@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.69.2] - 2026-12-13
+
+### Bug Fixes
+
+- **deps:** Patch SQLite, rmcp, serde_json, tokio, url and rustix advisories (#318) ([8b3bc80](https://github.com/michellemayes/nootle/commit/8b3bc80aebf23d68843a244012d59768d50388d7))
+
 ## [0.69.1] - 2026-12-13
 
 ### Bug Fixes
