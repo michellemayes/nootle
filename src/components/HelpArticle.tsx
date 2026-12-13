@@ -70,7 +70,9 @@ const components: Components = {
   ),
   table: ({ children }) => (
     <div data-layout-scroll-x className="my-5 overflow-x-auto rounded-xl border">
-      <table className="w-full text-sm [overflow-wrap:anywhere] sm:[&_td:first-child]:whitespace-nowrap [&_tr:last-child_td]:border-b-0">{children}</table>
+      <table className="w-full text-sm [overflow-wrap:anywhere] [&_:is(th,td)]:min-w-32 [&_:is(th,td):first-child:nth-last-child(2)]:w-2/5 [&_td:not(:first-child)_code]:whitespace-nowrap [&_tr:last-child_td]:border-b-0">
+        {children}
+      </table>
     </div>
   ),
   th: ({ children }) => (
