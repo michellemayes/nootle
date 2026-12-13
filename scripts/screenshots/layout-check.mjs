@@ -273,6 +273,15 @@ const PAGES = [
     },
   },
   {
+    name: "help-cli",
+    route: "/help",
+    ready: "h1",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "CLI tool" }).click();
+      await page.locator("#all-commands").scrollIntoViewIfNeeded();
+    },
+  },
+  {
     name: "help-llm-providers",
     route: "/help",
     ready: "h1",
@@ -375,6 +384,13 @@ function findClipped() {
       if (!isRendered(child, r) || getComputedStyle(child).position === "absolute") continue;
       if (r.right > box.right + TOLERANCE || r.left < box.left - TOLERANCE) offenders.add(child);
     }
+  }
+
+  // A table column squeezed to a sliver stacks its text a letter per line.
+  for (const cell of document.body.querySelectorAll("th, td")) {
+    if (cell.closest(IGNORED) || !cell.textContent.trim()) continue;
+    const r = cell.getBoundingClientRect();
+    if (isRendered(cell, r) && r.width < 64) offenders.add(cell);
   }
 
   // Report only the outermost offender of each subtree.
