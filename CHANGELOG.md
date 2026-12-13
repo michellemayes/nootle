@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.69.1] - 2026-12-13
+
+### Bug Fixes
+
+- Show every column in Help tables (#317) ([77de911](https://github.com/michellemayes/nootle/commit/77de911e1444aafa1043a7145b37434a7d71dc55))
+
 ## [0.69.0] - 2026-12-12
 
 ### Features
