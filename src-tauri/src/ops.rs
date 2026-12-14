@@ -1301,7 +1301,8 @@ pub async fn rag_chat(
     );
 
     let messages = prompt_with_history(system_prompt, history, message);
-    Ok((chat(llm, provider, model, messages).await?, sources))
+    let answer = crate::chat_stop::until_stopped(chat(llm, provider, model, messages)).await?;
+    Ok((answer, sources))
 }
 
 pub(crate) fn truncate_at_word_boundary(text: &str, max_chars: usize, suffix: &str) -> String {
@@ -1332,7 +1333,7 @@ pub async fn send_chat_message(
     filters: &AskFilters,
     act: bool,
 ) -> Result<Value> {
-    db.create_chat_message(conversation_id, "user", message, None, None)?;
+    let question = db.create_chat_message(conversation_id, "user", message, None, None)?;
     let db_messages = db.list_chat_messages(conversation_id)?;
 
     // History for the LLM, without the question just saved: rag_chat appends it.
@@ -1358,7 +1359,12 @@ pub async fn send_chat_message(
         filters,
         guide.as_deref(),
     )
-    .await?;
+    .await
+    .inspect_err(|e| {
+        if crate::chat_stop::is_stopped(e) {
+            let _ = db.delete_chat_message(&question.id);
+        }
+    })?;
     let (response, actions) = match guide {
         Some(_) => {
             crate::meeting_chat::send_requested(db, &response, &sources_note(&sources)).await

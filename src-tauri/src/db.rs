@@ -5164,6 +5164,10 @@ impl Database {
         self.exec("DELETE FROM chat_conversations WHERE id = ?1", params![id])
     }
 
+    pub fn delete_chat_message(&self, id: &str) -> Result<()> {
+        self.exec("DELETE FROM chat_messages WHERE id = ?1", params![id])
+    }
+
     pub fn create_chat_message(
         &self,
         conversation_id: &str,

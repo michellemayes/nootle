@@ -1,6 +1,18 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowUpRight, ChevronRight, CircleAlert, CircleCheck, Send } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  Clock3,
+  ListPlus,
+  Pencil,
+  Plus,
+  Send,
+  Square,
+  X,
+} from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/Markdown";
 import { ThinkingDots } from "@/components/ThinkingDots";
 import { cn } from "@/lib/utils";
+import type { ChatComposerState } from "@/hooks/useChatComposer";
 import type { ChatActionOutcome } from "@/types";
 
 interface ChatMessageProps {
@@ -119,55 +132,129 @@ export function ChatThinking() {
 }
 
 interface ChatComposerProps {
-  value: string;
-  onChange: (value: string) => void;
-  onSend: () => void;
+  /** A box from `useChatComposer`: typing stays open while an answer is written. */
+  composer?: ChatComposerState;
+  value?: string;
+  onChange?: (value: string) => void;
+  onSend?: () => void;
   placeholder: string;
   disabled?: boolean;
+  /** An answer is being written: typing stays open, sending waits. */
+  busy?: boolean;
   /** Replaces the default Enter-to-send handling, e.g. for a slash menu. */
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   inputRef?: Ref<HTMLInputElement>;
+  /** Renders queued messages above the box; off where the caller places them itself. */
+  showQueue?: boolean;
   className?: string;
 }
 
-/** Message input with a send button; Enter sends unless `onKeyDown` takes over. */
+/**
+ * Message input with a send button; Enter sends unless `onKeyDown` takes over.
+ * With a `composer`, sending while an answer is written queues the message,
+ * the button stops the answer when the box is empty, Escape stops it too, and
+ * ↑ in an empty box takes back the last queued message.
+ */
 export function ChatComposer({
-  value,
-  onChange,
-  onSend,
+  composer,
+  value = composer?.input ?? "",
+  onChange = composer?.setInput ?? (() => {}),
+  onSend = () => composer?.submit(),
   placeholder,
   disabled,
+  busy = composer?.busy ?? false,
   onKeyDown,
   inputRef,
+  showQueue = true,
   className,
 }: ChatComposerProps) {
+  const empty = !value.trim();
+  const queues = !!composer;
+  const stop = composer?.stop;
+  const last = composer?.queued[composer.queued.length - 1];
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (empty && e.key === "Escape" && stop) {
+      e.preventDefault();
+      stop();
+      return;
+    }
+    if (empty && e.key === "ArrowUp" && last) {
+      e.preventDefault();
+      composer?.edit(last.id);
+      return;
+    }
+    if (onKeyDown) return onKeyDown(e);
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      if (!busy || queues) onSend();
+    }
+  };
+
   return (
-    <div className={cn("flex items-center gap-2", className)}>
-      <Input
-        ref={inputRef}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        disabled={disabled}
-        className="flex-1"
-        onKeyDown={
-          onKeyDown ??
-          ((e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              onSend();
-            }
-          })
-        }
-      />
-      <Button
-        size="icon"
-        onClick={onSend}
-        disabled={disabled || !value.trim()}
-        aria-label="Send"
-      >
-        <Send />
-      </Button>
+    <div className={cn("flex flex-col gap-2", className)}>
+      {showQueue && composer && <QueuedMessages composer={composer} />}
+      <div className="flex items-center gap-2">
+        <Input
+          ref={inputRef}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          disabled={disabled}
+          className="flex-1"
+          onKeyDown={handleKeyDown}
+        />
+        {busy && empty && stop ? (
+          <Button size="icon" variant="secondary" onClick={stop} aria-label="Stop answer" title="Stop (Esc)">
+            <Square className="size-3.5 fill-current" />
+          </Button>
+        ) : (
+          <Button
+            size="icon"
+            onClick={onSend}
+            disabled={disabled || empty || (busy && !queues)}
+            aria-label={busy && queues ? "Queue message" : "Send"}
+            title={busy && queues ? "Queue" : undefined}
+          >
+            {busy && queues ? <ListPlus /> : <Send />}
+          </Button>
+        )}
+      </div>
     </div>
+  );
+}
+
+/** Messages waiting for the answer in progress, each one editable or removable. */
+export function QueuedMessages({ composer, className }: { composer: ChatComposerState; className?: string }) {
+  if (composer.queued.length === 0) return null;
+  return (
+    <ul aria-label="Queued messages" className={cn("space-y-1", className)}>
+      {composer.queued.map((q) => (
+        <li
+          key={q.id}
+          className="flex items-center gap-2 rounded-md border border-dashed bg-muted/40 py-1 pr-1 pl-2.5 text-sm text-muted-foreground"
+        >
+          <Clock3 className="h-3.5 w-3.5 shrink-0" aria-label="Queued" />
+          <span className="min-w-0 flex-1 truncate text-foreground" title={q.text}>
+            {q.text}
+          </span>
+          <Button variant="ghost" size="icon-xs" onClick={() => composer.edit(q.id)} aria-label="Edit queued message" title="Edit">
+            <Pencil />
+          </Button>
+          <Button variant="ghost" size="icon-xs" onClick={() => composer.remove(q.id)} aria-label="Remove queued message" title="Remove">
+            <X />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Starts the conversation over; the same words and look on every chat surface. */
+export function NewChatButton({ onClick, disabled }: { onClick: () => void; disabled?: boolean }) {
+  return (
+    <Button variant="ghost" size="sm" onClick={onClick} disabled={disabled}>
+      <Plus /> New chat
+    </Button>
   );
 }

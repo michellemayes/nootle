@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ChatMessage, MeetingChatReply } from "@/types";
+import { chatRun, isStopped, STOPPED } from "@/hooks/useChatComposer";
 
 /** A meeting's Ask Nootle conversation. The backend saves every exchange and rereads it as context. */
 export function useChat(meetingId: string) {
@@ -8,6 +9,7 @@ export function useChat(meetingId: string) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const meetingRef = useRef(meetingId);
+  const runRef = useRef<ReturnType<typeof chatRun> | null>(null);
   meetingRef.current = meetingId;
 
   useEffect(() => {
@@ -26,9 +28,12 @@ export function useChat(meetingId: string) {
 
   const sendMessage = useCallback(
     async (message: string, provider: string, model: string) => {
-      setMessages((prev) => [...prev, { role: "user", content: message }]);
+      const question: ChatMessage = { role: "user", content: message };
+      setMessages((prev) => [...prev, question]);
       setLoading(true);
       setError(null);
+      const run = chatRun();
+      runRef.current = run;
 
       try {
         const response = await invoke<MeetingChatReply>("chat_with_meeting", {
@@ -36,6 +41,7 @@ export function useChat(meetingId: string) {
           message,
           provider,
           model,
+          runId: run.runId,
         });
         if (meetingRef.current === meetingId) {
           setMessages((prev) => [
@@ -45,9 +51,14 @@ export function useChat(meetingId: string) {
         }
         return response.reply;
       } catch (err) {
+        if (isStopped(err)) {
+          setMessages((prev) => prev.filter((m) => m !== question));
+          return STOPPED;
+        }
         if (meetingRef.current === meetingId) setError(String(err));
         return null;
       } finally {
+        if (runRef.current === run) runRef.current = null;
         setLoading(false);
       }
     },
@@ -70,5 +81,7 @@ export function useChat(meetingId: string) {
     };
   }, [meetingId, messages]);
 
-  return { messages, loading, error, sendMessage, addMessages, clearMessages };
+  const stop = useCallback(() => runRef.current?.stop(), []);
+
+  return { messages, loading, error, sendMessage, stop, addMessages, clearMessages };
 }
