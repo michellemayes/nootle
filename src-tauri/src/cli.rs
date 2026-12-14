@@ -1156,10 +1156,7 @@ pub fn main() {
 fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
     match command {
         Commands::Meetings { action } => run_meetings(db, action, pretty)?,
-        Commands::Search { query } => {
-            let results = db.search_transcripts(query)?;
-            print_json(&results, pretty);
-        }
+        Commands::Search { query } => print_json(&db.search_transcripts(query)?, pretty),
         Commands::Ask {
             question,
             filters,
@@ -1181,13 +1178,9 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
                 print_json(&insights, pretty);
             }
             InsightsAction::Get { meeting_id } => {
-                let insights = db.get_insights_for_meeting(meeting_id)?;
-                print_json(&insights, pretty);
+                print_json(&db.get_insights_for_meeting(meeting_id)?, pretty)
             }
-            InsightsAction::Types => {
-                let types = db.list_insight_types()?;
-                print_json(&types, pretty);
-            }
+            InsightsAction::Types => print_json(&db.list_insight_types()?, pretty),
             InsightsAction::Extract {
                 meeting_id,
                 replace,
@@ -1232,12 +1225,12 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
             }
         },
         Commands::Commitments { action } => match action {
-            CommitmentsAction::List { owner, status } => {
-                let commitments = commitments::list(db, owner.as_deref(), status.as_deref())?;
-                print_json(&commitments, pretty);
-            }
+            CommitmentsAction::List { owner, status } => print_json(
+                &commitments::list(db, owner.as_deref(), status.as_deref())?,
+                pretty,
+            ),
             CommitmentsAction::Update { id, status } => {
-                print_json(&commitments::set_status(db, id, status)?, pretty);
+                print_json(&commitments::set_status(db, id, status)?, pretty)
             }
             CommitmentsAction::Check {
                 meeting_id,
@@ -1259,16 +1252,15 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
         },
         Commands::Summaries { action } => match action {
             SummariesAction::Get { meeting_id } => {
-                let summaries = db.get_summaries_for_meeting(meeting_id)?;
-                print_json(&summaries, pretty);
+                print_json(&db.get_summaries_for_meeting(meeting_id)?, pretty)
             }
         },
         Commands::Labels { action } => match action {
             LabelsAction::List => print_json(&db.list_labels()?, pretty),
-            LabelsAction::Create { name, color, icon } => {
-                let label = ops::create_label(db, name, color, icon.as_deref())?;
-                print_json(&label, pretty);
-            }
+            LabelsAction::Create { name, color, icon } => print_json(
+                &ops::create_label(db, name, color, icon.as_deref())?,
+                pretty,
+            ),
             LabelsAction::Update {
                 id,
                 name,
@@ -1301,8 +1293,7 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
                 at_ms,
             } => {
                 db.get_meeting(meeting_id)?;
-                let note = db.add_scratch_note(meeting_id, content, *at_ms)?;
-                print_json(&note, pretty);
+                print_json(&db.add_scratch_note(meeting_id, content, *at_ms)?, pretty);
             }
             ScratchNotesAction::Delete { id } => {
                 db.delete_scratch_note(id)?;
@@ -1321,14 +1312,8 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
         Commands::Dictionary { action } => run_dictionary(db, action, pretty)?,
         Commands::Recipes { action } => run_recipes(db, action, pretty)?,
         Commands::Templates { action } => match action {
-            TemplatesAction::List => {
-                let templates = db.list_templates()?;
-                print_json(&templates, pretty);
-            }
-            TemplatesAction::Get { id } => {
-                let template = db.get_template(id)?;
-                print_json(&template, pretty);
-            }
+            TemplatesAction::List => print_json(&db.list_templates()?, pretty),
+            TemplatesAction::Get { id } => print_json(&db.get_template(id)?, pretty),
             TemplatesAction::Create {
                 name,
                 sections,
@@ -1591,13 +1576,9 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
         },
         Commands::Mcp { .. } => unreachable!("served from main"),
         Commands::Chat { action } => match action {
-            ChatAction::Conversations => {
-                let convos = db.list_chat_conversations()?;
-                print_json(&convos, pretty);
-            }
+            ChatAction::Conversations => print_json(&db.list_chat_conversations()?, pretty),
             ChatAction::Messages { conversation_id } => {
-                let messages = db.list_chat_messages(conversation_id)?;
-                print_json(&messages, pretty);
+                print_json(&db.list_chat_messages(conversation_id)?, pretty)
             }
             ChatAction::Create => print_json(&db.create_chat_conversation()?, pretty),
             ChatAction::Rename { id, title } => {
@@ -1839,10 +1820,10 @@ fn run_meetings(db: &Database, action: &MeetingsAction, pretty: bool) -> CliResu
             db.delete_meeting_annotation(annotation_id)?;
             print_deleted(annotation_id, pretty);
         }
-        MeetingsAction::EditSegment { segment_id, text } => {
-            let result = nootle_app_lib::dictionary::record_edit(db, segment_id, text)?;
-            print_json(&result, pretty);
-        }
+        MeetingsAction::EditSegment { segment_id, text } => print_json(
+            &nootle_app_lib::dictionary::record_edit(db, segment_id, text)?,
+            pretty,
+        ),
         MeetingsAction::Summarize {
             id,
             template,
@@ -1944,10 +1925,10 @@ fn run_dictionary(db: &Database, action: &DictionaryAction, pretty: bool) -> Cli
                 pretty,
             );
         }
-        DictionaryAction::Update { id, term, misheard } => {
-            let entry = ops::update_dictionary_entry(db, id, term.as_deref(), misheard.as_deref())?;
-            print_json(&entry, pretty);
-        }
+        DictionaryAction::Update { id, term, misheard } => print_json(
+            &ops::update_dictionary_entry(db, id, term.as_deref(), misheard.as_deref())?,
+            pretty,
+        ),
         DictionaryAction::Delete { id } => {
             db.delete_dictionary_entry(id)?;
             print_deleted(id, pretty);
