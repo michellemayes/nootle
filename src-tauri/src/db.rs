@@ -22,6 +22,38 @@ fn merge_variants(term: &str, existing: &[String], added: &[String]) -> Vec<Stri
     merged
 }
 
+/// Every row `sql` returns, mapped by `map`.
+fn query_vec<T>(
+    conn: &Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+    map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+) -> Result<Vec<T>> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt
+        .query_map(params, map)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+trait OrNotFound<T> {
+    /// Reports a query that found no row as `message`.
+    fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T>;
+}
+
+impl<T> OrNotFound<T> for Result<Option<T>> {
+    fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T> {
+        self?.ok_or_else(|| NootleError::Other(message()))
+    }
+}
+
+impl<T> OrNotFound<T> for rusqlite::Result<T> {
+    fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T> {
+        self.optional()?
+            .ok_or_else(|| NootleError::Other(message()))
+    }
+}
+
 /// Turns a UNIQUE constraint failure into a readable error.
 fn unique_violation(e: rusqlite::Error, message: String) -> NootleError {
     match e {
@@ -130,6 +162,21 @@ pub struct Label {
     pub created_at: String,
 }
 
+fn label_from_row(row: &rusqlite::Row) -> rusqlite::Result<Label> {
+    Ok(Label {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        color: row.get(2)?,
+        icon: row.get(3)?,
+        created_at: row.get(4)?,
+    })
+}
+
+/// A `(meeting_id, label)` pair: the label's columns, then the meeting's id.
+fn meeting_label_from_row(row: &rusqlite::Row) -> rusqlite::Result<(String, Label)> {
+    Ok((row.get(5)?, label_from_row(row)?))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Template {
     pub id: String,
@@ -145,6 +192,22 @@ pub struct Template {
     /// A built-in template's stable key, e.g. `follow-up-email`.
     #[serde(default)]
     pub slug: Option<String>,
+}
+
+fn template_from_row(row: &rusqlite::Row) -> rusqlite::Result<Template> {
+    Ok(Template {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        sections: row.get(3)?,
+        auto_apply_rules: row.get(4)?,
+        prompt: row.get(5)?,
+        is_builtin: row.get::<_, i32>(6)? != 0,
+        is_favorite: row.get::<_, i32>(7)? != 0,
+        is_auto_run: row.get::<_, i32>(8)? != 0,
+        created_at: row.get(9)?,
+        slug: row.get(10)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,6 +243,18 @@ pub struct Summary {
     pub model: String,
     pub content: String,
     pub created_at: String,
+}
+
+fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<Summary> {
+    Ok(Summary {
+        id: row.get(0)?,
+        meeting_id: row.get(1)?,
+        template_id: row.get(2)?,
+        provider: row.get(3)?,
+        model: row.get(4)?,
+        content: row.get(5)?,
+        created_at: row.get(6)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -290,23 +365,19 @@ fn query_chunks(
     sql: &str,
     params: &[Box<dyn rusqlite::types::ToSql>],
 ) -> Result<Vec<ChunkSearchResult>> {
-    let mut stmt = conn.prepare(sql)?;
     let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let results = stmt
-        .query_map(param_refs.as_slice(), |row| {
-            Ok(ChunkSearchResult {
-                chunk_id: row.get(0)?,
-                meeting_id: row.get(1)?,
-                meeting_title: row.get(2)?,
-                chunk_text: row.get(3)?,
-                start_ms: row.get(4)?,
-                end_ms: row.get(5)?,
-                speaker_labels: row.get(6)?,
-                distance: row.get(7)?,
-            })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(results)
+    query_vec(conn, sql, param_refs.as_slice(), |row| {
+        Ok(ChunkSearchResult {
+            chunk_id: row.get(0)?,
+            meeting_id: row.get(1)?,
+            meeting_title: row.get(2)?,
+            chunk_text: row.get(3)?,
+            start_ms: row.get(4)?,
+            end_ms: row.get(5)?,
+            speaker_labels: row.get(6)?,
+            distance: row.get(7)?,
+        })
+    })
 }
 
 /// An FTS5 query matching any word of a natural-language question. Each word
@@ -518,25 +589,21 @@ fn query_knowledge_hits(
     sql: &str,
     params: &[Box<dyn rusqlite::types::ToSql>],
 ) -> Result<Vec<KnowledgeHit>> {
-    let mut stmt = conn.prepare(sql)?;
     let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let hits = stmt
-        .query_map(param_refs.as_slice(), |row| {
-            Ok(KnowledgeHit {
-                chunk_id: row.get(0)?,
-                document_id: row.get(1)?,
-                document_title: row.get(2)?,
-                document_kind: row.get(3)?,
-                location: row.get(4)?,
-                locator: row.get(5)?,
-                text: row.get(6)?,
-                source_name: row.get(7)?,
-                tags: parse_tags(&row.get::<_, String>(8)?),
-                distance: row.get(9)?,
-            })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(hits)
+    query_vec(conn, sql, param_refs.as_slice(), |row| {
+        Ok(KnowledgeHit {
+            chunk_id: row.get(0)?,
+            document_id: row.get(1)?,
+            document_title: row.get(2)?,
+            document_kind: row.get(3)?,
+            location: row.get(4)?,
+            locator: row.get(5)?,
+            text: row.get(6)?,
+            source_name: row.get(7)?,
+            tags: parse_tags(&row.get::<_, String>(8)?),
+            distance: row.get(9)?,
+        })
+    })
 }
 
 fn parse_tags(json: &str) -> Vec<String> {
@@ -583,6 +650,21 @@ pub struct InsightType {
     pub is_builtin: bool,
     pub sort_order: i32,
     pub created_at: String,
+}
+
+fn insight_type_from_row(row: &rusqlite::Row) -> rusqlite::Result<InsightType> {
+    Ok(InsightType {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        slug: row.get(2)?,
+        description: row.get(3)?,
+        extraction_prompt: row.get(4)?,
+        icon: row.get(5)?,
+        has_action_fields: row.get::<_, i32>(6)? != 0,
+        is_builtin: row.get::<_, i32>(7)? != 0,
+        sort_order: row.get(8)?,
+        created_at: row.get(9)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -730,6 +812,15 @@ pub struct ChatConversation {
     pub title: String,
     pub created_at: String,
     pub updated_at: String,
+}
+
+fn chat_conversation_from_row(row: &rusqlite::Row) -> rusqlite::Result<ChatConversation> {
+    Ok(ChatConversation {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        created_at: row.get(2)?,
+        updated_at: row.get(3)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -908,6 +999,20 @@ pub struct Recipe {
     pub updated_at: String,
 }
 
+fn recipe_from_row(row: &rusqlite::Row) -> rusqlite::Result<Recipe> {
+    Ok(Recipe {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        slash_command: row.get(3)?,
+        prompt_template: row.get(4)?,
+        output_format: row.get(5)?,
+        is_builtin: row.get::<_, i32>(6)? != 0,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewRecipe {
     pub name: String,
@@ -924,6 +1029,16 @@ pub struct Integration {
     pub name: String,
     pub credentials_json: String,
     pub created_at: String,
+}
+
+fn integration_from_row(row: &rusqlite::Row) -> rusqlite::Result<Integration> {
+    Ok(Integration {
+        id: row.get(0)?,
+        integration_type: row.get(1)?,
+        name: row.get(2)?,
+        credentials_json: row.get(3)?,
+        created_at: row.get(4)?,
+    })
 }
 
 impl Integration {
@@ -947,6 +1062,20 @@ pub struct Workflow {
     pub created_at: String,
 }
 
+fn workflow_from_row(row: &rusqlite::Row) -> rusqlite::Result<Workflow> {
+    Ok(Workflow {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        icon: row.get(3)?,
+        integration_id: row.get(4)?,
+        action_type: row.get(5)?,
+        config_json: row.get(6)?,
+        is_enabled: row.get::<_, i32>(7)? != 0,
+        created_at: row.get(8)?,
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkflowRun {
     pub id: String,
@@ -959,6 +1088,21 @@ pub struct WorkflowRun {
     pub completed_at: Option<String>,
     pub workflow_name: Option<String>,
     pub workflow_icon: Option<String>,
+}
+
+fn workflow_run_from_row(row: &rusqlite::Row) -> rusqlite::Result<WorkflowRun> {
+    Ok(WorkflowRun {
+        id: row.get(0)?,
+        meeting_id: row.get(1)?,
+        workflow_id: row.get(2)?,
+        status: row.get(3)?,
+        result_json: row.get(4)?,
+        error: row.get(5)?,
+        started_at: row.get(6)?,
+        completed_at: row.get(7)?,
+        workflow_name: row.get(8)?,
+        workflow_icon: row.get(9)?,
+    })
 }
 
 /// A meeting's public share link on nootle.ai (see `share.rs`).
@@ -1026,6 +1170,29 @@ impl Database {
         self.conn
             .lock()
             .map_err(|e| NootleError::Other(format!("Database lock poisoned: {e}")))
+    }
+
+    fn query_vec<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        query_vec(&*self.lock_conn()?, sql, params, map)
+    }
+
+    fn query_opt<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        map: impl FnOnce(&rusqlite::Row) -> rusqlite::Result<T>,
+    ) -> Result<Option<T>> {
+        Ok(self.lock_conn()?.query_row(sql, params, map).optional()?)
+    }
+
+    fn exec(&self, sql: &str, params: impl rusqlite::Params) -> Result<()> {
+        self.lock_conn()?.execute(sql, params)?;
+        Ok(())
     }
 
     pub fn new(path: &str) -> Result<Self> {
@@ -2053,14 +2220,12 @@ impl Database {
     }
 
     pub fn list_tables(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '%_content%' AND name NOT LIKE '%_docsize%' AND name NOT LIKE '%_data%' AND name NOT LIKE '%_idx%' AND name NOT LIKE '%_config%'"
-        )?;
-        let tables = stmt
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(tables)
+        self.query_vec(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '%_content%' AND name NOT LIKE '%_docsize%' AND name NOT LIKE '%_data%' AND name NOT LIKE '%_idx%' AND name NOT LIKE '%_config%'",
+            [],
+            |row| row.get::<_,
+            String>(0),
+        )
     }
 
     pub fn create_meeting(&self, new: NewMeeting) -> Result<Meeting> {
@@ -2092,47 +2257,21 @@ impl Database {
     }
 
     pub fn get_meeting(&self, id: &str) -> Result<Meeting> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, title, start_time, end_time, audio_path, status, calendar_event_id, raw_notes, enriched_notes, template_id, created_at, updated_at
              FROM meetings WHERE id = ?1",
-        )?;
-
-        let meeting = stmt
-            .query_row(params![id], |row| {
-                Ok(Meeting {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    start_time: row.get(2)?,
-                    end_time: row.get(3)?,
-                    audio_path: row.get(4)?,
-                    status: row.get(5)?,
-                    calendar_event_id: row.get(6)?,
-                    raw_notes: row.get(7)?,
-                    enriched_notes: row.get(8)?,
-                    template_id: row.get(9)?,
-                    created_at: row.get(10)?,
-                    updated_at: row.get(11)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Meeting not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(meeting)
+            params![id],
+            meeting_from_row,
+        )
+        .or_not_found(|| format!("Meeting not found: {}", id))
     }
 
     /// Every meeting's id and audio file, archived ones included.
     pub fn meeting_audio_paths(&self) -> Result<Vec<(String, Option<String>)>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT id, audio_path FROM meetings")?;
-        let rows = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+        query_vec(&conn, "SELECT id, audio_path FROM meetings", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
     }
 
     pub fn has_meetings(&self) -> Result<bool> {
@@ -2200,29 +2339,9 @@ impl Database {
 
         sql.push_str(" ORDER BY start_time DESC");
 
-        let mut stmt = conn.prepare(&sql)?;
         let param_refs: Vec<&dyn rusqlite::types::ToSql> =
             param_values.iter().map(|p| p.as_ref()).collect();
-        let meetings = stmt
-            .query_map(param_refs.as_slice(), |row| {
-                Ok(Meeting {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    start_time: row.get(2)?,
-                    end_time: row.get(3)?,
-                    audio_path: row.get(4)?,
-                    status: row.get(5)?,
-                    calendar_event_id: row.get(6)?,
-                    raw_notes: row.get(7)?,
-                    enriched_notes: row.get(8)?,
-                    template_id: row.get(9)?,
-                    created_at: row.get(10)?,
-                    updated_at: row.get(11)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(meetings)
+        query_vec(&conn, &sql, param_refs.as_slice(), meeting_from_row)
     }
 
     pub fn update_meeting_status(&self, id: &str, status: &str) -> Result<()> {
@@ -2271,23 +2390,19 @@ impl Database {
     }
 
     pub fn update_meeting_notes(&self, id: &str, raw_notes: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE meetings SET raw_notes = ?1, updated_at = ?2 WHERE id = ?3",
             params![raw_notes, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn update_meeting_enriched_notes(&self, id: &str, enriched_notes: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE meetings SET enriched_notes = ?1, updated_at = ?2 WHERE id = ?3",
             params![enriched_notes, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn finalize_meeting(
@@ -2311,16 +2426,11 @@ impl Database {
     /// Meetings a previous run left recording or transcribing: the app quit
     /// or crashed before their pipeline finished.
     pub fn interrupted_meetings(&self) -> Result<Vec<Meeting>> {
-        let ids: Vec<String> = {
-            let conn = self.lock_conn()?;
-            let mut stmt = conn.prepare(
-                "SELECT id FROM meetings WHERE status IN ('recording', 'transcribing') ORDER BY start_time",
-            )?;
-            let ids = stmt
-                .query_map([], |row| row.get(0))?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            ids
-        };
+        let ids: Vec<String> = self.query_vec(
+            "SELECT id FROM meetings WHERE status IN ('recording', 'transcribing') ORDER BY start_time",
+            [],
+            |row| row.get(0),
+        )?;
         ids.iter().map(|id| self.get_meeting(id)).collect()
     }
 
@@ -2382,13 +2492,11 @@ impl Database {
         &self,
         meeting_id: &str,
     ) -> Result<Vec<crate::translation::MeetingTranslation>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        let rows = self.query_vec(
             "SELECT data FROM meeting_translations WHERE meeting_id = ?1 ORDER BY language",
+            params![meeting_id],
+            |row| row.get::<_, String>(0),
         )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
         // A row that no longer parses is skipped rather than failing the meeting.
         Ok(rows
             .iter()
@@ -2399,26 +2507,23 @@ impl Database {
     // --- Share links ---
 
     pub fn get_meeting_share(&self, meeting_id: &str) -> Result<Option<MeetingShare>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT meeting_id, share_id, url, key, token, include_transcript, ai_access, updated_at
-                 FROM meeting_shares WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| {
-                    Ok(MeetingShare {
-                        meeting_id: row.get(0)?,
-                        share_id: row.get(1)?,
-                        url: row.get(2)?,
-                        key: row.get(3)?,
-                        token: row.get(4)?,
-                        include_transcript: row.get(5)?,
-                        ai_access: row.get(6)?,
-                        updated_at: row.get(7)?,
-                    })
-                },
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT meeting_id, share_id, url, key, token, include_transcript, ai_access, updated_at
+             FROM meeting_shares WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| {
+                Ok(MeetingShare {
+                    meeting_id: row.get(0)?,
+                    share_id: row.get(1)?,
+                    url: row.get(2)?,
+                    key: row.get(3)?,
+                    token: row.get(4)?,
+                    include_transcript: row.get(5)?,
+                    ai_access: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            },
+        )
     }
 
     /// Stores `share`, stamping it with the current time.
@@ -2448,34 +2553,35 @@ impl Database {
     /// The shares the AI connector lists, newest meeting first: its own copy
     /// of every meeting when `all_meetings`, else the shares ticked for it.
     pub fn list_connector_meetings(&self, all_meetings: bool) -> Result<Vec<ConnectorMeeting>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(if all_meetings {
-            "SELECT s.share_id, s.key, m.title, m.start_time
+        self.query_vec(
+            if all_meetings {
+                "SELECT s.share_id, s.key, m.title, m.start_time
              FROM connector_shares s JOIN meetings m ON m.id = s.meeting_id
              ORDER BY m.start_time DESC"
-        } else {
-            "SELECT s.share_id, s.key, m.title, m.start_time
+            } else {
+                "SELECT s.share_id, s.key, m.title, m.start_time
              FROM meeting_shares s JOIN meetings m ON m.id = s.meeting_id
              WHERE s.ai_access = 1 ORDER BY m.start_time DESC"
-        })?;
-        let rows = stmt.query_map([], |row| {
-            Ok(ConnectorMeeting {
-                id: row.get(0)?,
-                key: row.get(1)?,
-                title: row.get(2)?,
-                date: row.get(3)?,
-            })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            },
+            [],
+            |row| {
+                Ok(ConnectorMeeting {
+                    id: row.get(0)?,
+                    key: row.get(1)?,
+                    title: row.get(2)?,
+                    date: row.get(3)?,
+                })
+            },
+        )
     }
 
     /// Meetings that are no longer recording or transcribing.
     pub fn list_finished_meeting_ids(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn
-            .prepare("SELECT id FROM meetings WHERE status NOT IN ('recording', 'transcribing')")?;
-        let rows = stmt.query_map([], |row| row.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.query_vec(
+            "SELECT id FROM meetings WHERE status NOT IN ('recording', 'transcribing')",
+            [],
+            |row| row.get(0),
+        )
     }
 
     fn connector_share_row(row: &rusqlite::Row) -> rusqlite::Result<ConnectorShare> {
@@ -2489,12 +2595,11 @@ impl Database {
     }
 
     pub fn list_connector_shares(&self) -> Result<Vec<ConnectorShare>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT meeting_id, share_id, key, token, content_hash FROM connector_shares",
-        )?;
-        let rows = stmt.query_map([], Self::connector_share_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            [],
+            Self::connector_share_row,
+        )
     }
 
     pub fn get_connector_share(&self, meeting_id: &str) -> Result<Option<ConnectorShare>> {
@@ -2510,7 +2615,7 @@ impl Database {
     }
 
     pub fn save_connector_share(&self, share: &ConnectorShare) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "INSERT OR REPLACE INTO connector_shares (meeting_id, share_id, key, token, content_hash)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
@@ -2520,24 +2625,21 @@ impl Database {
                 share.token,
                 share.content_hash
             ],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_connector_share(&self, meeting_id: &str) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "DELETE FROM connector_shares WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_meeting_share(&self, meeting_id: &str) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "DELETE FROM meeting_shares WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn create_label(&self, name: &str, color: &str, icon: Option<&str>) -> Result<Label> {
@@ -2561,42 +2663,20 @@ impl Database {
     }
 
     pub fn list_labels(&self) -> Result<Vec<Label>> {
-        let conn = self.lock_conn()?;
-        let mut stmt =
-            conn.prepare("SELECT id, name, color, icon, created_at FROM labels ORDER BY name ASC")?;
-
-        let labels = stmt
-            .query_map([], |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(labels)
+        self.query_vec(
+            "SELECT id, name, color, icon, created_at FROM labels ORDER BY name ASC",
+            [],
+            label_from_row,
+        )
     }
 
     pub fn get_label(&self, id: &str) -> Result<Label> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1",
             params![id],
-            |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            },
+            label_from_row,
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Label not found: {id}")))
+        .or_not_found(|| format!("Label not found: {id}"))
     }
 
     pub fn update_label(
@@ -2612,25 +2692,12 @@ impl Database {
             params![name, color, icon, id],
         )
         .map_err(|e| duplicate_label_error(e, name))?;
-        let mut stmt =
-            conn.prepare("SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1")?;
-        let label = stmt
-            .query_row(params![id], |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Label not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-        Ok(label)
+        conn.query_row(
+            "SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1",
+            params![id],
+            label_from_row,
+        )
+        .or_not_found(|| format!("Label not found: {}", id))
     }
 
     pub fn delete_label(&self, id: &str) -> Result<()> {
@@ -2648,73 +2715,40 @@ impl Database {
     }
 
     pub fn add_meeting_label(&self, meeting_id: &str, label_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR IGNORE INTO meeting_labels (meeting_id, label_id) VALUES (?1, ?2)",
             params![meeting_id, label_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn remove_meeting_label(&self, meeting_id: &str, label_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "DELETE FROM meeting_labels WHERE meeting_id = ?1 AND label_id = ?2",
             params![meeting_id, label_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_meeting_labels(&self, meeting_id: &str) -> Result<Vec<Label>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT l.id, l.name, l.color, l.icon, l.created_at
              FROM labels l
              INNER JOIN meeting_labels ml ON ml.label_id = l.id
              WHERE ml.meeting_id = ?1
              ORDER BY l.name ASC",
-        )?;
-
-        let labels = stmt
-            .query_map(params![meeting_id], |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(labels)
+            params![meeting_id],
+            label_from_row,
+        )
     }
 
     pub fn get_all_meeting_labels(&self) -> Result<Vec<(String, Label)>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
+        self.query_vec(
+            "SELECT l.id, l.name, l.color, l.icon, l.created_at, ml.meeting_id
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
              ORDER BY l.name ASC",
-        )?;
-
-        let results = stmt
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    Label {
-                        id: row.get(1)?,
-                        name: row.get(2)?,
-                        color: row.get(3)?,
-                        icon: row.get(4)?,
-                        created_at: row.get(5)?,
-                    },
-                ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(results)
+            [],
+            meeting_label_from_row,
+        )
     }
 
     /// `(meeting_id, label)` pairs for just these meetings.
@@ -2724,28 +2758,18 @@ impl Database {
         }
         let conn = self.lock_conn()?;
         let placeholders = vec!["?"; meeting_ids.len()].join(", ");
-        let mut stmt = conn.prepare(&format!(
-            "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
+        query_vec(
+            &conn,
+            &format!(
+                "SELECT l.id, l.name, l.color, l.icon, l.created_at, ml.meeting_id
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
              WHERE ml.meeting_id IN ({placeholders})
              ORDER BY l.name ASC"
-        ))?;
-        let results = stmt
-            .query_map(rusqlite::params_from_iter(meeting_ids), |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    Label {
-                        id: row.get(1)?,
-                        name: row.get(2)?,
-                        color: row.get(3)?,
-                        icon: row.get(4)?,
-                        created_at: row.get(5)?,
-                    },
-                ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(results)
+            ),
+            rusqlite::params_from_iter(meeting_ids),
+            meeting_label_from_row,
+        )
     }
 
     pub fn add_scratch_note(
@@ -2773,16 +2797,13 @@ impl Database {
     }
 
     pub fn get_scratch_notes(&self, meeting_id: &str) -> Result<Vec<ScratchNote>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, meeting_id, content, timestamp_ms, created_at
              FROM scratch_notes
              WHERE meeting_id = ?1
              ORDER BY timestamp_ms ASC",
-        )?;
-
-        let notes = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(ScratchNote {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -2790,16 +2811,12 @@ impl Database {
                     timestamp_ms: row.get(3)?,
                     created_at: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(notes)
+            },
+        )
     }
 
     pub fn delete_scratch_note(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM scratch_notes WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM scratch_notes WHERE id = ?1", params![id])
     }
 
     pub fn add_meeting_annotation(&self, a: NewMeetingAnnotation) -> Result<MeetingAnnotation> {
@@ -2827,15 +2844,13 @@ impl Database {
 
     /// A meeting's annotations in timeline order.
     pub fn get_meeting_annotations(&self, meeting_id: &str) -> Result<Vec<MeetingAnnotation>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, meeting_id, start_ms, end_ms, kind, body, author, created_at, resolved_at, by_user
              FROM meeting_annotations
              WHERE meeting_id = ?1
              ORDER BY start_ms ASC, created_at ASC",
-        )?;
-        let annotations = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(MeetingAnnotation {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -2848,9 +2863,8 @@ impl Database {
                     resolved_at: row.get(8)?,
                     by_user: row.get(9)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(annotations)
+            },
+        )
     }
 
     /// Marks an annotation resolved, or open again. Errors if there's none.
@@ -2868,9 +2882,7 @@ impl Database {
     }
 
     pub fn delete_meeting_annotation(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM meeting_annotations WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM meeting_annotations WHERE id = ?1", params![id])
     }
 
     /// Where a meeting's transcript ends, or 0 without one.
@@ -2910,39 +2922,30 @@ impl Database {
     }
 
     pub fn get_snapshots(&self, meeting_id: &str) -> Result<Vec<Snapshot>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, meeting_id, image_path, text, offset_ms, created_at, recap
              FROM snapshots WHERE meeting_id = ?1 ORDER BY offset_ms ASC",
-        )?;
-        let snapshots = stmt
-            .query_map(params![meeting_id], snapshot_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(snapshots)
+            params![meeting_id],
+            snapshot_from_row,
+        )
     }
 
     /// Saves what was said while a snapshot was on screen.
     pub fn set_snapshot_recap(&self, id: &str, recap: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE snapshots SET recap = ?2 WHERE id = ?1",
             params![id, recap],
-        )?;
-        Ok(())
+        )
     }
 
     /// Removes a snapshot, returning it so its image can be deleted too.
     pub fn delete_snapshot(&self, id: &str) -> Result<Option<Snapshot>> {
-        let conn = self.lock_conn()?;
-        let snapshot = conn
-            .query_row(
-                "DELETE FROM snapshots WHERE id = ?1
+        self.query_opt(
+            "DELETE FROM snapshots WHERE id = ?1
                  RETURNING id, meeting_id, image_path, text, offset_ms, created_at, recap",
-                params![id],
-                snapshot_from_row,
-            )
-            .optional()?;
-        Ok(snapshot)
+            params![id],
+            snapshot_from_row,
+        )
     }
 
     fn seed_builtin_recipes(conn: &rusqlite::Connection) -> Result<()> {
@@ -3025,91 +3028,32 @@ impl Database {
     }
 
     pub fn list_recipes(&self) -> Result<Vec<Recipe>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes ORDER BY is_builtin DESC, name ASC",
-        )?;
-
-        let recipes = stmt
-            .query_map([], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(recipes)
+            [],
+            recipe_from_row,
+        )
     }
 
     pub fn get_recipe(&self, id: &str) -> Result<Recipe> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE id = ?1",
-        )?;
-
-        let recipe = stmt
-            .query_row(params![id], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Recipe not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(recipe)
+            params![id],
+            recipe_from_row,
+        )
+        .or_not_found(|| format!("Recipe not found: {}", id))
     }
 
     pub fn get_recipe_by_command(&self, slash_command: &str) -> Result<Recipe> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE slash_command = ?1",
-        )?;
-
-        let recipe = stmt
-            .query_row(params![slash_command], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Recipe not found for command: {}", slash_command))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(recipe)
+            params![slash_command],
+            recipe_from_row,
+        )
+        .or_not_found(|| format!("Recipe not found for command: {}", slash_command))
     }
 
     pub fn update_recipe(
@@ -3129,39 +3073,17 @@ impl Database {
             params![name, description, slash_command, prompt_template, output_format, now, id],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE id = ?1",
-        )?;
-
-        let recipe = stmt
-            .query_row(params![id], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Recipe not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(recipe)
+            params![id],
+            recipe_from_row,
+        )
+        .or_not_found(|| format!("Recipe not found: {}", id))
     }
 
     pub fn delete_recipe(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM recipes WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM recipes WHERE id = ?1", params![id])
     }
 
     pub fn create_transcript_segment(
@@ -3252,27 +3174,22 @@ impl Database {
     }
 
     pub fn get_transcript(&self, meeting_id: &str) -> Result<Vec<TranscriptSegment>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
+        self.query_vec(
+            &format!(
             "SELECT {SEGMENT_COLUMNS} FROM transcripts WHERE meeting_id = ?1 ORDER BY start_ms ASC"
-        ))?;
-
-        let segments = stmt
-            .query_map(params![meeting_id], segment_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(segments)
+        ),
+            params![meeting_id],
+            segment_from_row,
+        )
     }
 
     pub fn get_transcript_segment(&self, id: &str) -> Result<TranscriptSegment> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             &format!("SELECT {SEGMENT_COLUMNS} FROM transcripts WHERE id = ?1"),
             params![id],
             segment_from_row,
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Transcript segment not found: {}", id)))
+        .or_not_found(|| format!("Transcript segment not found: {}", id))
     }
 
     /// Sets each segment's speaker in one transaction, e.g. after the
@@ -3342,9 +3259,9 @@ impl Database {
     /// Everyone you've named as a speaker ("You" and "Speaker N" aren't
     /// people), most recently met first.
     pub fn list_people(&self) -> Result<Vec<Person>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT t.speaker_label, COUNT(DISTINCT t.meeting_id), MAX(m.start_time),
+        let people = self.query_vec(
+            &format!(
+                "SELECT t.speaker_label, COUNT(DISTINCT t.meeting_id), MAX(m.start_time),
                     SUM(t.end_ms - t.start_ms), COALESCE(MAX(open.n), 0)
              FROM transcripts t
              JOIN meetings m ON m.id = t.meeting_id
@@ -3356,9 +3273,9 @@ impl Database {
              GROUP BY t.speaker_label
              HAVING {NOT_REMOVED}
              ORDER BY MAX(m.start_time) DESC"
-        ))?;
-        let people = stmt
-            .query_map([], |row| {
+            ),
+            [],
+            |row| {
                 Ok(Person {
                     name: row.get(0)?,
                     meeting_count: row.get(1)?,
@@ -3366,8 +3283,9 @@ impl Database {
                     talk_time_ms: row.get(3)?,
                     open_action_items: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<Person>, _>>()?;
+            },
+        )?;
+
         Ok(people
             .into_iter()
             .filter(|p| !crate::diarization::is_automatic_label(&p.name))
@@ -3389,20 +3307,16 @@ impl Database {
     }
 
     pub fn restore_person(&self, name: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM removed_people WHERE name = ?1", params![name])?;
-        Ok(())
+        self.exec("DELETE FROM removed_people WHERE name = ?1", params![name])
     }
 
     /// Every name a speaker has been given in any meeting.
     pub fn named_speakers(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT DISTINCT speaker_label FROM transcripts t WHERE {NOT_REMOVED}"
-        ))?;
-        let names = stmt
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let names = self.query_vec(
+            &format!("SELECT DISTINCT speaker_label FROM transcripts t WHERE {NOT_REMOVED}"),
+            [],
+            |row| row.get::<_, String>(0),
+        )?;
         Ok(names
             .into_iter()
             .filter(|n| !crate::diarization::is_automatic_label(n))
@@ -3411,32 +3325,30 @@ impl Database {
 
     /// Each meeting's speakers, one pair per meeting and speaker.
     pub fn meeting_speakers(&self) -> Result<Vec<(String, String)>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT meeting_id, speaker_label
+        self.query_vec(
+            &format!(
+                "SELECT meeting_id, speaker_label
              FROM (SELECT DISTINCT meeting_id, speaker_label FROM transcripts) t
              WHERE {NOT_REMOVED}"
-        ))?;
-        let pairs = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(pairs)
+            ),
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
     }
 
     /// Meetings someone spoke in, newest first.
     pub fn meetings_with(&self, name: &str) -> Result<Vec<Meeting>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {MEETING_COLUMNS} FROM meetings m
+        self.query_vec(
+            &format!(
+                "SELECT {MEETING_COLUMNS} FROM meetings m
              WHERE m.status != 'archived'
                AND EXISTS (SELECT 1 FROM transcripts t
                            WHERE t.meeting_id = m.id AND t.speaker_label = ?1)
              ORDER BY m.start_time DESC"
-        ))?;
-        let meetings = stmt
-            .query_map(params![name], meeting_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(meetings)
+            ),
+            params![name],
+            meeting_from_row,
+        )
     }
 
     // --- Recording consent ---
@@ -3458,14 +3370,11 @@ impl Database {
 
     /// When participants were told about the recording, if they were.
     pub fn consent_noted_at(&self, meeting_id: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT noted_at FROM meeting_consent WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT noted_at FROM meeting_consent WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| row.get(0),
+        )
     }
 
     // --- Names from the call window ---
@@ -3579,46 +3488,35 @@ impl Database {
         meeting_id: &str,
         label: &str,
     ) -> Result<Option<(Vec<f32>, bool)>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "DELETE FROM meeting_voices WHERE meeting_id = ?1 AND speaker_label = ?2
-                 RETURNING embedding, learned",
-                params![meeting_id, label],
-                |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
-            )
-            .optional()?)
+        self.query_opt(
+            "DELETE FROM meeting_voices WHERE meeting_id = ?1 AND speaker_label = ?2
+             RETURNING embedding, learned",
+            params![meeting_id, label],
+            |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
+        )
     }
 
     /// Every stored speaker fingerprint in a meeting, by speaker label.
     pub fn get_meeting_voices(&self, meeting_id: &str) -> Result<Vec<(String, Vec<f32>)>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn
-            .prepare("SELECT speaker_label, embedding FROM meeting_voices WHERE meeting_id = ?1")?;
-        let voices = stmt
-            .query_map(params![meeting_id], |row| {
-                Ok((row.get(0)?, bytes_to_f32s(&row.get::<_, Vec<u8>>(1)?)))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(voices)
+        self.query_vec(
+            "SELECT speaker_label, embedding FROM meeting_voices WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| Ok((row.get(0)?, bytes_to_f32s(&row.get::<_, Vec<u8>>(1)?))),
+        )
     }
 
     /// `name`'s remembered voice and how many meetings it was learned from.
     pub fn get_voice_profile(&self, name: &str) -> Result<Option<(Vec<f32>, i64)>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT embedding, samples FROM voice_profiles WHERE name = ?1",
-                params![name],
-                |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT embedding, samples FROM voice_profiles WHERE name = ?1",
+            params![name],
+            |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
+        )
     }
 
     /// Creates or replaces `name`'s remembered voice.
     pub fn save_voice_profile(&self, name: &str, embedding: &[f32], samples: i64) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO voice_profiles (id, name, embedding, samples, updated_at)
              VALUES (?1, ?2, ?3, ?4, datetime('now'))
              ON CONFLICT(name) DO UPDATE SET embedding = excluded.embedding,
@@ -3629,17 +3527,14 @@ impl Database {
                 f32_slice_to_bytes(embedding),
                 samples
             ],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn list_voice_profiles(&self) -> Result<Vec<VoiceProfile>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, name, embedding, samples, updated_at FROM voice_profiles ORDER BY name COLLATE NOCASE",
-        )?;
-        let profiles = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(VoiceProfile {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -3647,9 +3542,8 @@ impl Database {
                     samples: row.get(3)?,
                     updated_at: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(profiles)
+            },
+        )
     }
 
     pub fn delete_voice_profile_named(&self, name: &str) -> Result<()> {
@@ -3674,25 +3568,22 @@ impl Database {
     // --- Dictionary ---
 
     pub fn list_dictionary_entries(&self) -> Result<Vec<DictionaryEntry>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries ORDER BY term COLLATE NOCASE"
-        ))?;
-        let entries = stmt
-            .query_map([], dictionary_entry_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(entries)
+        self.query_vec(
+            &format!(
+                "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries ORDER BY term COLLATE NOCASE"
+            ),
+            [],
+            dictionary_entry_from_row,
+        )
     }
 
     pub fn get_dictionary_entry(&self, id: &str) -> Result<DictionaryEntry> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             &format!("SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries WHERE id = ?1"),
             params![id],
             dictionary_entry_from_row,
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Dictionary entry not found: {id}")))
+        .or_not_found(|| format!("Dictionary entry not found: {id}"))
     }
 
     /// Creates an entry, or merges the variants into the existing entry for
@@ -3785,9 +3676,7 @@ impl Database {
     }
 
     pub fn delete_dictionary_entry(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM dictionary_entries WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM dictionary_entries WHERE id = ?1", params![id])
     }
 
     /// Records corrections learned from a transcript edit. The latest edit
@@ -3799,13 +3688,12 @@ impl Database {
     ) -> Result<()> {
         let mut conn = self.lock_conn()?;
         let tx = conn.transaction()?;
-        let entries = {
-            let mut stmt = tx.prepare(&format!(
-                "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries"
-            ))?;
-            let rows = stmt.query_map([], dictionary_entry_from_row)?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()?
-        };
+        let entries = query_vec(
+            &tx,
+            &format!("SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries"),
+            [],
+            dictionary_entry_from_row,
+        )?;
         for entry in entries {
             let kept: Vec<&String> = entry
                 .misheard
@@ -3875,123 +3763,44 @@ impl Database {
     }
 
     pub fn list_templates(&self) -> Result<Vec<Template>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates ORDER BY is_builtin DESC, created_at DESC",
-        )?;
-
-        let templates = stmt
-            .query_map([], |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(templates)
+            [],
+            template_from_row,
+        )
     }
 
     pub fn get_template(&self, id: &str) -> Result<Template> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE id = ?1",
-        )?;
-
-        let template = stmt
-            .query_row(params![id], |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Template not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(template)
+            params![id],
+            template_from_row,
+        )
+        .or_not_found(|| format!("Template not found: {}", id))
     }
 
     pub fn get_auto_run_templates(&self) -> Result<Vec<Template>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE is_auto_run = 1 ORDER BY created_at DESC",
-        )?;
-
-        let templates = stmt
-            .query_map([], |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(templates)
+            [],
+            template_from_row,
+        )
     }
 
     /// The template used when nothing else is picked: the built-in "General",
     /// else the oldest built-in, else any template.
     pub fn get_default_template(&self) -> Result<Option<Template>> {
-        let conn = self.lock_conn()?;
-        let template = conn
-            .query_row(
-                "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
+        self.query_opt(
+            "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
                  FROM templates
                  ORDER BY is_builtin DESC, name = 'General' DESC, created_at ASC, rowid ASC
                  LIMIT 1",
-                [],
-                |row| {
-                    Ok(Template {
-                        id: row.get(0)?,
-                        name: row.get(1)?,
-                        description: row.get(2)?,
-                        sections: row.get(3)?,
-                        auto_apply_rules: row.get(4)?,
-                        prompt: row.get(5)?,
-                        is_builtin: row.get::<_, i32>(6)? != 0,
-                        is_favorite: row.get::<_, i32>(7)? != 0,
-                        is_auto_run: row.get::<_, i32>(8)? != 0,
-                        created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                    })
-                },
-            )
-            .optional()?;
-        Ok(template)
+            [],
+            template_from_row,
+        )
     }
 
     pub fn delete_template(&self, id: &str) -> Result<()> {
@@ -4031,35 +3840,13 @@ impl Database {
             rusqlite::params![params.name, params.description, params.sections, params.auto_apply_rules, params.prompt, is_fav, is_auto, params.id],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE id = ?1",
-        )?;
-
-        let template = stmt
-            .query_row(rusqlite::params![params.id], |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Template not found: {}", params.id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(template)
+            rusqlite::params![params.id],
+            template_from_row,
+        )
+        .or_not_found(|| format!("Template not found: {}", params.id))
     }
 
     pub fn create_summary(&self, new: NewSummary) -> Result<Summary> {
@@ -4085,27 +3872,12 @@ impl Database {
     }
 
     pub fn get_summaries_for_meeting(&self, meeting_id: &str) -> Result<Vec<Summary>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, meeting_id, prompt_id, provider, model, content, created_at
              FROM summaries WHERE meeting_id = ?1 ORDER BY created_at DESC",
-        )?;
-
-        let summaries = stmt
-            .query_map(params![meeting_id], |row| {
-                Ok(Summary {
-                    id: row.get(0)?,
-                    meeting_id: row.get(1)?,
-                    template_id: row.get(2)?,
-                    provider: row.get(3)?,
-                    model: row.get(4)?,
-                    content: row.get(5)?,
-                    created_at: row.get(6)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(summaries)
+            params![meeting_id],
+            summary_from_row,
+        )
     }
 
     pub fn create_linear_ticket(&self, params: NewLinearTicket<'_>) -> Result<LinearTicket> {
@@ -4134,14 +3906,11 @@ impl Database {
     }
 
     pub fn get_linear_tickets(&self, meeting_id: &str) -> Result<Vec<LinearTicket>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, summary_id, meeting_id, linear_issue_id, linear_issue_url, linear_identifier, title, team_id, project_id, created_at
              FROM linear_tickets WHERE meeting_id = ?1 ORDER BY created_at DESC",
-        )?;
-
-        let tickets = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(LinearTicket {
                     id: row.get(0)?,
                     summary_id: row.get(1)?,
@@ -4154,104 +3923,73 @@ impl Database {
                     project_id: row.get(8)?,
                     created_at: row.get(9)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(tickets)
+            },
+        )
     }
 
     pub fn get_summary(&self, id: &str) -> Result<Summary> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, meeting_id, prompt_id, provider, model, content, created_at
              FROM summaries WHERE id = ?1",
-        )?;
-
-        stmt.query_row(params![id], |row| {
-            Ok(Summary {
-                id: row.get(0)?,
-                meeting_id: row.get(1)?,
-                template_id: row.get(2)?,
-                provider: row.get(3)?,
-                model: row.get(4)?,
-                content: row.get(5)?,
-                created_at: row.get(6)?,
-            })
-        })
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => {
-                NootleError::Other(format!("Summary not found: {}", id))
-            }
-            other => NootleError::Database(other),
-        })
+            params![id],
+            summary_from_row,
+        )
+        .or_not_found(|| format!("Summary not found: {}", id))
     }
 
     // --- API Keys (stored in SQLite) ---
 
     pub fn store_api_key(&self, provider: &str, key: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO api_keys (provider, key_value) VALUES (?1, ?2)
              ON CONFLICT(provider) DO UPDATE SET key_value = excluded.key_value",
             params![provider, key],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_api_key(&self, provider: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT key_value FROM api_keys WHERE provider = ?1")?;
-        match stmt.query_row(params![provider], |row| row.get::<_, String>(0)) {
-            Ok(value) => Ok(Some(value)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        self.query_opt(
+            "SELECT key_value FROM api_keys WHERE provider = ?1",
+            params![provider],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     pub fn delete_api_key(&self, provider: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "DELETE FROM api_keys WHERE provider = ?1",
             params![provider],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn list_api_key_providers(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT provider FROM api_keys ORDER BY provider ASC")?;
-        let providers = stmt
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(providers)
+        self.query_vec(
+            "SELECT provider FROM api_keys ORDER BY provider ASC",
+            [],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     // --- Linear Settings ---
 
     pub fn get_linear_setting(&self, key: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT value FROM linear_settings WHERE key = ?1")?;
-        match stmt.query_row(params![key], |row| row.get::<_, String>(0)) {
-            Ok(value) => Ok(Some(value)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        self.query_opt(
+            "SELECT value FROM linear_settings WHERE key = ?1",
+            params![key],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     pub fn set_linear_setting(&self, key: &str, value: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO linear_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![key, value],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_linear_setting(&self, key: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM linear_settings WHERE key = ?1", params![key])?;
-        Ok(())
+        self.exec("DELETE FROM linear_settings WHERE key = ?1", params![key])
     }
 
     // --- FTS5 Search ---
@@ -4260,17 +3998,16 @@ impl Database {
         let conn = self.lock_conn()?;
         // Sanitize for FTS5: escape internal double quotes and wrap as phrase
         let safe_query = format!("\"{}\"", query.replace('"', "\"\""));
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT t.meeting_id, m.title, t.speaker_label, t.text, t.start_ms, t.end_ms
              FROM transcripts_fts fts
              JOIN transcripts t ON t.rowid = fts.rowid
              JOIN meetings m ON m.id = t.meeting_id
              WHERE transcripts_fts MATCH ?1
              ORDER BY fts.rank",
-        )?;
-
-        let results = stmt
-            .query_map(params![safe_query], |row| {
+            params![safe_query],
+            |row| {
                 Ok(TranscriptSearchResult {
                     meeting_id: row.get(0)?,
                     meeting_title: row.get(1)?,
@@ -4279,17 +4016,14 @@ impl Database {
                     start_ms: row.get(4)?,
                     end_ms: row.get(5)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(results)
+            },
+        )
     }
 
     // --- Transcript Chunks & Embeddings ---
 
     pub fn insert_chunk(&self, chunk: &TranscriptChunk) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO transcript_chunks (id, meeting_id, chunk_index, text, start_ms, end_ms, speaker_labels)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
@@ -4301,8 +4035,7 @@ impl Database {
                 chunk.end_ms,
                 chunk.speaker_labels
             ],
-        )?;
-        Ok(())
+        )
     }
 
     /// Writes a meeting's chunks and their embeddings in one transaction, so
@@ -4336,13 +4069,11 @@ impl Database {
     }
 
     pub fn insert_chunk_embedding(&self, chunk_id: &str, embedding: &[f32]) -> Result<()> {
-        let conn = self.lock_conn()?;
         let bytes = f32_slice_to_bytes(embedding);
-        conn.execute(
+        self.exec(
             "INSERT INTO chunk_embeddings (chunk_id, embedding) VALUES (?1, ?2)",
             params![chunk_id, bytes],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn search_similar_chunks(
@@ -4464,14 +4195,13 @@ impl Database {
     }
 
     pub fn list_knowledge_sources(&self) -> Result<Vec<KnowledgeSource>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
+        self.query_vec(
+            &format!(
             "SELECT {KNOWLEDGE_SOURCE_COLUMNS} FROM knowledge_sources s ORDER BY s.name COLLATE NOCASE"
-        ))?;
-        let sources = stmt
-            .query_map([], knowledge_source_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(sources)
+        ),
+            [],
+            knowledge_source_from_row,
+        )
     }
 
     pub fn get_knowledge_source(&self, id: &str) -> Result<KnowledgeSource> {
@@ -4485,12 +4215,7 @@ impl Database {
             params![id],
             knowledge_source_from_row,
         )
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => {
-                NootleError::Other(format!("Knowledge source {id} not found"))
-            }
-            e => e.into(),
-        })
+        .or_not_found(|| format!("Knowledge source {id} not found"))
     }
 
     pub fn update_knowledge_source_tags(&self, id: &str, tags: &[String]) -> Result<()> {
@@ -4515,15 +4240,13 @@ impl Database {
         status: &str,
         error: Option<&str>,
     ) -> Result<()> {
-        let conn = self.lock_conn()?;
         let finished = (status != "indexing").then(|| chrono::Utc::now().to_rfc3339());
-        conn.execute(
+        self.exec(
             "UPDATE knowledge_sources
              SET status = ?1, error = ?2, last_indexed_at = COALESCE(?3, last_indexed_at)
              WHERE id = ?4",
             params![status, error, finished, id],
-        )?;
-        Ok(())
+        )
     }
 
     /// Deletes a source with its documents, passages and embeddings.
@@ -4543,16 +4266,14 @@ impl Database {
     }
 
     pub fn list_knowledge_documents(&self, source_id: &str) -> Result<Vec<KnowledgeDocument>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT d.id, d.source_id, d.location, d.title, d.kind, d.signature, d.content_hash,
                     d.indexed_at,
                     (SELECT COUNT(*) FROM knowledge_chunks kc WHERE kc.document_id = d.id)
              FROM knowledge_documents d WHERE d.source_id = ?1
              ORDER BY d.title COLLATE NOCASE",
-        )?;
-        let docs = stmt
-            .query_map(params![source_id], |row| {
+            params![source_id],
+            |row| {
                 Ok(KnowledgeDocument {
                     id: row.get(0)?,
                     source_id: row.get(1)?,
@@ -4564,26 +4285,19 @@ impl Database {
                     indexed_at: row.get(7)?,
                     chunk_count: row.get(8)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(docs)
+            },
+        )
     }
 
     /// The location of a document, for opening it.
     pub fn get_knowledge_document_location(&self, id: &str) -> Result<(String, String)> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT d.location, s.kind FROM knowledge_documents d
              JOIN knowledge_sources s ON s.id = d.source_id WHERE d.id = ?1",
             params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => {
-                NootleError::Other(format!("Knowledge document {id} not found"))
-            }
-            e => e.into(),
-        })
+        .or_not_found(|| format!("Knowledge document {id} not found"))
     }
 
     /// Replaces a document's passages and embeddings (adding the document if
@@ -4650,12 +4364,10 @@ impl Database {
     /// Notes that a document changed on disk without its content changing
     /// (it was touched or copied), so it isn't read again next pass.
     pub fn update_knowledge_document_signature(&self, id: &str, signature: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE knowledge_documents SET signature = ?1 WHERE id = ?2",
             params![signature, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_knowledge_document(&self, id: &str) -> Result<()> {
@@ -4693,15 +4405,12 @@ impl Database {
 
     /// Every tag used on a knowledge source, alphabetically.
     pub fn list_knowledge_tags(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT DISTINCT json_each.value FROM knowledge_sources, json_each(knowledge_sources.tags)
              ORDER BY json_each.value COLLATE NOCASE",
-        )?;
-        let tags = stmt
-            .query_map([], |row| row.get(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(tags)
+            [],
+            |row| row.get(0),
+        )
     }
 
     /// Knowledge passages closest in meaning to `query_embedding`.
@@ -4771,8 +4480,7 @@ impl Database {
         meeting_id: &str,
         context: &MeetingCalendarContext,
     ) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO meeting_calendar_context (meeting_id, title, attendees, agenda)
              VALUES (?1, ?2, ?3, ?4)",
             params![
@@ -4781,28 +4489,24 @@ impl Database {
                 serde_json::to_string(&context.attendees)?,
                 context.agenda
             ],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_meeting_calendar_context(
         &self,
         meeting_id: &str,
     ) -> Result<Option<MeetingCalendarContext>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT title, attendees, agenda FROM meeting_calendar_context WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| {
-                    Ok(MeetingCalendarContext {
-                        title: row.get(0)?,
-                        attendees: parse_tags(&row.get::<_, String>(1)?),
-                        agenda: row.get(2)?,
-                    })
-                },
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT title, attendees, agenda FROM meeting_calendar_context WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| {
+                Ok(MeetingCalendarContext {
+                    title: row.get(0)?,
+                    attendees: parse_tags(&row.get::<_, String>(1)?),
+                    agenda: row.get(2)?,
+                })
+            },
+        )
     }
 
     pub fn delete_meeting_chunks(&self, meeting_id: &str) -> Result<()> {
@@ -4849,19 +4553,18 @@ impl Database {
     }
 
     pub fn get_insights_for_meeting(&self, meeting_id: &str) -> Result<Vec<InsightWithActionItem>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {INSIGHT_COLUMNS}
+        self.query_vec(
+            &format!(
+                "SELECT {INSIGHT_COLUMNS}
              FROM insights i
              LEFT JOIN action_items a ON a.insight_id = i.id
              LEFT JOIN meetings m ON m.id = i.meeting_id
              WHERE i.meeting_id = ?1
              ORDER BY i.transcript_start_ms ASC NULLS LAST, i.created_at ASC"
-        ))?;
-        let rows = stmt
-            .query_map(params![meeting_id], insight_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            ),
+            params![meeting_id],
+            insight_from_row,
+        )
     }
 
     pub fn get_all_insights(
@@ -4936,36 +4639,27 @@ impl Database {
         }
         sql.push_str(" ORDER BY CASE WHEN a.status = 'open' THEN 0 ELSE 1 END, a.due_date ASC NULLS LAST, i.created_at DESC");
 
-        let mut stmt = conn.prepare(&sql)?;
         let param_refs: Vec<&dyn rusqlite::types::ToSql> =
             param_values.iter().map(|p| p.as_ref()).collect();
-        let rows = stmt
-            .query_map(param_refs.as_slice(), insight_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+        query_vec(&conn, &sql, param_refs.as_slice(), insight_from_row)
     }
 
     pub fn get_insight_by_action_item(
         &self,
         action_item_id: &str,
     ) -> Result<InsightWithActionItem> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {INSIGHT_COLUMNS}
+        self.query_opt(
+            &format!(
+                "SELECT {INSIGHT_COLUMNS}
              FROM action_items a
              JOIN insights i ON i.id = a.insight_id
              LEFT JOIN meetings m ON m.id = i.meeting_id
              WHERE a.id = ?1"
-        ))?;
-        let row = stmt
-            .query_row(params![action_item_id], insight_from_row)
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Action item not found: {}", action_item_id))
-                }
-                other => NootleError::Database(other),
-            })?;
-        Ok(row)
+            ),
+            params![action_item_id],
+            insight_from_row,
+        )
+        .or_not_found(|| format!("Action item not found: {}", action_item_id))
     }
 
     /// Clears insights from the insights feed, or brings them back. Returns how many changed.
@@ -4988,23 +4682,18 @@ impl Database {
 
     /// The action item belonging to an insight, if it has one.
     pub fn get_action_item_id_for_insight(&self, insight_id: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT id FROM action_items WHERE insight_id = ?1",
-                params![insight_id],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT id FROM action_items WHERE insight_id = ?1",
+            params![insight_id],
+            |row| row.get(0),
+        )
     }
 
     pub fn delete_insights_for_meeting(&self, meeting_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "DELETE FROM insights WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn create_action_item(&self, new: NewActionItem) -> Result<ActionItem> {
@@ -5028,13 +4717,11 @@ impl Database {
     }
 
     pub fn update_action_item_status(&self, id: &str, status: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET status = ?1, updated_at = ?2 WHERE id = ?3",
             params![status, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn update_action_item(
@@ -5043,23 +4730,19 @@ impl Database {
         assignee: Option<&str>,
         due_date: Option<&str>,
     ) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET assignee = ?1, due_date = ?2, updated_at = ?3 WHERE id = ?4",
             params![assignee, due_date, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn set_action_item_linear_ticket(&self, id: &str, linear_ticket_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET linear_ticket_id = ?1, updated_at = ?2 WHERE id = ?3",
             params![linear_ticket_id, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Commitments ---
@@ -5103,9 +4786,8 @@ impl Database {
         param: Option<&str>,
         today: &str,
     ) -> Result<Vec<Commitment>> {
-        let conn = self.lock_conn()?;
         // Meetings since each one, counted once per meeting rather than per row.
-        let mut stmt = conn.prepare(&format!(
+        let sql = format!(
             "WITH since AS (
                  SELECT id, RANK() OVER (ORDER BY start_time DESC) - 1 AS n
                  FROM meetings WHERE status != 'recording'
@@ -5122,7 +4804,7 @@ impl Database {
              LEFT JOIN meetings em ON em.id = e.meeting_id
              WHERE TRIM(COALESCE(a.assignee, '')) != '' AND m.status != 'archived' {filter}
              ORDER BY m.start_time DESC, i.transcript_start_ms ASC NULLS LAST"
-        ))?;
+        );
         let row_to_commitment = |row: &rusqlite::Row| -> rusqlite::Result<Commitment> {
             let status: String = row.get(4)?;
             let due_date: Option<String> = row.get(3)?;
@@ -5157,10 +4839,7 @@ impl Database {
                 evidence,
             })
         };
-        let rows = stmt
-            .query_map(rusqlite::params_from_iter(param), row_to_commitment)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+        self.query_vec(&sql, rusqlite::params_from_iter(param), row_to_commitment)
     }
 
     /// Records what `meeting_id` showed about an open commitment: `done`
@@ -5204,13 +4883,11 @@ impl Database {
 
     /// Flags an action item as slipped, or clears the flag.
     pub fn set_action_item_slipped(&self, id: &str, slipped: bool) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET slipped_at = ?1, updated_at = ?2 WHERE id = ?3",
             params![slipped.then_some(&now), now, id],
-        )?;
-        Ok(())
+        )
     }
 
     /// A meeting's search passages by index, as (text, start, end).
@@ -5279,39 +4956,21 @@ impl Database {
     }
 
     pub fn update_extraction_run_status(&self, id: &str, status: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE extraction_runs SET status = ?1 WHERE id = ?2",
             params![status, id],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Insight Types ---
 
     pub fn list_insight_types(&self) -> Result<Vec<InsightType>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types ORDER BY sort_order ASC, created_at ASC",
-        )?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok(InsightType {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    slug: row.get(2)?,
-                    description: row.get(3)?,
-                    extraction_prompt: row.get(4)?,
-                    icon: row.get(5)?,
-                    has_action_fields: row.get::<_, i32>(6)? != 0,
-                    is_builtin: row.get::<_, i32>(7)? != 0,
-                    sort_order: row.get(8)?,
-                    created_at: row.get(9)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            [],
+            insight_type_from_row,
+        )
     }
 
     pub fn get_insight_type(&self, id: &str) -> Result<InsightType> {
@@ -5379,25 +5038,12 @@ impl Database {
             "UPDATE insight_types SET name = ?1, description = ?2, extraction_prompt = ?3, icon = ?4, has_action_fields = ?5 WHERE id = ?6",
             params![name, description, extraction_prompt, icon, has_action_fields as i32, id],
         )?;
-        let mut stmt = conn.prepare(
+        Ok(conn.query_row(
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types WHERE id = ?1",
-        )?;
-        let it = stmt.query_row(params![id], |row| {
-            Ok(InsightType {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                slug: row.get(2)?,
-                description: row.get(3)?,
-                extraction_prompt: row.get(4)?,
-                icon: row.get(5)?,
-                has_action_fields: row.get::<_, i32>(6)? != 0,
-                is_builtin: row.get::<_, i32>(7)? != 0,
-                sort_order: row.get(8)?,
-                created_at: row.get(9)?,
-            })
-        })?;
-        Ok(it)
+            params![id],
+            insight_type_from_row,
+        )?)
     }
 
     pub fn delete_insight_type(&self, id: &str) -> Result<()> {
@@ -5421,14 +5067,11 @@ impl Database {
     // --- App Settings ---
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT value FROM app_settings WHERE key = ?1")?;
-        let result = stmt.query_row(params![key], |row| row.get::<_, String>(0));
-        match result {
-            Ok(val) => Ok(Some(val)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        self.query_opt(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![key],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     /// Reads a "true"/"false" setting, falling back to `default` when unset.
@@ -5440,40 +5083,31 @@ impl Database {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?1, ?2)",
             params![key, value],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_setting(&self, key: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM app_settings WHERE key = ?1", params![key])?;
-        Ok(())
+        self.exec("DELETE FROM app_settings WHERE key = ?1", params![key])
     }
 
     // --- Meeting Coach ---
 
     pub fn get_coach_tip(&self, meeting_id: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT tip FROM coach_tips WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT tip FROM coach_tips WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| row.get(0),
+        )
     }
 
     pub fn save_coach_tip(&self, meeting_id: &str, tip: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO coach_tips (meeting_id, tip) VALUES (?1, ?2)",
             params![meeting_id, tip],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Chat Conversations ---
@@ -5495,64 +5129,39 @@ impl Database {
     }
 
     pub fn list_chat_conversations(&self) -> Result<Vec<ChatConversation>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, title, created_at, updated_at FROM chat_conversations ORDER BY updated_at DESC",
-        )?;
-        let rows = stmt
-            .query_map([], |row| {
-                Ok(ChatConversation {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    created_at: row.get(2)?,
-                    updated_at: row.get(3)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            [],
+            chat_conversation_from_row,
+        )
     }
 
     pub fn get_chat_conversation(&self, id: &str) -> Result<ChatConversation> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, title, created_at, updated_at FROM chat_conversations WHERE id = ?1",
             params![id],
-            |row| {
-                Ok(ChatConversation {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    created_at: row.get(2)?,
-                    updated_at: row.get(3)?,
-                })
-            },
+            chat_conversation_from_row,
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Conversation not found: {id}")))
+        .or_not_found(|| format!("Conversation not found: {id}"))
     }
 
     pub fn update_chat_conversation_title(&self, id: &str, title: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE chat_conversations SET title = ?1 WHERE id = ?2",
             params![title, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn touch_chat_conversation(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE chat_conversations SET updated_at = ?1 WHERE id = ?2",
             params![now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_chat_conversation(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM chat_conversations WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM chat_conversations WHERE id = ?1", params![id])
     }
 
     pub fn create_chat_message(
@@ -5582,12 +5191,10 @@ impl Database {
     }
 
     pub fn list_chat_messages(&self, conversation_id: &str) -> Result<Vec<ChatMessage>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, conversation_id, role, content, sources_json, actions_json, created_at FROM chat_messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
-        )?;
-        let rows = stmt
-            .query_map(params![conversation_id], |row| {
+            params![conversation_id],
+            |row| {
                 Ok(ChatMessage {
                     id: row.get(0)?,
                     conversation_id: row.get(1)?,
@@ -5597,9 +5204,8 @@ impl Database {
                     actions_json: row.get(5)?,
                     created_at: row.get(6)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     // --- Meeting chat ---
@@ -5621,28 +5227,24 @@ impl Database {
 
     /// A meeting's Ask Nootle conversation, oldest first.
     pub fn list_meeting_chat(&self, meeting_id: &str) -> Result<Vec<MeetingChatRow>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT role, content, actions_json FROM meeting_chat_messages WHERE meeting_id = ?1 ORDER BY id",
-        )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(MeetingChatRow {
                     role: row.get(0)?,
                     content: row.get(1)?,
                     actions_json: row.get(2)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn clear_meeting_chat(&self, meeting_id: &str) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "DELETE FROM meeting_chat_messages WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Meeting Analytics ---
@@ -5669,12 +5271,10 @@ impl Database {
     }
 
     pub fn get_speaker_analytics(&self, meeting_id: &str) -> Result<Vec<SpeakerAnalytics>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT id, meeting_id, speaker_label, talk_time_ms, turn_count, interruption_count, avg_turn_length_ms, longest_monologue_ms FROM meeting_analytics WHERE meeting_id = ?1"
-        )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| {
+        self.query_vec(
+            "SELECT id, meeting_id, speaker_label, talk_time_ms, turn_count, interruption_count, avg_turn_length_ms, longest_monologue_ms FROM meeting_analytics WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| {
                 Ok(SpeakerAnalytics {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -5685,9 +5285,8 @@ impl Database {
                     avg_turn_length_ms: row.get(6)?,
                     longest_monologue_ms: row.get(7)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn save_sentiment_segments(
@@ -5712,12 +5311,10 @@ impl Database {
     }
 
     pub fn get_sentiment_segments(&self, meeting_id: &str) -> Result<Vec<SentimentSegment>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT id, meeting_id, start_ms, end_ms, sentiment, score FROM sentiment_segments WHERE meeting_id = ?1 ORDER BY start_ms"
-        )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| {
+        self.query_vec(
+            "SELECT id, meeting_id, start_ms, end_ms, sentiment, score FROM sentiment_segments WHERE meeting_id = ?1 ORDER BY start_ms",
+            params![meeting_id],
+            |row| {
                 Ok(SentimentSegment {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -5726,18 +5323,15 @@ impl Database {
                     sentiment: row.get(4)?,
                     score: row.get(5)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn save_engagement(&self, engagement: &MeetingEngagement) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO meeting_engagement (id, meeting_id, engagement_level, participation_balance, question_count, back_and_forth_ratio) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![engagement.id, engagement.meeting_id, engagement.engagement_level, engagement.participation_balance, engagement.question_count, engagement.back_and_forth_ratio],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_engagement(&self, meeting_id: &str) -> Result<Option<MeetingEngagement>> {
@@ -5755,11 +5349,7 @@ impl Database {
                 back_and_forth_ratio: row.get(5)?,
             })
         });
-        match result {
-            Ok(e) => Ok(Some(e)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        Ok(result.optional()?)
     }
 
     pub fn create_integration(
@@ -5788,52 +5378,22 @@ impl Database {
     }
 
     pub fn get_integration(&self, id: &str) -> Result<Integration> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE id = ?1",
-        )?;
-
-        let integration = stmt
-            .query_row(params![id], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Integration not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(integration)
+            params![id],
+            integration_from_row,
+        )
+        .or_not_found(|| format!("Integration not found: {}", id))
     }
 
     pub fn list_integrations(&self) -> Result<Vec<Integration>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations ORDER BY created_at DESC",
-        )?;
-
-        let integrations = stmt
-            .query_map([], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(integrations)
+            [],
+            integration_from_row,
+        )
     }
 
     pub fn list_integrations_safe(&self) -> Result<Vec<Integration>> {
@@ -5856,29 +5416,13 @@ impl Database {
             params![name, credentials_json, id],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE id = ?1",
-        )?;
-
-        let integration = stmt
-            .query_row(params![id], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Integration not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(integration)
+            params![id],
+            integration_from_row,
+        )
+        .or_not_found(|| format!("Integration not found: {}", id))
     }
 
     pub fn delete_integration(&self, id: &str) -> Result<()> {
@@ -5896,26 +5440,13 @@ impl Database {
     }
 
     pub fn get_integration_by_type(&self, integration_type: &str) -> Result<Option<Integration>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE integration_type = ?1
              ORDER BY created_at DESC LIMIT 1",
-        )?;
-
-        let integration = stmt
-            .query_row(params![integration_type], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
-            .optional()?;
-
-        Ok(integration)
+            params![integration_type],
+            integration_from_row,
+        )
     }
 
     /// Replaces the credentials of the integration of this type, or creates
@@ -5965,60 +5496,22 @@ impl Database {
     }
 
     pub fn get_workflow(&self, id: &str) -> Result<Workflow> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows WHERE id = ?1",
-        )?;
-
-        let workflow = stmt
-            .query_row(params![id], |row| {
-                Ok(Workflow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    icon: row.get(3)?,
-                    integration_id: row.get(4)?,
-                    action_type: row.get(5)?,
-                    config_json: row.get(6)?,
-                    is_enabled: row.get::<_, i32>(7)? != 0,
-                    created_at: row.get(8)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Workflow not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(workflow)
+            params![id],
+            workflow_from_row,
+        )
+        .or_not_found(|| format!("Workflow not found: {}", id))
     }
 
     pub fn list_workflows(&self) -> Result<Vec<Workflow>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows ORDER BY created_at DESC",
-        )?;
-
-        let workflows = stmt
-            .query_map([], |row| {
-                Ok(Workflow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    icon: row.get(3)?,
-                    integration_id: row.get(4)?,
-                    action_type: row.get(5)?,
-                    config_json: row.get(6)?,
-                    is_enabled: row.get::<_, i32>(7)? != 0,
-                    created_at: row.get(8)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(workflows)
+            [],
+            workflow_from_row,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -6048,39 +5541,17 @@ impl Database {
             ],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows WHERE id = ?1",
-        )?;
-
-        let workflow = stmt
-            .query_row(params![id], |row| {
-                Ok(Workflow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    icon: row.get(3)?,
-                    integration_id: row.get(4)?,
-                    action_type: row.get(5)?,
-                    config_json: row.get(6)?,
-                    is_enabled: row.get::<_, i32>(7)? != 0,
-                    created_at: row.get(8)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Workflow not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(workflow)
+            params![id],
+            workflow_from_row,
+        )
+        .or_not_found(|| format!("Workflow not found: {}", id))
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM workflows WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM workflows WHERE id = ?1", params![id])
     }
 
     pub fn create_workflow_run(&self, meeting_id: &str, workflow_id: &str) -> Result<WorkflowRun> {
@@ -6109,37 +5580,15 @@ impl Database {
     }
 
     pub fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT wr.id, wr.meeting_id, wr.workflow_id, wr.status, wr.result_json, wr.error, wr.started_at, wr.completed_at, w.name, w.icon
              FROM workflow_runs wr
              LEFT JOIN workflows w ON w.id = wr.workflow_id
              WHERE wr.id = ?1",
-        )?;
-
-        let run = stmt
-            .query_row(params![id], |row| {
-                Ok(WorkflowRun {
-                    id: row.get(0)?,
-                    meeting_id: row.get(1)?,
-                    workflow_id: row.get(2)?,
-                    status: row.get(3)?,
-                    result_json: row.get(4)?,
-                    error: row.get(5)?,
-                    started_at: row.get(6)?,
-                    completed_at: row.get(7)?,
-                    workflow_name: row.get(8)?,
-                    workflow_icon: row.get(9)?,
-                })
-            })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("WorkflowRun not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
-
-        Ok(run)
+            params![id],
+            workflow_run_from_row,
+        )
+        .or_not_found(|| format!("WorkflowRun not found: {}", id))
     }
 
     pub fn update_workflow_run_status(
@@ -6165,33 +5614,15 @@ impl Database {
     }
 
     pub fn list_workflow_runs_for_meeting(&self, meeting_id: &str) -> Result<Vec<WorkflowRun>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_vec(
             "SELECT wr.id, wr.meeting_id, wr.workflow_id, wr.status, wr.result_json, wr.error, wr.started_at, wr.completed_at, w.name, w.icon
              FROM workflow_runs wr
              LEFT JOIN workflows w ON w.id = wr.workflow_id
              WHERE wr.meeting_id = ?1
              ORDER BY wr.started_at DESC",
-        )?;
-
-        let runs = stmt
-            .query_map(params![meeting_id], |row| {
-                Ok(WorkflowRun {
-                    id: row.get(0)?,
-                    meeting_id: row.get(1)?,
-                    workflow_id: row.get(2)?,
-                    status: row.get(3)?,
-                    result_json: row.get(4)?,
-                    error: row.get(5)?,
-                    started_at: row.get(6)?,
-                    completed_at: row.get(7)?,
-                    workflow_name: row.get(8)?,
-                    workflow_icon: row.get(9)?,
-                })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(runs)
+            params![meeting_id],
+            workflow_run_from_row,
+        )
     }
 }
 
