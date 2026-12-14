@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { check, type Update } from "@tauri-apps/plugin-updater";
+import { check, type DownloadEvent, type Update } from "@tauri-apps/plugin-updater";
+import { checkIsRecording } from "@/hooks/useRecording";
 
 export type UpdateStatus =
   | "idle"
@@ -9,6 +10,7 @@ export type UpdateStatus =
   | "upToDate"
   | "available"
   | "downloading"
+  | "ready"
   | "error";
 
 export interface UpdaterState {
@@ -20,10 +22,15 @@ export interface UpdaterState {
   dismissed: boolean;
   /** The last check was user-initiated, so "up to date" and errors are worth showing. */
   manual: boolean;
+  /** Installing on its own, so the card stays hidden unless a manual check asks. */
+  background: boolean;
 }
+
+export const AUTO_UPDATE_SETTING = "auto_install_updates";
 
 const STARTUP_DELAY_MS = 5000;
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+const RECORDING_POLL_MS = 30 * 1000;
 
 // Module-level so every route's Layout shares one check, one download, one banner.
 let state: UpdaterState = {
@@ -32,6 +39,7 @@ let state: UpdaterState = {
   progress: null,
   dismissed: false,
   manual: false,
+  background: false,
 };
 let pending: Update | null = null;
 const listeners = new Set<() => void>();
@@ -41,8 +49,25 @@ function set(patch: Partial<UpdaterState>) {
   listeners.forEach((l) => l());
 }
 
+const autoInstallEnabled = () =>
+  invoke<string | null>("get_app_setting", { key: AUTO_UPDATE_SETTING })
+    .then((v) => v !== "false")
+    .catch(() => false);
+
+async function whenNotRecording() {
+  while (await checkIsRecording()) await new Promise((r) => setTimeout(r, RECORDING_POLL_MS));
+}
+
 export async function checkForUpdates(manual = false) {
-  if (state.status === "checking" || state.status === "downloading") return;
+  if (state.status === "ready") {
+    if (manual) set({ manual, dismissed: false });
+    return;
+  }
+  if (state.status === "downloading") {
+    if (manual) set({ manual, dismissed: false });
+    return;
+  }
+  if (state.status === "checking") return;
   // A background re-check would only flicker a banner that's already offering an update.
   if (!manual && state.status === "available" && !state.dismissed) return;
   set({ status: "checking", manual, ...(manual && { dismissed: false }) });
@@ -51,7 +76,9 @@ export async function checkForUpdates(manual = false) {
     // Each Update holds a Rust-side resource; release the one it replaces.
     pending?.close().catch(() => {});
     pending = update;
-    if (update) {
+    if (update && !manual && (await autoInstallEnabled())) {
+      void installInBackground(update);
+    } else if (update) {
       const isNewVersion = update.version !== state.version;
       set({
         status: "available",
@@ -67,24 +94,50 @@ export async function checkForUpdates(manual = false) {
   }
 }
 
+function trackProgress() {
+  let total = 0;
+  let received = 0;
+  return (event: DownloadEvent) => {
+    if (event.event === "Started") {
+      total = event.data.contentLength ?? 0;
+    } else if (event.event === "Progress") {
+      received += event.data.chunkLength;
+      // Only notify on whole-percent steps, not every chunk.
+      const progress = total > 0 ? Math.min(Math.floor((received / total) * 100), 100) : null;
+      if (progress !== state.progress) set({ progress });
+    }
+  };
+}
+
+/** Downloads and installs between meetings. macOS swaps the app in place, so
+ * the new version opens on the next launch or from the card's Restart now. */
+async function installInBackground(update: Update) {
+  set({ status: "downloading", version: update.version, progress: null, background: true });
+  try {
+    await whenNotRecording();
+    await update.download(trackProgress());
+    await whenNotRecording();
+    await update.install();
+    set({ status: "ready", background: false, manual: false, dismissed: false });
+  } catch (err) {
+    console.warn("Background update failed:", err);
+    // Fall back to the card, so the update can still be installed by hand.
+    set({ status: "available", background: false });
+  }
+}
+
+export async function restartToUpdate() {
+  if (await checkIsRecording()) return;
+  await invoke("relaunch");
+}
+
 export async function installUpdate() {
   if (!pending || state.status === "downloading") return;
   // Relaunching would cut off a meeting, so every caller waits for recording to end.
-  if (await invoke<boolean>("is_recording").catch(() => false)) return;
-  let total = 0;
-  let received = 0;
-  set({ status: "downloading", progress: null, manual: true });
+  if (await checkIsRecording()) return;
+  set({ status: "downloading", progress: null, manual: true, background: false });
   try {
-    await pending.downloadAndInstall((event) => {
-      if (event.event === "Started") {
-        total = event.data.contentLength ?? 0;
-      } else if (event.event === "Progress") {
-        received += event.data.chunkLength;
-        // Only notify on whole-percent steps, not every chunk.
-        const progress = total > 0 ? Math.min(Math.floor((received / total) * 100), 100) : null;
-        if (progress !== state.progress) set({ progress });
-      }
-    });
+    await pending.downloadAndInstall(trackProgress());
     await invoke("relaunch");
   } catch (err) {
     console.warn("Update install failed:", err);

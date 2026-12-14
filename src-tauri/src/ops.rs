@@ -84,7 +84,10 @@ pub const TOGGLE_SETTINGS: &[&str] = &[
     crate::note_suggest::SETTING_KEY,
     crate::call_names::SETTING_KEY,
     crate::digest::SETTING_KEY,
+    AUTO_UPDATE_SETTING,
 ];
+/// Read by the app's updater, which installs new versions between recordings.
+pub const AUTO_UPDATE_SETTING: &str = "auto_install_updates";
 /// How the app remembers its own layout and choices. Only the app reads
 /// them, so agents don't see them in the settings list.
 pub const APP_PREFERENCES: &[&str] = &[
