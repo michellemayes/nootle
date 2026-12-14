@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "workflow-shortcuts",
+      "date": "2026-12-14",
+      "title": "Run workflows from the meeting",
+      "body": "A meeting's Workflows tab now lists your workflows as one-click shortcuts, with this meeting's run history right below.",
+      "prs": []
+    },
+    {
       "id": "linear-team",
       "date": "2026-12-14",
       "title": "Choose where Linear issues go",
