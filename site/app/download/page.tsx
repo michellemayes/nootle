@@ -6,6 +6,7 @@ import { Gift } from "lucide-react";
 import { SiGithub } from "react-icons/si";
 import { FlagValues } from "flags/react";
 import { CopyCommand } from "@/components/CopyCommand";
+import { HeroGlow } from "@/components/HeroGlow";
 import { REPO_URL, linkClass, outfit } from "@/components/site-config";
 import { cardClass, primaryButton, secondaryButton } from "@/components/ui";
 import { REFERRAL_REWARD_DAYS } from "@/lib/account/plans";
@@ -28,14 +29,7 @@ export default async function DownloadPage() {
 
   return (
     <main id="main-content" className="relative flex min-h-dvh flex-col items-center overflow-hidden px-4 py-16 sm:py-24">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 -z-10 h-[520px]"
-        style={{
-          background:
-            "radial-gradient(50% 55% at 50% 0%, color-mix(in srgb, var(--color-accent) 20%, transparent), transparent 70%)",
-        }}
-      />
+      <HeroGlow height="h-[520px]" strength={20} size="50% 55%" />
       <Link
         href="/"
         className="group mb-10 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"

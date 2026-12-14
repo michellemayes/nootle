@@ -5,6 +5,7 @@ import { SiteFooter } from "@/components/SiteFooter";
 import { CopyCommand } from "@/components/CopyCommand";
 import { DownloadButton } from "@/components/DownloadButton";
 import { Doodles, Squiggle } from "@/components/Doodles";
+import { HeroGlow } from "@/components/HeroGlow";
 import { PageMotion } from "@/components/PageMotion";
 import { linkClass, outfit } from "@/components/site-config";
 import { formatDate } from "@/components/ui";
@@ -87,15 +88,7 @@ export function LandingPage({ content }: { content: LandingContent }) {
       <Navbar />
       <PageMotion id="main-content" className="relative overflow-hidden">
         <section aria-label="Introduction" className="relative pt-36 pb-16 px-6">
-          <div
-            aria-hidden="true"
-            data-parallax
-            className="absolute inset-x-0 top-0 -z-10 h-[560px]"
-            style={{
-              background:
-                "radial-gradient(55% 50% at 50% 0%, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 70%)",
-            }}
-          />
+          <HeroGlow height="h-[560px]" parallax />
           <Doodles />
           <div className="max-w-3xl mx-auto text-center">
             <p data-wiggle className="inline-block text-sm font-semibold uppercase tracking-wider text-[var(--color-accent)] mb-4">

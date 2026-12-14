@@ -1,20 +1,14 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { HeroGlow } from "@/components/HeroGlow";
 import { outfit } from "@/components/site-config";
 import { cardClass } from "@/components/ui";
 
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
     <main id="main-content" className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden px-4 py-16">
-      <div
-        aria-hidden="true"
-        className="absolute inset-x-0 top-0 -z-10 h-[520px]"
-        style={{
-          background:
-            "radial-gradient(50% 55% at 50% 0%, color-mix(in srgb, var(--color-accent) 20%, transparent), transparent 70%)",
-        }}
-      />
+      <HeroGlow height="h-[520px]" strength={20} size="50% 55%" />
       <Link
         href="/"
         className="group mb-8 flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]"

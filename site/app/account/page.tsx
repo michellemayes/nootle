@@ -4,6 +4,7 @@ import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AlertTriangle, ArrowRight, Check, CreditCard, Gift, Laptop, LogOut, Sparkles } from "lucide-react";
+import { HeroGlow } from "@/components/HeroGlow";
 import { Navbar } from "@/components/Navbar";
 import { SignOutButton } from "@/components/SignOutButton";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -71,14 +72,7 @@ export default async function AccountPage({
     <>
       <Navbar signedIn />
       <main id="main-content" className="relative overflow-hidden px-6 pt-32 pb-24">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-[480px]"
-          style={{
-            background:
-              "radial-gradient(55% 50% at 50% 0%, color-mix(in srgb, var(--color-accent) 14%, transparent), transparent 70%)",
-          }}
-        />
+        <HeroGlow height="h-[480px]" strength={14} />
         <div className="mx-auto max-w-3xl">
           {params.welcome === "1" && <Welcome pro={summary.pro} />}
           {params.billing === "unavailable" && (
