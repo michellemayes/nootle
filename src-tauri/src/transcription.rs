@@ -60,13 +60,11 @@ struct Emission {
     prob: f32,
 }
 
-/// Status of model download/preparation.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+/// Whether a transcription model is on disk.
+#[derive(Debug)]
 pub enum ModelStatus {
     NotDownloaded,
-    Downloading { progress: f32 },
     Ready,
-    Error(String),
 }
 
 /// Transcription engine for whichever speech model is downloaded.
@@ -87,8 +85,6 @@ struct Parakeet {
     preprocessor: Option<Session>,
     encoder: Session,
     decoder: Session,
-    #[allow(dead_code)]
-    model_dir: PathBuf,
     vocab: Vec<String>,
     mel_filterbank: Array2<f32>,
     blank_idx: usize,
@@ -123,11 +119,7 @@ pub(crate) fn build_session(path: &Path, label: &str, try_coreml: bool) -> anyho
 impl TranscriptionEngine {
     /// Get the directory where models are stored.
     pub fn model_dir() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Nootle")
-            .join("models")
-            .join(MODEL_DIR_NAME)
+        crate::model_registry::models_root().join(MODEL_DIR_NAME)
     }
 
     /// Check if models are downloaded and ready in a given directory.
@@ -169,13 +161,10 @@ impl TranscriptionEngine {
                 ))
             }
             Some(BARK_VARIANT) => Model::Bark(Box::new(bark::Bark::load(&model_dir)?)),
-            Some(COHERE_VARIANT) => Model::Cohere(Box::new(cohere::Cohere::load(
-                &model_dir.join(COHERE_VARIANT),
-            )?)),
-            Some(COHERE_NANO_VARIANT) => Model::Cohere(Box::new(cohere::Cohere::load(
-                &model_dir.join(COHERE_NANO_VARIANT),
-            )?)),
-            Some(_) => Model::Parakeet(Box::new(Parakeet::load(model_dir)?)),
+            Some(v @ (COHERE_VARIANT | COHERE_NANO_VARIANT)) => {
+                Model::Cohere(Box::new(cohere::Cohere::load(&model_dir.join(v))?))
+            }
+            Some(_) => Model::Parakeet(Box::new(Parakeet::load(&model_dir)?)),
         };
         Ok(Self { model })
     }
@@ -208,7 +197,7 @@ pub const COHERE_NANO_VARIANT: &str = "cohere-nano";
 pub use bark::is_supported as bark_supported;
 
 impl Parakeet {
-    fn load(model_dir: PathBuf) -> anyhow::Result<Self> {
+    fn load(model_dir: &Path) -> anyhow::Result<Self> {
         let preprocessor_path = model_dir.join("nemo128.onnx");
         let encoder_path = model_dir.join("encoder.onnx");
         let decoder_path = model_dir.join("decoder.onnx");
@@ -265,27 +254,14 @@ impl Parakeet {
 
         let mel_filterbank = create_mel_filterbank(N_FFT, N_MELS, SAMPLE_RATE, F_MIN, F_MAX);
 
-        // Log model input/output names for debugging
-        let encoder_inputs: Vec<_> = encoder
-            .inputs()
-            .iter()
-            .map(|i| i.name().to_string())
-            .collect();
-        let encoder_outputs: Vec<_> = encoder
-            .outputs()
-            .iter()
-            .map(|o| o.name().to_string())
-            .collect();
-        let decoder_inputs: Vec<_> = decoder
-            .inputs()
-            .iter()
-            .map(|i| i.name().to_string())
-            .collect();
-        let decoder_outputs: Vec<_> = decoder
-            .outputs()
-            .iter()
-            .map(|o| o.name().to_string())
-            .collect();
+        let names = |s: &Session| -> (Vec<String>, Vec<String>) {
+            (
+                s.inputs().iter().map(|i| i.name().to_string()).collect(),
+                s.outputs().iter().map(|o| o.name().to_string()).collect(),
+            )
+        };
+        let (encoder_inputs, encoder_outputs) = names(&encoder);
+        let (decoder_inputs, decoder_outputs) = names(&decoder);
         tracing::info!(
             vocab_size,
             blank_idx,
@@ -302,7 +278,6 @@ impl Parakeet {
             preprocessor,
             encoder,
             decoder,
-            model_dir,
             vocab,
             mel_filterbank,
             blank_idx,
@@ -682,15 +657,12 @@ fn extract_state_dims(session: &Session, name: &str) -> anyhow::Result<[usize; 3
 
 /// Apply preemphasis filter: y[n] = x[n] - coeff * x[n-1]
 fn apply_preemphasis(audio: &[f32], coeff: f32) -> Vec<f32> {
-    if audio.is_empty() {
-        return vec![];
-    }
-    let mut out = Vec::with_capacity(audio.len());
-    out.push(audio[0]);
-    for i in 1..audio.len() {
-        out.push(audio[i] - coeff * audio[i - 1]);
-    }
-    out
+    audio
+        .first()
+        .copied()
+        .into_iter()
+        .chain(audio.windows(2).map(|w| w[1] - coeff * w[0]))
+        .collect()
 }
 
 /// Convert frequency in Hz to mel scale.
@@ -767,16 +739,10 @@ pub async fn try_load_engine(engine: &SharedTranscriptionEngine) -> anyhow::Resu
 
     match TranscriptionEngine::check_status() {
         ModelStatus::Ready => {
-            let loaded = TranscriptionEngine::load()?;
-            *guard = Some(loaded);
+            *guard = Some(TranscriptionEngine::load()?);
             Ok(())
         }
         ModelStatus::NotDownloaded => Err(anyhow!("Models not downloaded yet")),
-        ModelStatus::Error(e) => Err(anyhow!("Model error: {}", e)),
-        ModelStatus::Downloading { progress } => Err(anyhow!(
-            "Models still downloading: {:.0}%",
-            progress * 100.0
-        )),
     }
 }
 
