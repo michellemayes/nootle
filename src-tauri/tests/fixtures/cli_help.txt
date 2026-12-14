@@ -1,0 +1,4121 @@
+== nootle-cli
+Query Nootle meeting data and manage its automations
+
+Usage: nootle-cli [OPTIONS] <COMMAND>
+
+Commands:
+  meetings       List, query, and edit meetings
+  search         Full-text search across transcripts
+  ask            Ask a question answered from all meetings' transcripts (LLM)
+  insights       List, query, and extract insights
+  actions        List and update action items
+  commitments    Follow commitments (action items with an owner) across meetings
+  summaries      Get summaries for a meeting
+  labels         List and manage labels
+  scratch-notes  List and manage a meeting's timestamped scratch notes
+  snapshots      List and delete screenshots captured from shared screens
+  dictionary     Manage the custom dictionary used to correct transcripts
+  recipes        List, manage, and run recipes (slash commands)
+  templates      List and manage summary templates
+  catalog        Show the integration types, actions, and config fields automations can use
+  integrations   List and manage connected integrations
+  workflows      List, manage, and run workflows
+  insight-types  List and manage insight types
+  analytics      Speaker, engagement, and sentiment analytics
+  embeddings     Show embedding status and build the search index
+  llm            List the LLM providers and models available
+  mcp            Serve Nootle's MCP server over stdio, for Claude Code and other MCP clients
+  chat           List and manage chat conversations
+  settings       Read and change app settings
+  linear         Linear tickets created from meetings
+  api-keys       Store and remove API keys for LLM providers and Linear
+  record         Start or stop recording in the running Nootle app (macOS)
+  calendar       List upcoming calendar events (macOS; needs calendar access)
+  brief          Brief for an upcoming calendar meeting: attendees, open action items, last time's decisions and related documents (macOS; needs calendar access)
+  digest         A day of meetings: decisions, the action items they produced, and what's due or overdue
+  help           Print this message or the help of the given subcommand(s)
+
+Options:
+      --db <DB>
+          Path to the Nootle database file
+          
+          [env: NOOTLE_DB=]
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings
+List, query, and edit meetings
+
+Usage: nootle-cli meetings [OPTIONS] <COMMAND>
+
+Commands:
+  list                List meetings
+  get                 Get a meeting by ID
+  transcript          Get the transcript for a meeting
+  export              Export a meeting as Markdown, a plain-text transcript, or subtitles
+  export-all          Write every meeting into a folder as Markdown files you own
+  rename-speaker      Rename a speaker throughout a meeting's transcript
+  update              Change a meeting's title, status, template, or notes
+  delete              Delete a meeting with its transcript, audio, and snapshots
+  labels              List a meeting's labels
+  label               Add or remove labels on a meeting
+  annotate            Pin a comment, highlight, or flag to a moment (or range) of a meeting
+  annotations         List a meeting's annotations in timeline order
+  resolve-annotation  Mark an annotation resolved
+  delete-annotation   Delete an annotation
+  edit-segment        Correct one transcript segment; with auto-learn on, the fix joins the dictionary and is applied to the rest of the meeting
+  summarize           Summarize a meeting with a template (LLM)
+  ask                 Ask a question about one meeting (LLM)
+  enrich-notes        Merge a meeting's notes with details from its transcript (LLM)
+  slides              List a meeting's slides: each snapshot numbered, with when it was on screen and its recap
+  slide-recap         Recap what was said while each slide was on screen (LLM)
+  listen              A spoken recap of a meeting, a voice per speaker, rendered on this Mac: prints its script and audio file, making it first if needed (LLM)
+  help                Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings list
+List meetings
+
+Usage: nootle-cli meetings list [OPTIONS]
+
+Options:
+      --search <SEARCH>
+          Search by title or transcript text
+
+      --archived
+          Include archived meetings
+
+      --pretty
+          Pretty-print output for human readability
+
+      --label <LABEL>
+          Only meetings with this label (ID or name)
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings get
+Get a meeting by ID
+
+Usage: nootle-cli meetings get [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --full
+          Include labels, summaries, scratch notes, and annotations
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings transcript
+Get the transcript for a meeting
+
+Usage: nootle-cli meetings transcript [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings export
+Export a meeting as Markdown, a plain-text transcript, or subtitles
+
+Usage: nootle-cli meetings export [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --format <FORMAT>
+          md (summaries, action items, notes, transcript), txt, srt, or vtt
+          
+          [default: md]
+
+  -o, --output <OUTPUT>
+          Write to this file instead of stdout
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings export-all
+Write every meeting into a folder as Markdown files you own
+
+Usage: nootle-cli meetings export-all [OPTIONS] --dir <DIR>
+
+Options:
+      --dir <DIR>
+          Folder to write into (created if missing)
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings rename-speaker
+Rename a speaker throughout a meeting's transcript
+
+Usage: nootle-cli meetings rename-speaker [OPTIONS] <ID> <FROM> <TO>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+  <FROM>
+          Current label, e.g. "Speaker 2"
+
+  <TO>
+          New name
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings update
+Change a meeting's title, status, template, or notes
+
+Usage: nootle-cli meetings update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --title <TITLE>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --status <STATUS>
+          recording, transcribing, summarized, or archived
+
+      --template <TEMPLATE>
+          Template to summarize with; pass "" to clear
+
+      --notes <NOTES>
+          Replacement notes as text, @file, or - for stdin
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings delete
+Delete a meeting with its transcript, audio, and snapshots
+
+Usage: nootle-cli meetings delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings labels
+List a meeting's labels
+
+Usage: nootle-cli meetings labels [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings label
+Add or remove labels on a meeting
+
+Usage: nootle-cli meetings label [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --add <ADD>
+          Label ID or name to add; repeatable
+
+      --pretty
+          Pretty-print output for human readability
+
+      --remove <REMOVE>
+          Label ID or name to remove; repeatable
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings annotate
+Pin a comment, highlight, or flag to a moment (or range) of a meeting
+
+Usage: nootle-cli meetings annotate [OPTIONS] --at <AT> <ID> <BODY>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+  <BODY>
+          Markdown text, @file, or - for stdin
+
+Options:
+      --at <AT>
+          When in the meeting: 14:32, 1:02:03, or milliseconds
+
+      --pretty
+          Pretty-print output for human readability
+
+      --to <TO>
+          End of a highlighted range, in the same form
+
+      --kind <KIND>
+          Possible values:
+          - comment:   A remark on a moment
+          - highlight: A stretch worth rereading; give an end
+          - flag:      Something wrong or risky, e.g. a contradiction
+          
+          [default: comment]
+
+  -h, --help
+          Print help (see a summary with '-h')
+
+== nootle-cli meetings annotations
+List a meeting's annotations in timeline order
+
+Usage: nootle-cli meetings annotations [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings resolve-annotation
+Mark an annotation resolved
+
+Usage: nootle-cli meetings resolve-annotation [OPTIONS] <ANNOTATION_ID>
+
+Arguments:
+  <ANNOTATION_ID>
+          Annotation ID
+
+Options:
+      --reopen
+          Reopen it instead
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings delete-annotation
+Delete an annotation
+
+Usage: nootle-cli meetings delete-annotation [OPTIONS] <ANNOTATION_ID>
+
+Arguments:
+  <ANNOTATION_ID>
+          Annotation ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings edit-segment
+Correct one transcript segment; with auto-learn on, the fix joins the dictionary and is applied to the rest of the meeting
+
+Usage: nootle-cli meetings edit-segment [OPTIONS] <SEGMENT_ID> <TEXT>
+
+Arguments:
+  <SEGMENT_ID>
+          Segment ID (from `meetings transcript`)
+
+  <TEXT>
+          Corrected text
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings summarize
+Summarize a meeting with a template (LLM)
+
+Usage: nootle-cli meetings summarize [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --template <TEMPLATE>
+          Template ID; defaults to the meeting's template
+
+      --pretty
+          Pretty-print output for human readability
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings ask
+Ask a question about one meeting (LLM)
+
+Usage: nootle-cli meetings ask [OPTIONS] <ID> <QUESTION>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+  <QUESTION>
+          
+
+Options:
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings enrich-notes
+Merge a meeting's notes with details from its transcript (LLM)
+
+Usage: nootle-cli meetings enrich-notes [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings slides
+List a meeting's slides: each snapshot numbered, with when it was on screen and its recap
+
+Usage: nootle-cli meetings slides [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings slide-recap
+Recap what was said while each slide was on screen (LLM)
+
+Usage: nootle-cli meetings slide-recap [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --replace
+          Rewrite recaps that already exist
+
+      --pretty
+          Pretty-print output for human readability
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings listen
+A spoken recap of a meeting, a voice per speaker, rendered on this Mac: prints its script and audio file, making it first if needed (LLM)
+
+Usage: nootle-cli meetings listen [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Meeting ID
+
+Options:
+      --regenerate
+          Write and record a new recap even if one is cached
+
+      --pretty
+          Pretty-print output for human readability
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli meetings help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli meetings help [COMMAND]
+
+Commands:
+  list                List meetings
+  get                 Get a meeting by ID
+  transcript          Get the transcript for a meeting
+  export              Export a meeting as Markdown, a plain-text transcript, or subtitles
+  export-all          Write every meeting into a folder as Markdown files you own
+  rename-speaker      Rename a speaker throughout a meeting's transcript
+  update              Change a meeting's title, status, template, or notes
+  delete              Delete a meeting with its transcript, audio, and snapshots
+  labels              List a meeting's labels
+  label               Add or remove labels on a meeting
+  annotate            Pin a comment, highlight, or flag to a moment (or range) of a meeting
+  annotations         List a meeting's annotations in timeline order
+  resolve-annotation  Mark an annotation resolved
+  delete-annotation   Delete an annotation
+  edit-segment        Correct one transcript segment; with auto-learn on, the fix joins the dictionary and is applied to the rest of the meeting
+  summarize           Summarize a meeting with a template (LLM)
+  ask                 Ask a question about one meeting (LLM)
+  enrich-notes        Merge a meeting's notes with details from its transcript (LLM)
+  slides              List a meeting's slides: each snapshot numbered, with when it was on screen and its recap
+  slide-recap         Recap what was said while each slide was on screen (LLM)
+  listen              A spoken recap of a meeting, a voice per speaker, rendered on this Mac: prints its script and audio file, making it first if needed (LLM)
+  help                Print this message or the help of the given subcommand(s)
+
+== nootle-cli meetings help list
+List meetings
+
+Usage: nootle-cli meetings help list
+
+== nootle-cli meetings help get
+Get a meeting by ID
+
+Usage: nootle-cli meetings help get
+
+== nootle-cli meetings help transcript
+Get the transcript for a meeting
+
+Usage: nootle-cli meetings help transcript
+
+== nootle-cli meetings help export
+Export a meeting as Markdown, a plain-text transcript, or subtitles
+
+Usage: nootle-cli meetings help export
+
+== nootle-cli meetings help export-all
+Write every meeting into a folder as Markdown files you own
+
+Usage: nootle-cli meetings help export-all
+
+== nootle-cli meetings help rename-speaker
+Rename a speaker throughout a meeting's transcript
+
+Usage: nootle-cli meetings help rename-speaker
+
+== nootle-cli meetings help update
+Change a meeting's title, status, template, or notes
+
+Usage: nootle-cli meetings help update
+
+== nootle-cli meetings help delete
+Delete a meeting with its transcript, audio, and snapshots
+
+Usage: nootle-cli meetings help delete
+
+== nootle-cli meetings help labels
+List a meeting's labels
+
+Usage: nootle-cli meetings help labels
+
+== nootle-cli meetings help label
+Add or remove labels on a meeting
+
+Usage: nootle-cli meetings help label
+
+== nootle-cli meetings help annotate
+Pin a comment, highlight, or flag to a moment (or range) of a meeting
+
+Usage: nootle-cli meetings help annotate
+
+== nootle-cli meetings help annotations
+List a meeting's annotations in timeline order
+
+Usage: nootle-cli meetings help annotations
+
+== nootle-cli meetings help resolve-annotation
+Mark an annotation resolved
+
+Usage: nootle-cli meetings help resolve-annotation
+
+== nootle-cli meetings help delete-annotation
+Delete an annotation
+
+Usage: nootle-cli meetings help delete-annotation
+
+== nootle-cli meetings help edit-segment
+Correct one transcript segment; with auto-learn on, the fix joins the dictionary and is applied to the rest of the meeting
+
+Usage: nootle-cli meetings help edit-segment
+
+== nootle-cli meetings help summarize
+Summarize a meeting with a template (LLM)
+
+Usage: nootle-cli meetings help summarize
+
+== nootle-cli meetings help ask
+Ask a question about one meeting (LLM)
+
+Usage: nootle-cli meetings help ask
+
+== nootle-cli meetings help enrich-notes
+Merge a meeting's notes with details from its transcript (LLM)
+
+Usage: nootle-cli meetings help enrich-notes
+
+== nootle-cli meetings help slides
+List a meeting's slides: each snapshot numbered, with when it was on screen and its recap
+
+Usage: nootle-cli meetings help slides
+
+== nootle-cli meetings help slide-recap
+Recap what was said while each slide was on screen (LLM)
+
+Usage: nootle-cli meetings help slide-recap
+
+== nootle-cli meetings help listen
+A spoken recap of a meeting, a voice per speaker, rendered on this Mac: prints its script and audio file, making it first if needed (LLM)
+
+Usage: nootle-cli meetings help listen
+
+== nootle-cli meetings help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli meetings help help
+
+== nootle-cli search
+Full-text search across transcripts
+
+Usage: nootle-cli search [OPTIONS] <QUERY>
+
+Arguments:
+  <QUERY>
+          Search query
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli ask
+Ask a question answered from all meetings' transcripts (LLM)
+
+Usage: nootle-cli ask [OPTIONS] <QUESTION>
+
+Arguments:
+  <QUESTION>
+          
+
+Options:
+      --label <LABELS>
+          Only search meetings with this label (ID or name); repeatable
+
+      --from <FROM>
+          Only search meetings on or after this date (YYYY-MM-DD)
+
+      --pretty
+          Pretty-print output for human readability
+
+      --to <TO>
+          Only search meetings on or before this date (YYYY-MM-DD)
+
+      --meetings-only
+          Search meetings only, leaving out knowledge-base documents
+
+      --knowledge-only
+          Search knowledge-base documents only
+
+      --tag <TAGS>
+          Only documents from knowledge sources with this tag; repeatable
+
+      --save
+          Save the question and answer as a new chat conversation
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli insights
+List, query, and extract insights
+
+Usage: nootle-cli insights [OPTIONS] <COMMAND>
+
+Commands:
+  list     List all insights
+  get      Get insights for a specific meeting
+  types    List insight type definitions
+  extract  Extract insights from a meeting's transcript (LLM)
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli insights list
+List all insights
+
+Usage: nootle-cli insights list [OPTIONS]
+
+Options:
+      --insight-type <type>
+          Filter by insight type slug
+
+      --pretty
+          Pretty-print output for human readability
+
+      --status <STATUS>
+          Filter by status (open or done)
+
+      --search <SEARCH>
+          Search insight content
+
+  -h, --help
+          Print help
+
+== nootle-cli insights get
+Get insights for a specific meeting
+
+Usage: nootle-cli insights get [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli insights types
+List insight type definitions
+
+Usage: nootle-cli insights types [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli insights extract
+Extract insights from a meeting's transcript (LLM)
+
+Usage: nootle-cli insights extract [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --replace
+          Delete the meeting's existing insights first
+
+      --pretty
+          Pretty-print output for human readability
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli insights help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli insights help [COMMAND]
+
+Commands:
+  list     List all insights
+  get      Get insights for a specific meeting
+  types    List insight type definitions
+  extract  Extract insights from a meeting's transcript (LLM)
+  help     Print this message or the help of the given subcommand(s)
+
+== nootle-cli insights help list
+List all insights
+
+Usage: nootle-cli insights help list
+
+== nootle-cli insights help get
+Get insights for a specific meeting
+
+Usage: nootle-cli insights help get
+
+== nootle-cli insights help types
+List insight type definitions
+
+Usage: nootle-cli insights help types
+
+== nootle-cli insights help extract
+Extract insights from a meeting's transcript (LLM)
+
+Usage: nootle-cli insights help extract
+
+== nootle-cli insights help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli insights help help
+
+== nootle-cli actions
+List and update action items
+
+Usage: nootle-cli actions [OPTIONS] <COMMAND>
+
+Commands:
+  list    List action items
+  update  Update an action item; omitted options keep their current value
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli actions list
+List action items
+
+Usage: nootle-cli actions list [OPTIONS]
+
+Options:
+      --status <STATUS>
+          Filter by status (open or done)
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli actions update
+Update an action item; omitted options keep their current value
+
+Usage: nootle-cli actions update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Action item ID (or its insight's ID)
+
+Options:
+      --status <STATUS>
+          open, done, or cancelled
+
+      --assignee <ASSIGNEE>
+          New assignee; pass "" to clear
+
+      --pretty
+          Pretty-print output for human readability
+
+      --due-date <DUE_DATE>
+          New due date, e.g. 2026-10-31; pass "" to clear
+
+  -h, --help
+          Print help
+
+== nootle-cli actions help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli actions help [COMMAND]
+
+Commands:
+  list    List action items
+  update  Update an action item; omitted options keep their current value
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli actions help list
+List action items
+
+Usage: nootle-cli actions help list
+
+== nootle-cli actions help update
+Update an action item; omitted options keep their current value
+
+Usage: nootle-cli actions help update
+
+== nootle-cli actions help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli actions help help
+
+== nootle-cli commitments
+Follow commitments (action items with an owner) across meetings
+
+Usage: nootle-cli commitments [OPTIONS] <COMMAND>
+
+Commands:
+  list    List commitments, newest first
+  update  Mark a commitment open, done, slipped, or dropped
+  check   Check open commitments from earlier meetings against a meeting (LLM)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli commitments list
+List commitments, newest first
+
+Usage: nootle-cli commitments list [OPTIONS]
+
+Options:
+      --owner <OWNER>
+          Only this person's (name or first name; "You" for your own)
+
+      --pretty
+          Pretty-print output for human readability
+
+      --status <STATUS>
+          open, done, slipped, or dropped
+
+  -h, --help
+          Print help
+
+== nootle-cli commitments update
+Mark a commitment open, done, slipped, or dropped
+
+Usage: nootle-cli commitments update [OPTIONS] --status <STATUS> <ID>
+
+Arguments:
+  <ID>
+          Commitment ID (its action item's ID)
+
+Options:
+      --status <STATUS>
+          open, done, slipped, or dropped
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli commitments check
+Check open commitments from earlier meetings against a meeting (LLM)
+
+Usage: nootle-cli commitments check [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli commitments help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli commitments help [COMMAND]
+
+Commands:
+  list    List commitments, newest first
+  update  Mark a commitment open, done, slipped, or dropped
+  check   Check open commitments from earlier meetings against a meeting (LLM)
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli commitments help list
+List commitments, newest first
+
+Usage: nootle-cli commitments help list
+
+== nootle-cli commitments help update
+Mark a commitment open, done, slipped, or dropped
+
+Usage: nootle-cli commitments help update
+
+== nootle-cli commitments help check
+Check open commitments from earlier meetings against a meeting (LLM)
+
+Usage: nootle-cli commitments help check
+
+== nootle-cli commitments help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli commitments help help
+
+== nootle-cli summaries
+Get summaries for a meeting
+
+Usage: nootle-cli summaries [OPTIONS] <COMMAND>
+
+Commands:
+  get   Get summaries for a meeting
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli summaries get
+Get summaries for a meeting
+
+Usage: nootle-cli summaries get [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli summaries help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli summaries help [COMMAND]
+
+Commands:
+  get   Get summaries for a meeting
+  help  Print this message or the help of the given subcommand(s)
+
+== nootle-cli summaries help get
+Get summaries for a meeting
+
+Usage: nootle-cli summaries help get
+
+== nootle-cli summaries help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli summaries help help
+
+== nootle-cli labels
+List and manage labels
+
+Usage: nootle-cli labels [OPTIONS] <COMMAND>
+
+Commands:
+  list    List labels
+  create  Create a label
+  update  Update a label; omitted options keep their current value
+  delete  Delete a label and remove it from every meeting
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli labels list
+List labels
+
+Usage: nootle-cli labels list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli labels create
+Create a label
+
+Usage: nootle-cli labels create [OPTIONS] --name <NAME> --color <COLOR>
+
+Options:
+      --name <NAME>
+          
+
+      --color <COLOR>
+          Hex color, e.g. #3b82f6
+
+      --pretty
+          Pretty-print output for human readability
+
+      --icon <ICON>
+          
+
+  -h, --help
+          Print help
+
+== nootle-cli labels update
+Update a label; omitted options keep their current value
+
+Usage: nootle-cli labels update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Label ID or name
+
+Options:
+      --name <NAME>
+          
+
+      --color <COLOR>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --icon <ICON>
+          New icon; pass "" to clear
+
+  -h, --help
+          Print help
+
+== nootle-cli labels delete
+Delete a label and remove it from every meeting
+
+Usage: nootle-cli labels delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Label ID or name
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli labels help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli labels help [COMMAND]
+
+Commands:
+  list    List labels
+  create  Create a label
+  update  Update a label; omitted options keep their current value
+  delete  Delete a label and remove it from every meeting
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli labels help list
+List labels
+
+Usage: nootle-cli labels help list
+
+== nootle-cli labels help create
+Create a label
+
+Usage: nootle-cli labels help create
+
+== nootle-cli labels help update
+Update a label; omitted options keep their current value
+
+Usage: nootle-cli labels help update
+
+== nootle-cli labels help delete
+Delete a label and remove it from every meeting
+
+Usage: nootle-cli labels help delete
+
+== nootle-cli labels help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli labels help help
+
+== nootle-cli scratch-notes
+List and manage a meeting's timestamped scratch notes
+
+Usage: nootle-cli scratch-notes [OPTIONS] <COMMAND>
+
+Commands:
+  list    List a meeting's scratch notes
+  add     Add a scratch note to a meeting
+  delete  Delete a scratch note
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli scratch-notes list
+List a meeting's scratch notes
+
+Usage: nootle-cli scratch-notes list [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli scratch-notes add
+Add a scratch note to a meeting
+
+Usage: nootle-cli scratch-notes add [OPTIONS] <MEETING_ID> <CONTENT>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+  <CONTENT>
+          
+
+Options:
+      --at-ms <AT_MS>
+          Time into the recording the note refers to, in milliseconds
+          
+          [default: 0]
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli scratch-notes delete
+Delete a scratch note
+
+Usage: nootle-cli scratch-notes delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli scratch-notes help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli scratch-notes help [COMMAND]
+
+Commands:
+  list    List a meeting's scratch notes
+  add     Add a scratch note to a meeting
+  delete  Delete a scratch note
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli scratch-notes help list
+List a meeting's scratch notes
+
+Usage: nootle-cli scratch-notes help list
+
+== nootle-cli scratch-notes help add
+Add a scratch note to a meeting
+
+Usage: nootle-cli scratch-notes help add
+
+== nootle-cli scratch-notes help delete
+Delete a scratch note
+
+Usage: nootle-cli scratch-notes help delete
+
+== nootle-cli scratch-notes help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli scratch-notes help help
+
+== nootle-cli snapshots
+List and delete screenshots captured from shared screens
+
+Usage: nootle-cli snapshots [OPTIONS] <COMMAND>
+
+Commands:
+  list    List a meeting's snapshots
+  delete  Delete a snapshot and its image
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli snapshots list
+List a meeting's snapshots
+
+Usage: nootle-cli snapshots list [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli snapshots delete
+Delete a snapshot and its image
+
+Usage: nootle-cli snapshots delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli snapshots help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli snapshots help [COMMAND]
+
+Commands:
+  list    List a meeting's snapshots
+  delete  Delete a snapshot and its image
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli snapshots help list
+List a meeting's snapshots
+
+Usage: nootle-cli snapshots help list
+
+== nootle-cli snapshots help delete
+Delete a snapshot and its image
+
+Usage: nootle-cli snapshots help delete
+
+== nootle-cli snapshots help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli snapshots help help
+
+== nootle-cli dictionary
+Manage the custom dictionary used to correct transcripts
+
+Usage: nootle-cli dictionary [OPTIONS] <COMMAND>
+
+Commands:
+  list             List dictionary entries
+  add              Add a term, or add misheard variants to an existing one
+  update           Update an entry; omitted options keep their current value
+  delete           Delete an entry
+  import-voiceink  Import a VoiceInk dictionary export or settings backup (JSON)
+  apply            Apply the dictionary to an already-recorded meeting's transcript
+  help             Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary list
+List dictionary entries
+
+Usage: nootle-cli dictionary list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary add
+Add a term, or add misheard variants to an existing one
+
+Usage: nootle-cli dictionary add [OPTIONS] <TERM>
+
+Arguments:
+  <TERM>
+          Correct spelling, e.g. "Kubernetes"
+
+Options:
+      --misheard <MISHEARD>
+          How it gets misheard, e.g. "cooper netties"; repeatable
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary update
+Update an entry; omitted options keep their current value
+
+Usage: nootle-cli dictionary update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --term <TERM>
+          
+
+      --misheard <MISHEARD>
+          Replacement misheard variant; repeat for each
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary delete
+Delete an entry
+
+Usage: nootle-cli dictionary delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary import-voiceink
+Import a VoiceInk dictionary export or settings backup (JSON)
+
+Usage: nootle-cli dictionary import-voiceink [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>
+          Path to the exported file
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary apply
+Apply the dictionary to an already-recorded meeting's transcript
+
+Usage: nootle-cli dictionary apply [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli dictionary help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli dictionary help [COMMAND]
+
+Commands:
+  list             List dictionary entries
+  add              Add a term, or add misheard variants to an existing one
+  update           Update an entry; omitted options keep their current value
+  delete           Delete an entry
+  import-voiceink  Import a VoiceInk dictionary export or settings backup (JSON)
+  apply            Apply the dictionary to an already-recorded meeting's transcript
+  help             Print this message or the help of the given subcommand(s)
+
+== nootle-cli dictionary help list
+List dictionary entries
+
+Usage: nootle-cli dictionary help list
+
+== nootle-cli dictionary help add
+Add a term, or add misheard variants to an existing one
+
+Usage: nootle-cli dictionary help add
+
+== nootle-cli dictionary help update
+Update an entry; omitted options keep their current value
+
+Usage: nootle-cli dictionary help update
+
+== nootle-cli dictionary help delete
+Delete an entry
+
+Usage: nootle-cli dictionary help delete
+
+== nootle-cli dictionary help import-voiceink
+Import a VoiceInk dictionary export or settings backup (JSON)
+
+Usage: nootle-cli dictionary help import-voiceink
+
+== nootle-cli dictionary help apply
+Apply the dictionary to an already-recorded meeting's transcript
+
+Usage: nootle-cli dictionary help apply
+
+== nootle-cli dictionary help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli dictionary help help
+
+== nootle-cli recipes
+List, manage, and run recipes (slash commands)
+
+Usage: nootle-cli recipes [OPTIONS] <COMMAND>
+
+Commands:
+  list    List recipes
+  get     Get a recipe by ID
+  create  Create a recipe
+  update  Update a recipe; omitted options keep their current value
+  delete  Delete a recipe
+  run     Run a recipe on a meeting (LLM)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes list
+List recipes
+
+Usage: nootle-cli recipes list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes get
+Get a recipe by ID
+
+Usage: nootle-cli recipes get [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes create
+Create a recipe
+
+Usage: nootle-cli recipes create [OPTIONS] --name <NAME> --command <COMMAND> --prompt <PROMPT>
+
+Options:
+      --name <NAME>
+          
+
+      --command <COMMAND>
+          Slash command name (letters, numbers, hyphens), e.g. brief
+
+      --pretty
+          Pretty-print output for human readability
+
+      --prompt <PROMPT>
+          Prompt as text, @file, or - for stdin; may use {{transcript}}, {{title}}, {{date}}, and {{summary}}
+
+      --description <DESCRIPTION>
+          [default: ""]
+
+      --format <FORMAT>
+          markdown, plain, or json
+          
+          [default: markdown]
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes update
+Update a recipe; omitted options keep their current value
+
+Usage: nootle-cli recipes update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --name <NAME>
+          
+
+      --command <COMMAND>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --prompt <PROMPT>
+          Prompt as text, @file, or - for stdin
+
+      --description <DESCRIPTION>
+          
+
+      --format <FORMAT>
+          
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes delete
+Delete a recipe
+
+Usage: nootle-cli recipes delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes run
+Run a recipe on a meeting (LLM)
+
+Usage: nootle-cli recipes run [OPTIONS] --meeting <MEETING> <ID>
+
+Arguments:
+  <ID>
+          Recipe ID
+
+Options:
+      --meeting <MEETING>
+          Meeting ID
+
+      --pretty
+          Pretty-print output for human readability
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli recipes help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli recipes help [COMMAND]
+
+Commands:
+  list    List recipes
+  get     Get a recipe by ID
+  create  Create a recipe
+  update  Update a recipe; omitted options keep their current value
+  delete  Delete a recipe
+  run     Run a recipe on a meeting (LLM)
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli recipes help list
+List recipes
+
+Usage: nootle-cli recipes help list
+
+== nootle-cli recipes help get
+Get a recipe by ID
+
+Usage: nootle-cli recipes help get
+
+== nootle-cli recipes help create
+Create a recipe
+
+Usage: nootle-cli recipes help create
+
+== nootle-cli recipes help update
+Update a recipe; omitted options keep their current value
+
+Usage: nootle-cli recipes help update
+
+== nootle-cli recipes help delete
+Delete a recipe
+
+Usage: nootle-cli recipes help delete
+
+== nootle-cli recipes help run
+Run a recipe on a meeting (LLM)
+
+Usage: nootle-cli recipes help run
+
+== nootle-cli recipes help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli recipes help help
+
+== nootle-cli templates
+List and manage summary templates
+
+Usage: nootle-cli templates [OPTIONS] <COMMAND>
+
+Commands:
+  list    List all templates
+  get     Get a template by ID
+  create  Create a template
+  update  Update a template; omitted options keep their current value
+  delete  Delete a template (built-in templates can't be deleted)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli templates list
+List all templates
+
+Usage: nootle-cli templates list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli templates get
+Get a template by ID
+
+Usage: nootle-cli templates get [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          Template ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli templates create
+Create a template
+
+Usage: nootle-cli templates create [OPTIONS] --name <NAME> --section <SECTIONS>
+
+Options:
+      --name <NAME>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --section <SECTIONS>
+          Section heading; repeat for each section, in order
+
+      --description <DESCRIPTION>
+          
+
+      --prompt <PROMPT>
+          Extra instructions for the summarizer
+
+      --auto-run
+          Summarize every new meeting with this template automatically
+
+      --favorite
+          Pin to the top of the template picker
+
+  -h, --help
+          Print help
+
+== nootle-cli templates update
+Update a template; omitted options keep their current value
+
+Usage: nootle-cli templates update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --name <NAME>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --section <SECTIONS>
+          Replacement section heading; repeat for each section
+
+      --description <DESCRIPTION>
+          
+
+      --prompt <PROMPT>
+          
+
+      --auto-run <AUTO_RUN>
+          [possible values: true, false]
+
+      --favorite <FAVORITE>
+          [possible values: true, false]
+
+  -h, --help
+          Print help
+
+== nootle-cli templates delete
+Delete a template (built-in templates can't be deleted)
+
+Usage: nootle-cli templates delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli templates help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli templates help [COMMAND]
+
+Commands:
+  list    List all templates
+  get     Get a template by ID
+  create  Create a template
+  update  Update a template; omitted options keep their current value
+  delete  Delete a template (built-in templates can't be deleted)
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli templates help list
+List all templates
+
+Usage: nootle-cli templates help list
+
+== nootle-cli templates help get
+Get a template by ID
+
+Usage: nootle-cli templates help get
+
+== nootle-cli templates help create
+Create a template
+
+Usage: nootle-cli templates help create
+
+== nootle-cli templates help update
+Update a template; omitted options keep their current value
+
+Usage: nootle-cli templates help update
+
+== nootle-cli templates help delete
+Delete a template (built-in templates can't be deleted)
+
+Usage: nootle-cli templates help delete
+
+== nootle-cli templates help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli templates help help
+
+== nootle-cli catalog
+Show the integration types, actions, and config fields automations can use
+
+Usage: nootle-cli catalog [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli integrations
+List and manage connected integrations
+
+Usage: nootle-cli integrations [OPTIONS] <COMMAND>
+
+Commands:
+  list    List integrations (credentials are never shown)
+  create  Connect an integration
+  update  Rename an integration or replace its credentials
+  delete  Delete an integration and its workflows
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli integrations list
+List integrations (credentials are never shown)
+
+Usage: nootle-cli integrations list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli integrations create
+Connect an integration
+
+Usage: nootle-cli integrations create [OPTIONS] --type <INTEGRATION_TYPE>
+
+Options:
+      --type <INTEGRATION_TYPE>
+          Integration type, e.g. slack (see `nootle-cli catalog`)
+
+      --name <NAME>
+          Display name; defaults to the integration's name
+
+      --pretty
+          Pretty-print output for human readability
+
+      --credentials <CREDENTIALS>
+          Credentials as a JSON object, @file, or - for stdin
+
+  -h, --help
+          Print help
+
+== nootle-cli integrations update
+Rename an integration or replace its credentials
+
+Usage: nootle-cli integrations update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --name <NAME>
+          
+
+      --credentials <CREDENTIALS>
+          Replacement credentials as a JSON object, @file, or - for stdin
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli integrations delete
+Delete an integration and its workflows
+
+Usage: nootle-cli integrations delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli integrations help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli integrations help [COMMAND]
+
+Commands:
+  list    List integrations (credentials are never shown)
+  create  Connect an integration
+  update  Rename an integration or replace its credentials
+  delete  Delete an integration and its workflows
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli integrations help list
+List integrations (credentials are never shown)
+
+Usage: nootle-cli integrations help list
+
+== nootle-cli integrations help create
+Connect an integration
+
+Usage: nootle-cli integrations help create
+
+== nootle-cli integrations help update
+Rename an integration or replace its credentials
+
+Usage: nootle-cli integrations help update
+
+== nootle-cli integrations help delete
+Delete an integration and its workflows
+
+Usage: nootle-cli integrations help delete
+
+== nootle-cli integrations help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli integrations help help
+
+== nootle-cli workflows
+List, manage, and run workflows
+
+Usage: nootle-cli workflows [OPTIONS] <COMMAND>
+
+Commands:
+  list     List workflows
+  get      Get a workflow by ID
+  create   Create a workflow
+  update   Update a workflow; omitted options keep their current value
+  enable   Show a workflow in meetings' Run menu
+  disable  Hide a workflow from meetings' Run menu
+  delete   Delete a workflow
+  run      Run a workflow against a meeting now
+  runs     List workflow runs for a meeting
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows list
+List workflows
+
+Usage: nootle-cli workflows list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows get
+Get a workflow by ID
+
+Usage: nootle-cli workflows get [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows create
+Create a workflow
+
+Usage: nootle-cli workflows create [OPTIONS] --name <NAME> --integration <INTEGRATION_ID>
+
+Options:
+      --name <NAME>
+          
+
+      --integration <INTEGRATION_ID>
+          ID of the integration to send to
+
+      --pretty
+          Pretty-print output for human readability
+
+      --action <ACTION_TYPE>
+          Action type; optional when the integration has only one
+
+      --config <CONFIG>
+          Config as a JSON object, @file, or - for stdin
+
+      --set <KEY=VALUE>
+          Set one config field, e.g. --set channel=#eng; repeatable
+
+      --description <DESCRIPTION>
+          
+
+      --icon <ICON>
+          Emoji shown next to the workflow
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows update
+Update a workflow; omitted options keep their current value
+
+Usage: nootle-cli workflows update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --name <NAME>
+          
+
+      --integration <INTEGRATION_ID>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --action <ACTION_TYPE>
+          
+
+      --config <CONFIG>
+          Replacement config as a JSON object, @file, or - for stdin
+
+      --set <KEY=VALUE>
+          Set one config field on top of the current config; repeatable
+
+      --description <DESCRIPTION>
+          New description; pass "" to clear
+
+      --icon <ICON>
+          New emoji; pass "" to clear
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows enable
+Show a workflow in meetings' Run menu
+
+Usage: nootle-cli workflows enable [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows disable
+Hide a workflow from meetings' Run menu
+
+Usage: nootle-cli workflows disable [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows delete
+Delete a workflow
+
+Usage: nootle-cli workflows delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows run
+Run a workflow against a meeting now
+
+Usage: nootle-cli workflows run [OPTIONS] --meeting <MEETING> <ID>
+
+Arguments:
+  <ID>
+          Workflow ID
+
+Options:
+      --meeting <MEETING>
+          Meeting ID
+
+      --pretty
+          Pretty-print output for human readability
+
+      --provider <PROVIDER>
+          LLM provider for LLM-backed steps, e.g. anthropic or ollama
+
+      --model <MODEL>
+          Model ID for --provider
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows runs
+List workflow runs for a meeting
+
+Usage: nootle-cli workflows runs [OPTIONS] --meeting <MEETING>
+
+Options:
+      --meeting <MEETING>
+          Meeting ID
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli workflows help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli workflows help [COMMAND]
+
+Commands:
+  list     List workflows
+  get      Get a workflow by ID
+  create   Create a workflow
+  update   Update a workflow; omitted options keep their current value
+  enable   Show a workflow in meetings' Run menu
+  disable  Hide a workflow from meetings' Run menu
+  delete   Delete a workflow
+  run      Run a workflow against a meeting now
+  runs     List workflow runs for a meeting
+  help     Print this message or the help of the given subcommand(s)
+
+== nootle-cli workflows help list
+List workflows
+
+Usage: nootle-cli workflows help list
+
+== nootle-cli workflows help get
+Get a workflow by ID
+
+Usage: nootle-cli workflows help get
+
+== nootle-cli workflows help create
+Create a workflow
+
+Usage: nootle-cli workflows help create
+
+== nootle-cli workflows help update
+Update a workflow; omitted options keep their current value
+
+Usage: nootle-cli workflows help update
+
+== nootle-cli workflows help enable
+Show a workflow in meetings' Run menu
+
+Usage: nootle-cli workflows help enable
+
+== nootle-cli workflows help disable
+Hide a workflow from meetings' Run menu
+
+Usage: nootle-cli workflows help disable
+
+== nootle-cli workflows help delete
+Delete a workflow
+
+Usage: nootle-cli workflows help delete
+
+== nootle-cli workflows help run
+Run a workflow against a meeting now
+
+Usage: nootle-cli workflows help run
+
+== nootle-cli workflows help runs
+List workflow runs for a meeting
+
+Usage: nootle-cli workflows help runs
+
+== nootle-cli workflows help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli workflows help help
+
+== nootle-cli insight-types
+List and manage insight types
+
+Usage: nootle-cli insight-types [OPTIONS] <COMMAND>
+
+Commands:
+  list    List insight types
+  create  Create a custom insight type
+  update  Update an insight type; omitted options keep their current value
+  delete  Delete a custom insight type (built-in types can't be deleted)
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli insight-types list
+List insight types
+
+Usage: nootle-cli insight-types list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli insight-types create
+Create a custom insight type
+
+Usage: nootle-cli insight-types create [OPTIONS] --name <NAME> --prompt <PROMPT>
+
+Options:
+      --name <NAME>
+          
+
+      --pretty
+          Pretty-print output for human readability
+
+      --slug <SLUG>
+          Identifier used in filters; derived from the name when omitted
+
+      --description <DESCRIPTION>
+          
+
+      --prompt <PROMPT>
+          What to extract from each transcript
+
+      --icon <ICON>
+          Icon (see `nootle-cli catalog`); defaults to lightbulb
+
+      --action-fields
+          Give insights an assignee, due date, and open/done status
+
+  -h, --help
+          Print help
+
+== nootle-cli insight-types update
+Update an insight type; omitted options keep their current value
+
+Usage: nootle-cli insight-types update [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --name <NAME>
+          
+
+      --description <DESCRIPTION>
+          New description; pass "" to clear
+
+      --pretty
+          Pretty-print output for human readability
+
+      --prompt <PROMPT>
+          
+
+      --icon <ICON>
+          
+
+      --action-fields <ACTION_FIELDS>
+          [possible values: true, false]
+
+  -h, --help
+          Print help
+
+== nootle-cli insight-types delete
+Delete a custom insight type (built-in types can't be deleted)
+
+Usage: nootle-cli insight-types delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli insight-types help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli insight-types help [COMMAND]
+
+Commands:
+  list    List insight types
+  create  Create a custom insight type
+  update  Update an insight type; omitted options keep their current value
+  delete  Delete a custom insight type (built-in types can't be deleted)
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli insight-types help list
+List insight types
+
+Usage: nootle-cli insight-types help list
+
+== nootle-cli insight-types help create
+Create a custom insight type
+
+Usage: nootle-cli insight-types help create
+
+== nootle-cli insight-types help update
+Update an insight type; omitted options keep their current value
+
+Usage: nootle-cli insight-types help update
+
+== nootle-cli insight-types help delete
+Delete a custom insight type (built-in types can't be deleted)
+
+Usage: nootle-cli insight-types help delete
+
+== nootle-cli insight-types help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli insight-types help help
+
+== nootle-cli analytics
+Speaker, engagement, and sentiment analytics
+
+Usage: nootle-cli analytics [OPTIONS] <COMMAND>
+
+Commands:
+  get        Show a meeting's speaker, engagement, and sentiment analytics
+  compute    Recompute speaker and engagement analytics from the transcript
+  sentiment  Analyze how sentiment changes over a meeting (LLM)
+  help       Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli analytics get
+Show a meeting's speaker, engagement, and sentiment analytics
+
+Usage: nootle-cli analytics get [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli analytics compute
+Recompute speaker and engagement analytics from the transcript
+
+Usage: nootle-cli analytics compute [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli analytics sentiment
+Analyze how sentiment changes over a meeting (LLM)
+
+Usage: nootle-cli analytics sentiment [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli analytics help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli analytics help [COMMAND]
+
+Commands:
+  get        Show a meeting's speaker, engagement, and sentiment analytics
+  compute    Recompute speaker and engagement analytics from the transcript
+  sentiment  Analyze how sentiment changes over a meeting (LLM)
+  help       Print this message or the help of the given subcommand(s)
+
+== nootle-cli analytics help get
+Show a meeting's speaker, engagement, and sentiment analytics
+
+Usage: nootle-cli analytics help get
+
+== nootle-cli analytics help compute
+Recompute speaker and engagement analytics from the transcript
+
+Usage: nootle-cli analytics help compute
+
+== nootle-cli analytics help sentiment
+Analyze how sentiment changes over a meeting (LLM)
+
+Usage: nootle-cli analytics help sentiment
+
+== nootle-cli analytics help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli analytics help help
+
+== nootle-cli embeddings
+Show embedding status and build the search index
+
+Usage: nootle-cli embeddings [OPTIONS] <COMMAND>
+
+Commands:
+  status  Show embedding status
+  embed   Add meetings to the search index `ask` uses
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli embeddings status
+Show embedding status
+
+Usage: nootle-cli embeddings status [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli embeddings embed
+Add meetings to the search index `ask` uses
+
+Usage: nootle-cli embeddings embed [OPTIONS] [MEETING_ID]
+
+Arguments:
+  [MEETING_ID]
+          Meeting ID
+
+Options:
+      --all
+          Embed every meeting not yet indexed
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli embeddings help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli embeddings help [COMMAND]
+
+Commands:
+  status  Show embedding status
+  embed   Add meetings to the search index `ask` uses
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli embeddings help status
+Show embedding status
+
+Usage: nootle-cli embeddings help status
+
+== nootle-cli embeddings help embed
+Add meetings to the search index `ask` uses
+
+Usage: nootle-cli embeddings help embed
+
+== nootle-cli embeddings help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli embeddings help help
+
+== nootle-cli llm
+List the LLM providers and models available
+
+Usage: nootle-cli llm [OPTIONS] <COMMAND>
+
+Commands:
+  models  List the models of every provider available on this machine
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli llm models
+List the models of every provider available on this machine
+
+Usage: nootle-cli llm models [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli llm help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli llm help [COMMAND]
+
+Commands:
+  models  List the models of every provider available on this machine
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli llm help models
+List the models of every provider available on this machine
+
+Usage: nootle-cli llm help models
+
+== nootle-cli llm help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli llm help help
+
+== nootle-cli mcp
+Serve Nootle's MCP server over stdio, for Claude Code and other MCP clients
+
+Usage: nootle-cli mcp [OPTIONS]
+
+Options:
+      --read-only
+          Offer only tools that read: no editing, deleting, or sending meetings to integrations
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat
+List and manage chat conversations
+
+Usage: nootle-cli chat [OPTIONS] <COMMAND>
+
+Commands:
+  conversations  List chat conversations
+  messages       List messages in a conversation
+  create         Start an empty conversation
+  rename         Rename a conversation
+  delete         Delete a conversation and its messages
+  send           Ask a question in a conversation, answered from all meetings (LLM)
+  help           Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat conversations
+List chat conversations
+
+Usage: nootle-cli chat conversations [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat messages
+List messages in a conversation
+
+Usage: nootle-cli chat messages [OPTIONS] <CONVERSATION_ID>
+
+Arguments:
+  <CONVERSATION_ID>
+          Conversation ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat create
+Start an empty conversation
+
+Usage: nootle-cli chat create [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat rename
+Rename a conversation
+
+Usage: nootle-cli chat rename [OPTIONS] <ID> <TITLE>
+
+Arguments:
+  <ID>
+          
+
+  <TITLE>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat delete
+Delete a conversation and its messages
+
+Usage: nootle-cli chat delete [OPTIONS] <ID>
+
+Arguments:
+  <ID>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli chat send
+Ask a question in a conversation, answered from all meetings (LLM)
+
+Usage: nootle-cli chat send [OPTIONS] <CONVERSATION_ID> <MESSAGE>
+
+Arguments:
+  <CONVERSATION_ID>
+          Conversation ID
+
+  <MESSAGE>
+          
+
+Options:
+      --label <LABELS>
+          Only search meetings with this label (ID or name); repeatable
+
+      --from <FROM>
+          Only search meetings on or after this date (YYYY-MM-DD)
+
+      --pretty
+          Pretty-print output for human readability
+
+      --to <TO>
+          Only search meetings on or before this date (YYYY-MM-DD)
+
+      --meetings-only
+          Search meetings only, leaving out knowledge-base documents
+
+      --knowledge-only
+          Search knowledge-base documents only
+
+      --tag <TAGS>
+          Only documents from knowledge sources with this tag; repeatable
+
+      --provider <PROVIDER>
+          LLM provider, e.g. anthropic or ollama (see `nootle-cli llm models`); defaults to the one automatic work uses
+
+      --model <MODEL>
+          Model ID; defaults to the provider's first model
+
+  -h, --help
+          Print help
+
+== nootle-cli chat help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli chat help [COMMAND]
+
+Commands:
+  conversations  List chat conversations
+  messages       List messages in a conversation
+  create         Start an empty conversation
+  rename         Rename a conversation
+  delete         Delete a conversation and its messages
+  send           Ask a question in a conversation, answered from all meetings (LLM)
+  help           Print this message or the help of the given subcommand(s)
+
+== nootle-cli chat help conversations
+List chat conversations
+
+Usage: nootle-cli chat help conversations
+
+== nootle-cli chat help messages
+List messages in a conversation
+
+Usage: nootle-cli chat help messages
+
+== nootle-cli chat help create
+Start an empty conversation
+
+Usage: nootle-cli chat help create
+
+== nootle-cli chat help rename
+Rename a conversation
+
+Usage: nootle-cli chat help rename
+
+== nootle-cli chat help delete
+Delete a conversation and its messages
+
+Usage: nootle-cli chat help delete
+
+== nootle-cli chat help send
+Ask a question in a conversation, answered from all meetings (LLM)
+
+Usage: nootle-cli chat help send
+
+== nootle-cli chat help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli chat help help
+
+== nootle-cli settings
+Read and change app settings
+
+Usage: nootle-cli settings [OPTIONS] <COMMAND>
+
+Commands:
+  list  Show every setting the CLI can change
+  get   Get one setting
+  set   Change a setting
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli settings list
+Show every setting the CLI can change
+
+Usage: nootle-cli settings list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli settings get
+Get one setting
+
+Usage: nootle-cli settings get [OPTIONS] <KEY>
+
+Arguments:
+  <KEY>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli settings set
+Change a setting
+
+Usage: nootle-cli settings set [OPTIONS] <KEY> <VALUE>
+
+Arguments:
+  <KEY>
+          
+
+  <VALUE>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli settings help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli settings help [COMMAND]
+
+Commands:
+  list  Show every setting the CLI can change
+  get   Get one setting
+  set   Change a setting
+  help  Print this message or the help of the given subcommand(s)
+
+== nootle-cli settings help list
+Show every setting the CLI can change
+
+Usage: nootle-cli settings help list
+
+== nootle-cli settings help get
+Get one setting
+
+Usage: nootle-cli settings help get
+
+== nootle-cli settings help set
+Change a setting
+
+Usage: nootle-cli settings help set
+
+== nootle-cli settings help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli settings help help
+
+== nootle-cli linear
+Linear tickets created from meetings
+
+Usage: nootle-cli linear [OPTIONS] <COMMAND>
+
+Commands:
+  tickets  List Linear tickets created from a meeting
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli linear tickets
+List Linear tickets created from a meeting
+
+Usage: nootle-cli linear tickets [OPTIONS] <MEETING_ID>
+
+Arguments:
+  <MEETING_ID>
+          Meeting ID
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli linear help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli linear help [COMMAND]
+
+Commands:
+  tickets  List Linear tickets created from a meeting
+  help     Print this message or the help of the given subcommand(s)
+
+== nootle-cli linear help tickets
+List Linear tickets created from a meeting
+
+Usage: nootle-cli linear help tickets
+
+== nootle-cli linear help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli linear help help
+
+== nootle-cli api-keys
+Store and remove API keys for LLM providers and Linear
+
+Usage: nootle-cli api-keys [OPTIONS] <COMMAND>
+
+Commands:
+  list    List providers with a stored key (keys are never shown)
+  set     Store a provider's API key
+  delete  Delete a provider's API key
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli api-keys list
+List providers with a stored key (keys are never shown)
+
+Usage: nootle-cli api-keys list [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli api-keys set
+Store a provider's API key
+
+Usage: nootle-cli api-keys set [OPTIONS] <PROVIDER>
+
+Arguments:
+  <PROVIDER>
+          openai, anthropic, google, groq, openrouter, bedrock, codex, claude-agent, linear, or asana
+
+Options:
+      --key <KEY>
+          - to read the key from stdin, or @file
+          
+          [default: -]
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli api-keys delete
+Delete a provider's API key
+
+Usage: nootle-cli api-keys delete [OPTIONS] <PROVIDER>
+
+Arguments:
+  <PROVIDER>
+          
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli api-keys help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli api-keys help [COMMAND]
+
+Commands:
+  list    List providers with a stored key (keys are never shown)
+  set     Store a provider's API key
+  delete  Delete a provider's API key
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli api-keys help list
+List providers with a stored key (keys are never shown)
+
+Usage: nootle-cli api-keys help list
+
+== nootle-cli api-keys help set
+Store a provider's API key
+
+Usage: nootle-cli api-keys help set
+
+== nootle-cli api-keys help delete
+Delete a provider's API key
+
+Usage: nootle-cli api-keys help delete
+
+== nootle-cli api-keys help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli api-keys help help
+
+== nootle-cli record
+Start or stop recording in the running Nootle app (macOS)
+
+Usage: nootle-cli record [OPTIONS] <COMMAND>
+
+Commands:
+  start   Start recording
+  stop    Stop recording
+  toggle  Start recording, or stop if already recording
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli record start
+Start recording
+
+Usage: nootle-cli record start [OPTIONS]
+
+Options:
+      --title <TITLE>
+          Meeting title; defaults to the current calendar event or the time
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli record stop
+Stop recording
+
+Usage: nootle-cli record stop [OPTIONS]
+
+Options:
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli record toggle
+Start recording, or stop if already recording
+
+Usage: nootle-cli record toggle [OPTIONS]
+
+Options:
+      --title <TITLE>
+          Meeting title when this starts a recording
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli record help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli record help [COMMAND]
+
+Commands:
+  start   Start recording
+  stop    Stop recording
+  toggle  Start recording, or stop if already recording
+  help    Print this message or the help of the given subcommand(s)
+
+== nootle-cli record help start
+Start recording
+
+Usage: nootle-cli record help start
+
+== nootle-cli record help stop
+Stop recording
+
+Usage: nootle-cli record help stop
+
+== nootle-cli record help toggle
+Start recording, or stop if already recording
+
+Usage: nootle-cli record help toggle
+
+== nootle-cli record help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli record help help
+
+== nootle-cli calendar
+List upcoming calendar events (macOS; needs calendar access)
+
+Usage: nootle-cli calendar [OPTIONS]
+
+Options:
+      --hours <HOURS>
+          How many hours ahead to look
+          
+          [default: 12]
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli brief
+Brief for an upcoming calendar meeting: attendees, open action items, last time's decisions and related documents (macOS; needs calendar access)
+
+Usage: nootle-cli brief [OPTIONS]
+
+Options:
+      --event <EVENT>
+          Calendar event ID (from `calendar`); defaults to the next event
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli digest
+A day of meetings: decisions, the action items they produced, and what's due or overdue
+
+Usage: nootle-cli digest [OPTIONS]
+
+Options:
+      --date <DATE>
+          The day as YYYY-MM-DD, in local time; defaults to today
+
+      --pretty
+          Pretty-print output for human readability
+
+  -h, --help
+          Print help
+
+== nootle-cli help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli help [COMMAND]
+
+Commands:
+  meetings       List, query, and edit meetings
+  search         Full-text search across transcripts
+  ask            Ask a question answered from all meetings' transcripts (LLM)
+  insights       List, query, and extract insights
+  actions        List and update action items
+  commitments    Follow commitments (action items with an owner) across meetings
+  summaries      Get summaries for a meeting
+  labels         List and manage labels
+  scratch-notes  List and manage a meeting's timestamped scratch notes
+  snapshots      List and delete screenshots captured from shared screens
+  dictionary     Manage the custom dictionary used to correct transcripts
+  recipes        List, manage, and run recipes (slash commands)
+  templates      List and manage summary templates
+  catalog        Show the integration types, actions, and config fields automations can use
+  integrations   List and manage connected integrations
+  workflows      List, manage, and run workflows
+  insight-types  List and manage insight types
+  analytics      Speaker, engagement, and sentiment analytics
+  embeddings     Show embedding status and build the search index
+  llm            List the LLM providers and models available
+  mcp            Serve Nootle's MCP server over stdio, for Claude Code and other MCP clients
+  chat           List and manage chat conversations
+  settings       Read and change app settings
+  linear         Linear tickets created from meetings
+  api-keys       Store and remove API keys for LLM providers and Linear
+  record         Start or stop recording in the running Nootle app (macOS)
+  calendar       List upcoming calendar events (macOS; needs calendar access)
+  brief          Brief for an upcoming calendar meeting: attendees, open action items, last time's decisions and related documents (macOS; needs calendar access)
+  digest         A day of meetings: decisions, the action items they produced, and what's due or overdue
+  help           Print this message or the help of the given subcommand(s)
+
+== nootle-cli help meetings
+List, query, and edit meetings
+
+Usage: nootle-cli help meetings [COMMAND]
+
+Commands:
+  list                List meetings
+  get                 Get a meeting by ID
+  transcript          Get the transcript for a meeting
+  export              Export a meeting as Markdown, a plain-text transcript, or subtitles
+  export-all          Write every meeting into a folder as Markdown files you own
+  rename-speaker      Rename a speaker throughout a meeting's transcript
+  update              Change a meeting's title, status, template, or notes
+  delete              Delete a meeting with its transcript, audio, and snapshots
+  labels              List a meeting's labels
+  label               Add or remove labels on a meeting
+  annotate            Pin a comment, highlight, or flag to a moment (or range) of a meeting
+  annotations         List a meeting's annotations in timeline order
+  resolve-annotation  Mark an annotation resolved
+  delete-annotation   Delete an annotation
+  edit-segment        Correct one transcript segment; with auto-learn on, the fix joins the dictionary and is applied to the rest of the meeting
+  summarize           Summarize a meeting with a template (LLM)
+  ask                 Ask a question about one meeting (LLM)
+  enrich-notes        Merge a meeting's notes with details from its transcript (LLM)
+  slides              List a meeting's slides: each snapshot numbered, with when it was on screen and its recap
+  slide-recap         Recap what was said while each slide was on screen (LLM)
+  listen              A spoken recap of a meeting, a voice per speaker, rendered on this Mac: prints its script and audio file, making it first if needed (LLM)
+
+== nootle-cli help meetings list
+List meetings
+
+Usage: nootle-cli help meetings list
+
+== nootle-cli help meetings get
+Get a meeting by ID
+
+Usage: nootle-cli help meetings get
+
+== nootle-cli help meetings transcript
+Get the transcript for a meeting
+
+Usage: nootle-cli help meetings transcript
+
+== nootle-cli help meetings export
+Export a meeting as Markdown, a plain-text transcript, or subtitles
+
+Usage: nootle-cli help meetings export
+
+== nootle-cli help meetings export-all
+Write every meeting into a folder as Markdown files you own
+
+Usage: nootle-cli help meetings export-all
+
+== nootle-cli help meetings rename-speaker
+Rename a speaker throughout a meeting's transcript
+
+Usage: nootle-cli help meetings rename-speaker
+
+== nootle-cli help meetings update
+Change a meeting's title, status, template, or notes
+
+Usage: nootle-cli help meetings update
+
+== nootle-cli help meetings delete
+Delete a meeting with its transcript, audio, and snapshots
+
+Usage: nootle-cli help meetings delete
+
+== nootle-cli help meetings labels
+List a meeting's labels
+
+Usage: nootle-cli help meetings labels
+
+== nootle-cli help meetings label
+Add or remove labels on a meeting
+
+Usage: nootle-cli help meetings label
+
+== nootle-cli help meetings annotate
+Pin a comment, highlight, or flag to a moment (or range) of a meeting
+
+Usage: nootle-cli help meetings annotate
+
+== nootle-cli help meetings annotations
+List a meeting's annotations in timeline order
+
+Usage: nootle-cli help meetings annotations
+
+== nootle-cli help meetings resolve-annotation
+Mark an annotation resolved
+
+Usage: nootle-cli help meetings resolve-annotation
+
+== nootle-cli help meetings delete-annotation
+Delete an annotation
+
+Usage: nootle-cli help meetings delete-annotation
+
+== nootle-cli help meetings edit-segment
+Correct one transcript segment; with auto-learn on, the fix joins the dictionary and is applied to the rest of the meeting
+
+Usage: nootle-cli help meetings edit-segment
+
+== nootle-cli help meetings summarize
+Summarize a meeting with a template (LLM)
+
+Usage: nootle-cli help meetings summarize
+
+== nootle-cli help meetings ask
+Ask a question about one meeting (LLM)
+
+Usage: nootle-cli help meetings ask
+
+== nootle-cli help meetings enrich-notes
+Merge a meeting's notes with details from its transcript (LLM)
+
+Usage: nootle-cli help meetings enrich-notes
+
+== nootle-cli help meetings slides
+List a meeting's slides: each snapshot numbered, with when it was on screen and its recap
+
+Usage: nootle-cli help meetings slides
+
+== nootle-cli help meetings slide-recap
+Recap what was said while each slide was on screen (LLM)
+
+Usage: nootle-cli help meetings slide-recap
+
+== nootle-cli help meetings listen
+A spoken recap of a meeting, a voice per speaker, rendered on this Mac: prints its script and audio file, making it first if needed (LLM)
+
+Usage: nootle-cli help meetings listen
+
+== nootle-cli help search
+Full-text search across transcripts
+
+Usage: nootle-cli help search
+
+== nootle-cli help ask
+Ask a question answered from all meetings' transcripts (LLM)
+
+Usage: nootle-cli help ask
+
+== nootle-cli help insights
+List, query, and extract insights
+
+Usage: nootle-cli help insights [COMMAND]
+
+Commands:
+  list     List all insights
+  get      Get insights for a specific meeting
+  types    List insight type definitions
+  extract  Extract insights from a meeting's transcript (LLM)
+
+== nootle-cli help insights list
+List all insights
+
+Usage: nootle-cli help insights list
+
+== nootle-cli help insights get
+Get insights for a specific meeting
+
+Usage: nootle-cli help insights get
+
+== nootle-cli help insights types
+List insight type definitions
+
+Usage: nootle-cli help insights types
+
+== nootle-cli help insights extract
+Extract insights from a meeting's transcript (LLM)
+
+Usage: nootle-cli help insights extract
+
+== nootle-cli help actions
+List and update action items
+
+Usage: nootle-cli help actions [COMMAND]
+
+Commands:
+  list    List action items
+  update  Update an action item; omitted options keep their current value
+
+== nootle-cli help actions list
+List action items
+
+Usage: nootle-cli help actions list
+
+== nootle-cli help actions update
+Update an action item; omitted options keep their current value
+
+Usage: nootle-cli help actions update
+
+== nootle-cli help commitments
+Follow commitments (action items with an owner) across meetings
+
+Usage: nootle-cli help commitments [COMMAND]
+
+Commands:
+  list    List commitments, newest first
+  update  Mark a commitment open, done, slipped, or dropped
+  check   Check open commitments from earlier meetings against a meeting (LLM)
+
+== nootle-cli help commitments list
+List commitments, newest first
+
+Usage: nootle-cli help commitments list
+
+== nootle-cli help commitments update
+Mark a commitment open, done, slipped, or dropped
+
+Usage: nootle-cli help commitments update
+
+== nootle-cli help commitments check
+Check open commitments from earlier meetings against a meeting (LLM)
+
+Usage: nootle-cli help commitments check
+
+== nootle-cli help summaries
+Get summaries for a meeting
+
+Usage: nootle-cli help summaries [COMMAND]
+
+Commands:
+  get  Get summaries for a meeting
+
+== nootle-cli help summaries get
+Get summaries for a meeting
+
+Usage: nootle-cli help summaries get
+
+== nootle-cli help labels
+List and manage labels
+
+Usage: nootle-cli help labels [COMMAND]
+
+Commands:
+  list    List labels
+  create  Create a label
+  update  Update a label; omitted options keep their current value
+  delete  Delete a label and remove it from every meeting
+
+== nootle-cli help labels list
+List labels
+
+Usage: nootle-cli help labels list
+
+== nootle-cli help labels create
+Create a label
+
+Usage: nootle-cli help labels create
+
+== nootle-cli help labels update
+Update a label; omitted options keep their current value
+
+Usage: nootle-cli help labels update
+
+== nootle-cli help labels delete
+Delete a label and remove it from every meeting
+
+Usage: nootle-cli help labels delete
+
+== nootle-cli help scratch-notes
+List and manage a meeting's timestamped scratch notes
+
+Usage: nootle-cli help scratch-notes [COMMAND]
+
+Commands:
+  list    List a meeting's scratch notes
+  add     Add a scratch note to a meeting
+  delete  Delete a scratch note
+
+== nootle-cli help scratch-notes list
+List a meeting's scratch notes
+
+Usage: nootle-cli help scratch-notes list
+
+== nootle-cli help scratch-notes add
+Add a scratch note to a meeting
+
+Usage: nootle-cli help scratch-notes add
+
+== nootle-cli help scratch-notes delete
+Delete a scratch note
+
+Usage: nootle-cli help scratch-notes delete
+
+== nootle-cli help snapshots
+List and delete screenshots captured from shared screens
+
+Usage: nootle-cli help snapshots [COMMAND]
+
+Commands:
+  list    List a meeting's snapshots
+  delete  Delete a snapshot and its image
+
+== nootle-cli help snapshots list
+List a meeting's snapshots
+
+Usage: nootle-cli help snapshots list
+
+== nootle-cli help snapshots delete
+Delete a snapshot and its image
+
+Usage: nootle-cli help snapshots delete
+
+== nootle-cli help dictionary
+Manage the custom dictionary used to correct transcripts
+
+Usage: nootle-cli help dictionary [COMMAND]
+
+Commands:
+  list             List dictionary entries
+  add              Add a term, or add misheard variants to an existing one
+  update           Update an entry; omitted options keep their current value
+  delete           Delete an entry
+  import-voiceink  Import a VoiceInk dictionary export or settings backup (JSON)
+  apply            Apply the dictionary to an already-recorded meeting's transcript
+
+== nootle-cli help dictionary list
+List dictionary entries
+
+Usage: nootle-cli help dictionary list
+
+== nootle-cli help dictionary add
+Add a term, or add misheard variants to an existing one
+
+Usage: nootle-cli help dictionary add
+
+== nootle-cli help dictionary update
+Update an entry; omitted options keep their current value
+
+Usage: nootle-cli help dictionary update
+
+== nootle-cli help dictionary delete
+Delete an entry
+
+Usage: nootle-cli help dictionary delete
+
+== nootle-cli help dictionary import-voiceink
+Import a VoiceInk dictionary export or settings backup (JSON)
+
+Usage: nootle-cli help dictionary import-voiceink
+
+== nootle-cli help dictionary apply
+Apply the dictionary to an already-recorded meeting's transcript
+
+Usage: nootle-cli help dictionary apply
+
+== nootle-cli help recipes
+List, manage, and run recipes (slash commands)
+
+Usage: nootle-cli help recipes [COMMAND]
+
+Commands:
+  list    List recipes
+  get     Get a recipe by ID
+  create  Create a recipe
+  update  Update a recipe; omitted options keep their current value
+  delete  Delete a recipe
+  run     Run a recipe on a meeting (LLM)
+
+== nootle-cli help recipes list
+List recipes
+
+Usage: nootle-cli help recipes list
+
+== nootle-cli help recipes get
+Get a recipe by ID
+
+Usage: nootle-cli help recipes get
+
+== nootle-cli help recipes create
+Create a recipe
+
+Usage: nootle-cli help recipes create
+
+== nootle-cli help recipes update
+Update a recipe; omitted options keep their current value
+
+Usage: nootle-cli help recipes update
+
+== nootle-cli help recipes delete
+Delete a recipe
+
+Usage: nootle-cli help recipes delete
+
+== nootle-cli help recipes run
+Run a recipe on a meeting (LLM)
+
+Usage: nootle-cli help recipes run
+
+== nootle-cli help templates
+List and manage summary templates
+
+Usage: nootle-cli help templates [COMMAND]
+
+Commands:
+  list    List all templates
+  get     Get a template by ID
+  create  Create a template
+  update  Update a template; omitted options keep their current value
+  delete  Delete a template (built-in templates can't be deleted)
+
+== nootle-cli help templates list
+List all templates
+
+Usage: nootle-cli help templates list
+
+== nootle-cli help templates get
+Get a template by ID
+
+Usage: nootle-cli help templates get
+
+== nootle-cli help templates create
+Create a template
+
+Usage: nootle-cli help templates create
+
+== nootle-cli help templates update
+Update a template; omitted options keep their current value
+
+Usage: nootle-cli help templates update
+
+== nootle-cli help templates delete
+Delete a template (built-in templates can't be deleted)
+
+Usage: nootle-cli help templates delete
+
+== nootle-cli help catalog
+Show the integration types, actions, and config fields automations can use
+
+Usage: nootle-cli help catalog
+
+== nootle-cli help integrations
+List and manage connected integrations
+
+Usage: nootle-cli help integrations [COMMAND]
+
+Commands:
+  list    List integrations (credentials are never shown)
+  create  Connect an integration
+  update  Rename an integration or replace its credentials
+  delete  Delete an integration and its workflows
+
+== nootle-cli help integrations list
+List integrations (credentials are never shown)
+
+Usage: nootle-cli help integrations list
+
+== nootle-cli help integrations create
+Connect an integration
+
+Usage: nootle-cli help integrations create
+
+== nootle-cli help integrations update
+Rename an integration or replace its credentials
+
+Usage: nootle-cli help integrations update
+
+== nootle-cli help integrations delete
+Delete an integration and its workflows
+
+Usage: nootle-cli help integrations delete
+
+== nootle-cli help workflows
+List, manage, and run workflows
+
+Usage: nootle-cli help workflows [COMMAND]
+
+Commands:
+  list     List workflows
+  get      Get a workflow by ID
+  create   Create a workflow
+  update   Update a workflow; omitted options keep their current value
+  enable   Show a workflow in meetings' Run menu
+  disable  Hide a workflow from meetings' Run menu
+  delete   Delete a workflow
+  run      Run a workflow against a meeting now
+  runs     List workflow runs for a meeting
+
+== nootle-cli help workflows list
+List workflows
+
+Usage: nootle-cli help workflows list
+
+== nootle-cli help workflows get
+Get a workflow by ID
+
+Usage: nootle-cli help workflows get
+
+== nootle-cli help workflows create
+Create a workflow
+
+Usage: nootle-cli help workflows create
+
+== nootle-cli help workflows update
+Update a workflow; omitted options keep their current value
+
+Usage: nootle-cli help workflows update
+
+== nootle-cli help workflows enable
+Show a workflow in meetings' Run menu
+
+Usage: nootle-cli help workflows enable
+
+== nootle-cli help workflows disable
+Hide a workflow from meetings' Run menu
+
+Usage: nootle-cli help workflows disable
+
+== nootle-cli help workflows delete
+Delete a workflow
+
+Usage: nootle-cli help workflows delete
+
+== nootle-cli help workflows run
+Run a workflow against a meeting now
+
+Usage: nootle-cli help workflows run
+
+== nootle-cli help workflows runs
+List workflow runs for a meeting
+
+Usage: nootle-cli help workflows runs
+
+== nootle-cli help insight-types
+List and manage insight types
+
+Usage: nootle-cli help insight-types [COMMAND]
+
+Commands:
+  list    List insight types
+  create  Create a custom insight type
+  update  Update an insight type; omitted options keep their current value
+  delete  Delete a custom insight type (built-in types can't be deleted)
+
+== nootle-cli help insight-types list
+List insight types
+
+Usage: nootle-cli help insight-types list
+
+== nootle-cli help insight-types create
+Create a custom insight type
+
+Usage: nootle-cli help insight-types create
+
+== nootle-cli help insight-types update
+Update an insight type; omitted options keep their current value
+
+Usage: nootle-cli help insight-types update
+
+== nootle-cli help insight-types delete
+Delete a custom insight type (built-in types can't be deleted)
+
+Usage: nootle-cli help insight-types delete
+
+== nootle-cli help analytics
+Speaker, engagement, and sentiment analytics
+
+Usage: nootle-cli help analytics [COMMAND]
+
+Commands:
+  get        Show a meeting's speaker, engagement, and sentiment analytics
+  compute    Recompute speaker and engagement analytics from the transcript
+  sentiment  Analyze how sentiment changes over a meeting (LLM)
+
+== nootle-cli help analytics get
+Show a meeting's speaker, engagement, and sentiment analytics
+
+Usage: nootle-cli help analytics get
+
+== nootle-cli help analytics compute
+Recompute speaker and engagement analytics from the transcript
+
+Usage: nootle-cli help analytics compute
+
+== nootle-cli help analytics sentiment
+Analyze how sentiment changes over a meeting (LLM)
+
+Usage: nootle-cli help analytics sentiment
+
+== nootle-cli help embeddings
+Show embedding status and build the search index
+
+Usage: nootle-cli help embeddings [COMMAND]
+
+Commands:
+  status  Show embedding status
+  embed   Add meetings to the search index `ask` uses
+
+== nootle-cli help embeddings status
+Show embedding status
+
+Usage: nootle-cli help embeddings status
+
+== nootle-cli help embeddings embed
+Add meetings to the search index `ask` uses
+
+Usage: nootle-cli help embeddings embed
+
+== nootle-cli help llm
+List the LLM providers and models available
+
+Usage: nootle-cli help llm [COMMAND]
+
+Commands:
+  models  List the models of every provider available on this machine
+
+== nootle-cli help llm models
+List the models of every provider available on this machine
+
+Usage: nootle-cli help llm models
+
+== nootle-cli help mcp
+Serve Nootle's MCP server over stdio, for Claude Code and other MCP clients
+
+Usage: nootle-cli help mcp
+
+== nootle-cli help chat
+List and manage chat conversations
+
+Usage: nootle-cli help chat [COMMAND]
+
+Commands:
+  conversations  List chat conversations
+  messages       List messages in a conversation
+  create         Start an empty conversation
+  rename         Rename a conversation
+  delete         Delete a conversation and its messages
+  send           Ask a question in a conversation, answered from all meetings (LLM)
+
+== nootle-cli help chat conversations
+List chat conversations
+
+Usage: nootle-cli help chat conversations
+
+== nootle-cli help chat messages
+List messages in a conversation
+
+Usage: nootle-cli help chat messages
+
+== nootle-cli help chat create
+Start an empty conversation
+
+Usage: nootle-cli help chat create
+
+== nootle-cli help chat rename
+Rename a conversation
+
+Usage: nootle-cli help chat rename
+
+== nootle-cli help chat delete
+Delete a conversation and its messages
+
+Usage: nootle-cli help chat delete
+
+== nootle-cli help chat send
+Ask a question in a conversation, answered from all meetings (LLM)
+
+Usage: nootle-cli help chat send
+
+== nootle-cli help settings
+Read and change app settings
+
+Usage: nootle-cli help settings [COMMAND]
+
+Commands:
+  list  Show every setting the CLI can change
+  get   Get one setting
+  set   Change a setting
+
+== nootle-cli help settings list
+Show every setting the CLI can change
+
+Usage: nootle-cli help settings list
+
+== nootle-cli help settings get
+Get one setting
+
+Usage: nootle-cli help settings get
+
+== nootle-cli help settings set
+Change a setting
+
+Usage: nootle-cli help settings set
+
+== nootle-cli help linear
+Linear tickets created from meetings
+
+Usage: nootle-cli help linear [COMMAND]
+
+Commands:
+  tickets  List Linear tickets created from a meeting
+
+== nootle-cli help linear tickets
+List Linear tickets created from a meeting
+
+Usage: nootle-cli help linear tickets
+
+== nootle-cli help api-keys
+Store and remove API keys for LLM providers and Linear
+
+Usage: nootle-cli help api-keys [COMMAND]
+
+Commands:
+  list    List providers with a stored key (keys are never shown)
+  set     Store a provider's API key
+  delete  Delete a provider's API key
+
+== nootle-cli help api-keys list
+List providers with a stored key (keys are never shown)
+
+Usage: nootle-cli help api-keys list
+
+== nootle-cli help api-keys set
+Store a provider's API key
+
+Usage: nootle-cli help api-keys set
+
+== nootle-cli help api-keys delete
+Delete a provider's API key
+
+Usage: nootle-cli help api-keys delete
+
+== nootle-cli help record
+Start or stop recording in the running Nootle app (macOS)
+
+Usage: nootle-cli help record [COMMAND]
+
+Commands:
+  start   Start recording
+  stop    Stop recording
+  toggle  Start recording, or stop if already recording
+
+== nootle-cli help record start
+Start recording
+
+Usage: nootle-cli help record start
+
+== nootle-cli help record stop
+Stop recording
+
+Usage: nootle-cli help record stop
+
+== nootle-cli help record toggle
+Start recording, or stop if already recording
+
+Usage: nootle-cli help record toggle
+
+== nootle-cli help calendar
+List upcoming calendar events (macOS; needs calendar access)
+
+Usage: nootle-cli help calendar
+
+== nootle-cli help brief
+Brief for an upcoming calendar meeting: attendees, open action items, last time's decisions and related documents (macOS; needs calendar access)
+
+Usage: nootle-cli help brief
+
+== nootle-cli help digest
+A day of meetings: decisions, the action items they produced, and what's due or overdue
+
+Usage: nootle-cli help digest
+
+== nootle-cli help help
+Print this message or the help of the given subcommand(s)
+
+Usage: nootle-cli help help
+

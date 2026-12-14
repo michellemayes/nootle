@@ -2054,6 +2054,29 @@ fn run_api_keys(db: &Database, action: &ApiKeysAction, pretty: bool) -> CliResul
 mod tests {
     use super::*;
 
+    /// Every command's help text, compared to a fixture so refactors can't
+    /// change it unnoticed. Run with UPDATE_SNAPSHOTS=1 to rewrite the
+    /// fixture after a deliberate change.
+    #[test]
+    fn help_matches_snapshot() {
+        fn render(cmd: &mut clap::Command, path: &str, out: &mut String) {
+            out.push_str(&format!("== {path}\n{}\n", cmd.render_long_help()));
+            for sub in cmd.get_subcommands_mut() {
+                let path = format!("{path} {}", sub.get_name());
+                render(sub, &path, out);
+            }
+        }
+        let mut out = String::new();
+        let mut cmd = <Cli as clap::CommandFactory>::command();
+        cmd.build();
+        render(&mut cmd, "nootle-cli", &mut out);
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cli_help.txt");
+        if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+            std::fs::write(path, &out).unwrap();
+        }
+        assert_eq!(out, std::fs::read_to_string(path).unwrap());
+    }
+
     #[test]
     fn refuses_inline_secrets() {
         let err = read_secret_arg("sk-123").unwrap_err();

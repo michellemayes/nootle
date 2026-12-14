@@ -2333,6 +2333,21 @@ mod tests {
         }
     }
 
+    /// The tools/list JSON, compared to a fixture so refactors can't change
+    /// any tool's name, schema, description or annotations unnoticed. Run
+    /// with UPDATE_SNAPSHOTS=1 to rewrite the fixture after a deliberate change.
+    #[test]
+    fn tool_list_matches_snapshot() {
+        let db = Arc::new(Database::new_in_memory().unwrap());
+        let tools = NootleMcpServer::new(db).tool_router.list_all();
+        let json = serde_json::to_string_pretty(&tools).unwrap() + "\n";
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/mcp_tools.json");
+        if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+            std::fs::write(path, &json).unwrap();
+        }
+        assert_eq!(json, std::fs::read_to_string(path).unwrap());
+    }
+
     fn setup_test_db() -> Arc<Database> {
         let db = Database::new_in_memory().unwrap();
 
