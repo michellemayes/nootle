@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.73.0] - 2026-12-14
+
+### Features
+
+- Install updates automatically between recordings (#327) ([f8f4f29](https://github.com/michellemayes/nootle/commit/f8f4f29d8f502024d1538854bcff98fbaaedf863))
+
 ## [0.72.0] - 2026-12-14
 
 ### Features
