@@ -1559,7 +1559,6 @@ export function MeetingDetail() {
   return (
     <div className="relative flex flex-1 min-h-0 overflow-hidden">
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
       <div className="shrink-0 border-b px-6 py-4">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-64 items-start gap-2">

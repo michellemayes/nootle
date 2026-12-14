@@ -182,7 +182,6 @@ export function GlobalChatPanel() {
           }}
           className="fixed z-50 flex h-[600px] max-h-[calc(100vh-3rem)] w-[400px] max-w-[calc(100vw-3rem)] flex-col rounded-xl border bg-background shadow-2xl"
         >
-          {/* Header */}
           <div
             onMouseDown={handleDragStart}
             className="flex items-center justify-between px-4 py-3 border-b cursor-grab active:cursor-grabbing select-none"
@@ -205,7 +204,6 @@ export function GlobalChatPanel() {
             </div>
           </div>
 
-          {/* Filters */}
           <div className="flex flex-col gap-2 px-4 py-2 border-b">
             <div className="flex items-center gap-2">
               <Select
@@ -250,7 +248,6 @@ export function GlobalChatPanel() {
             )}
           </div>
 
-          {/* Messages */}
           <ScrollArea className="flex-1" viewportRef={scrollRef}>
             <div className="flex flex-col gap-3 p-4">
               {modelNotReady && (
@@ -307,7 +304,6 @@ export function GlobalChatPanel() {
 
           <Separator />
 
-          {/* Input */}
           <ChatComposer
             className="p-3"
             placeholder="Ask about your meetings and documents…"

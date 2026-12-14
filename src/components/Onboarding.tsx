@@ -83,7 +83,6 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
             transition={{ duration: 0.15 }}
             className="mx-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border bg-card p-8 shadow-lg"
           >
-            {/* Progress dots */}
             <div className="mb-8 flex justify-center gap-2">
               {STEPS.map((s, i) => (
                 <div
@@ -435,7 +434,6 @@ function ModelsStep({ onNext }: { onNext: () => void }) {
                 </div>
               )}
 
-              {/* Single variant - show size */}
               {!status?.downloaded && model.variants.length === 1 && (
                 <p className="text-xs text-muted-foreground mb-3">
                   Size: {formatBytes(model.variants[0].total_size_bytes)}
@@ -459,7 +457,6 @@ function ModelsStep({ onNext }: { onNext: () => void }) {
         })}
       </div>
 
-      {/* Global progress and actions */}
       <div className="mt-8 flex justify-between items-center">
         <Button variant="ghost" onClick={onNext}>
           Skip

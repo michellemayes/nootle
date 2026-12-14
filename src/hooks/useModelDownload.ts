@@ -95,15 +95,12 @@ export function useModelDownload() {
     refresh();
   }, [refresh]);
 
-  // Listen for download progress events
   useEffect(() => {
     const unlistenPromise = listen<DownloadProgress>("model-download-progress", (event) => {
       setProgress(event.payload);
 
-      // Auto-refresh disk status when download completes
       if (event.payload.state === "complete") {
         refresh();
-        // Clear progress after a short delay
         setTimeout(() => setProgress(null), 1500);
       }
     });

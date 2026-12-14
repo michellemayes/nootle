@@ -49,7 +49,6 @@ export function useInsights(meetingId: string) {
     refresh();
   }, [refresh]);
 
-  // Listen for backend event after extraction completes
   useEffect(() => {
     const unlisten = listen<string>("insights-updated", (event) => {
       if (event.payload === meetingId) {

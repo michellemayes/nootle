@@ -293,7 +293,6 @@ export function RecordingView() {
   // What the meeting row holds, so notes are only written when they change.
   const savedNotesRef = useRef("");
 
-  // Start recording on mount
   useEffect(() => {
     if (!hasStarted) {
       setHasStarted(true);
@@ -447,7 +446,6 @@ export function RecordingView() {
     return () => window.removeEventListener("keydown", handler);
   }, [handleStop, isRecording]);
 
-  // Show error state if recording failed to start
   if (error && !isRecording) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-6 p-8">
@@ -625,7 +623,6 @@ export function RecordingView() {
         />
       )}
 
-      {/* Collapsible live transcript */}
       <div className="border-t">
         <PanelToggle open={transcriptOpen} onOpenChange={setTranscriptOpen} count={segments.length}>
           Live transcript

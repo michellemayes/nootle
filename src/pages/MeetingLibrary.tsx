@@ -288,7 +288,6 @@ export function MeetingLibrary() {
         <DailyDigest meetings={meetings} />
       )}
 
-      {/* Search and filters */}
       <div className="flex items-center gap-3">
         <SearchField
           inputRef={searchRef}
@@ -372,7 +371,6 @@ export function MeetingLibrary() {
         </div>
       )}
 
-      {/* Meeting content */}
       {loading ? (
         <LoadingState message={LOADING_COPY.meetings} />
       ) : filteredMeetings.length === 0 ? (

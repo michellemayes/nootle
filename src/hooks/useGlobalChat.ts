@@ -39,7 +39,6 @@ export function useGlobalChat() {
       setError(null);
 
       try {
-        // Create a conversation on first message
         if (!conversationIdRef.current) {
           if (!pendingConversationRef.current) {
             pendingConversationRef.current = invoke<ChatConversation>(
@@ -92,7 +91,6 @@ export function useGlobalChat() {
       setLabelIds(labels);
       setDateFrom(from);
       setDateTo(to);
-      // Clear conversation when filters change
       conversationIdRef.current = null;
       setMessages([]);
       setError(null);

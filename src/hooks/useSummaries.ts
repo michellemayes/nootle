@@ -29,7 +29,6 @@ export function useSummaries(meetingId: string) {
     refresh();
   }, [refresh]);
 
-  // Listen for auto-run summary completions
   useEffect(() => {
     const unlisten = listen<string>("summaries-updated", (event) => {
       if (event.payload === meetingId) {
