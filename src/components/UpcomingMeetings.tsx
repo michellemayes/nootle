@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { CalendarDays, ChevronDown, ChevronRight, Circle, History, NotebookText, Video, X } from "lucide-react";
+import { CalendarDays, Circle, History, NotebookText, Users, Video, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -21,7 +21,6 @@ import type {
 } from "@/types";
 import { ProGate } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
-import { SectionHeading } from "@/components/SectionHeading";
 
 const DISMISS_KEY = "calendarPromptDismissed";
 const REFRESH_MS = 5 * 60 * 1000;
@@ -73,44 +72,18 @@ function useBriefs(events: CalendarEvent[]): Map<string, Brief> {
 
 function BriefLine({ brief }: { brief: Brief }) {
   const navigate = useNavigate();
-  const [expanded, setExpanded] = useState(false);
   const count = brief.openItems.length;
   return (
-    <span className="block text-xs text-muted-foreground">
-      <span className="flex flex-wrap items-center gap-x-2">
-        <button
-          type="button"
-          onClick={() => navigate(`/meeting/${brief.last.id}`)}
-          className="inline-flex items-center gap-1 hover:text-foreground hover:underline underline-offset-2"
-          title={`Open "${brief.last.title}"`}
-        >
-          <History className="h-3 w-3" />
-          Last met {relativeWhen(brief.last.start_time)}
-        </button>
-        {count > 0 && (
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            aria-expanded={expanded}
-            className="inline-flex items-center gap-0.5 hover:text-foreground"
-          >
-            {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
-            {count} open action {count === 1 ? "item" : "items"}
-          </button>
-        )}
-      </span>
-      {expanded && (
-        <ul className="mt-1 space-y-0.5 pl-4">
-          {brief.openItems.slice(0, 5).map((item) => (
-            <li key={item.id} className="list-disc text-foreground/80">
-              {item.content}
-              {item.assignee && <span className="text-muted-foreground"> · {item.assignee}</span>}
-            </li>
-          ))}
-          {count > 5 && <li className="list-none">and {count - 5} more</li>}
-        </ul>
-      )}
-    </span>
+    <button
+      type="button"
+      onClick={() => navigate(`/meeting/${brief.last.id}`)}
+      className="hidden shrink-0 items-center gap-1 text-xs text-muted-foreground hover:text-foreground @2xl/main:inline-flex"
+      title={`Open "${brief.last.title}"${count > 0 ? ` · ${count} open action ${count === 1 ? "item" : "items"}` : ""}`}
+    >
+      <History className="h-3 w-3" />
+      {relativeWhen(brief.last.start_time)}
+      {count > 0 && <span className="tabular-nums">· {count} open</span>}
+    </button>
   );
 }
 
@@ -252,68 +225,68 @@ export function UpcomingMeetings() {
     });
 
   return (
-    <section className="space-y-2">
+    <section>
       <BriefDialog event={briefFor} onClose={() => setBriefFor(null)} onRecord={record} />
-      <SectionHeading as="h2" variant="eyebrow">
-        Up next
-      </SectionHeading>
+      <h2 className="sr-only">Up next</h2>
       <div className="divide-y rounded-xl border bg-card shadow-sm">
         {events.map((event) => {
           const live = new Date(event.start).getTime() <= now;
           const brief = briefs.get(event.id);
           return (
-            // The buttons drop below the title when the window is too narrow for one line.
-            <div key={event.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5">
-              <span className="w-36 shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground">
-                {formatClockTime(event.start)} – {formatClockTime(event.end)}
-              </span>
-              <span className="min-w-0 flex-1 basis-40">
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-sm font-medium">{event.title}</span>
-                  {live && (
-                    <Badge variant="destructive" size="sm">
-                      Now
-                    </Badge>
-                  )}
-                </span>
-                {(event.calendar || event.attendee_count > 0) && (
-                  <span className="block truncate text-xs text-muted-foreground">
-                    {[
-                      event.calendar,
-                      event.attendee_count > 0 &&
-                        `${event.attendee_count} ${event.attendee_count === 1 ? "guest" : "guests"}`,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
+            // Actions drop under the title in the narrowest windows.
+            <div key={event.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5">
+              <span
+                className="w-16 shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+                title={`${formatClockTime(event.start)} – ${formatClockTime(event.end)}`}
+              >
+                {live ? (
+                  <Badge variant="destructive" size="sm">
+                    Now
+                  </Badge>
+                ) : (
+                  formatClockTime(event.start)
                 )}
-                {brief && <BriefLine brief={brief} />}
               </span>
-              <span className="ml-auto flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="h-7 text-xs"
-                  onClick={() => setBriefFor(event)}
-                  title={`Brief for "${event.title}"`}
+              <span className="min-w-24 flex-1 basis-24 truncate text-sm font-medium" title={event.title}>
+                {event.title}
+              </span>
+              {event.attendee_count > 0 && (
+                <span
+                  className="hidden shrink-0 items-center gap-1 text-xs tabular-nums text-muted-foreground @xl/main:inline-flex"
+                  title={event.calendar ?? undefined}
                 >
-                  <NotebookText /> Brief
+                  <Users className="h-3 w-3" />
+                  {event.attendee_count}
+                </span>
+              )}
+              {brief && <BriefLine brief={brief} />}
+              <span className="ml-auto flex shrink-0 items-center gap-0.5">
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  className="size-7"
+                  onClick={() => setBriefFor(event)}
+                  title="Brief"
+                  aria-label={`Brief for "${event.title}"`}
+                >
+                  <NotebookText />
                 </Button>
                 {event.meeting_url && (
                   <Button
-                    size="sm"
+                    size="icon-sm"
                     variant="ghost"
-                    className="h-7 text-xs"
+                    className="size-7"
                     onClick={() => openUrl(event.meeting_url!)}
-                    title={event.meeting_url}
+                    title={`Join · ${event.meeting_url}`}
+                    aria-label={`Join "${event.title}"`}
                   >
-                    <Video /> Join
+                    <Video />
                   </Button>
                 )}
                 <Button
-                  size="sm"
+                  size="xs"
                   variant={live ? "default" : "outline"}
-                  className="h-7 text-xs"
+                  className="ml-1"
                   onClick={() => record(event)}
                   title={`Record "${event.title}"`}
                 >

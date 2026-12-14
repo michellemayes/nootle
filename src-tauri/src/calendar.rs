@@ -42,11 +42,38 @@ pub fn upcoming(hours: i64) -> UpcomingEvents {
         let now = Utc::now();
         let mut events = events_between(now, now + Duration::hours(hours));
         events.retain(|e| parse(&e.end).is_some_and(|end| end > now));
-        events
+        dedupe(events)
     } else {
         Vec::new()
     };
     UpcomingEvents { status, events }
+}
+
+/// One meeting can sit in several calendars (a shared team calendar and your
+/// own, say), each copy with its own identifier. Copies share a title and
+/// time; the one with the call link and the most guests is kept.
+fn dedupe(events: Vec<CalendarEvent>) -> Vec<CalendarEvent> {
+    let key = |e: &CalendarEvent| {
+        (
+            e.title
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .to_lowercase(),
+            e.start.clone(),
+            e.end.clone(),
+        )
+    };
+    let rank = |e: &CalendarEvent| (e.meeting_url.is_some(), e.attendee_count);
+    let mut kept: Vec<CalendarEvent> = Vec::with_capacity(events.len());
+    for event in events {
+        match kept.iter_mut().find(|k| key(k) == key(&event)) {
+            Some(existing) if rank(&event) > rank(existing) => *existing = event,
+            Some(_) => {}
+            None => kept.push(event),
+        }
+    }
+    kept
 }
 
 /// The event a recording starting now most likely belongs to.
@@ -328,6 +355,27 @@ mod tests {
             attendees: Vec::new(),
             notes: None,
         }
+    }
+
+    #[test]
+    fn collapses_one_meeting_on_two_calendars() {
+        let start = Utc::now();
+        let mut team = event("a", start, 10);
+        team.title = "Operations Stand Up".into();
+        team.attendee_count = 25;
+        let mut mine = team.clone();
+        mine.id = "b".into();
+        mine.title = "operations  stand up".into();
+        mine.attendee_count = 11;
+        mine.meeting_url = Some("https://zoom.us/j/1".into());
+        let mut later = team.clone();
+        later.id = "c".into();
+        later.start = (start + Duration::minutes(5)).to_rfc3339();
+        let ids: Vec<_> = dedupe(vec![team, mine, later])
+            .into_iter()
+            .map(|e| e.id)
+            .collect();
+        assert_eq!(ids, ["b", "c"]);
     }
 
     #[test]
