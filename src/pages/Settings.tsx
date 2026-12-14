@@ -519,54 +519,77 @@ function AutoDetectedProviderRow({ provider, detected }: { provider: string; det
   );
 }
 
+interface InsightTypeDraft {
+  name: string;
+  slug: string;
+  description: string;
+  prompt: string;
+  icon: string;
+  hasAction: boolean;
+}
+
+const NEW_INSIGHT_TYPE: InsightTypeDraft = {
+  name: "",
+  slug: "",
+  description: "",
+  prompt: "",
+  icon: "lightbulb",
+  hasAction: false,
+};
+
+function InsightIconSelect({ value, onChange }: { value: string; onChange: (icon: string) => void }) {
+  return (
+    <Select size="sm" containerClassName="w-40" value={value} onChange={(e) => onChange(e.target.value)} aria-label="Icon">
+      {INSIGHT_ICONS.map((entry) => (
+        <option key={entry.value} value={entry.value}>
+          {entry.label}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
+function HasActionFieldsCheckbox({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
+      <Checkbox checked={checked} onCheckedChange={(c) => onChange(c === true)} />
+      Has action fields (assignee, due date)
+    </label>
+  );
+}
+
 function InsightTypesManager() {
   const { types, createInsightType, updateInsightType, deleteInsightType } = useInsightTypes();
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editDesc, setEditDesc] = useState("");
-  const [editPrompt, setEditPrompt] = useState("");
-  const [editIcon, setEditIcon] = useState("");
-  const [editHasAction, setEditHasAction] = useState(false);
+  const [edit, setEdit] = useState(NEW_INSIGHT_TYPE);
+  const patchEdit = (patch: Partial<InsightTypeDraft>) => setEdit((d) => ({ ...d, ...patch }));
   const [adding, setAdding] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newSlug, setNewSlug] = useState("");
-  const [newDesc, setNewDesc] = useState("");
-  const [newPrompt, setNewPrompt] = useState("");
-  const [newIcon, setNewIcon] = useState("lightbulb");
-  const [newHasAction, setNewHasAction] = useState(false);
+  const [draft, setDraft] = useState(NEW_INSIGHT_TYPE);
+  const patchDraft = (patch: Partial<InsightTypeDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const [deleteTarget, setDeleteTarget] = useState<typeof types[0] | null>(null);
 
   const startEditing = (t: typeof types[0]) => {
     setEditingId(t.id);
-    setEditName(t.name);
-    setEditDesc(t.description ?? "");
-    setEditPrompt(t.extraction_prompt);
-    setEditIcon(t.icon);
-    setEditHasAction(t.has_action_fields);
+    setEdit({
+      ...NEW_INSIGHT_TYPE,
+      name: t.name,
+      description: t.description ?? "",
+      prompt: t.extraction_prompt,
+      icon: t.icon,
+      hasAction: t.has_action_fields,
+    });
   };
 
   const handleSaveEdit = async (id: string) => {
-    await updateInsightType(
-      id,
-      editName,
-      editDesc || null,
-      editPrompt,
-      editIcon,
-      editHasAction,
-    );
+    await updateInsightType(id, edit.name, edit.description || null, edit.prompt, edit.icon, edit.hasAction);
     setEditingId(null);
   };
 
   const handleCreate = async () => {
-    if (!newName.trim() || !newSlug.trim() || !newPrompt.trim()) return;
-    await createInsightType(newName, newSlug, newDesc || null, newPrompt, newIcon, newHasAction);
+    if (!draft.name.trim() || !draft.slug.trim() || !draft.prompt.trim()) return;
+    await createInsightType(draft.name, draft.slug, draft.description || null, draft.prompt, draft.icon, draft.hasAction);
     setAdding(false);
-    setNewName("");
-    setNewSlug("");
-    setNewDesc("");
-    setNewPrompt("");
-    setNewIcon("lightbulb");
-    setNewHasAction(false);
+    setDraft(NEW_INSIGHT_TYPE);
   };
 
   return (
@@ -581,44 +604,26 @@ function InsightTypesManager() {
               <>
                 <div className="flex items-center gap-2">
                   <Input
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
+                    value={edit.name}
+                    onChange={(e) => patchEdit({ name: e.target.value })}
                     className="h-8 flex-1"
                     placeholder="Name"
                   />
-                  <Select
-                    size="sm"
-                    containerClassName="w-40"
-                    value={editIcon}
-                    onChange={(e) => setEditIcon(e.target.value)}
-                    aria-label="Icon"
-                  >
-                    {INSIGHT_ICONS.map((entry) => (
-                      <option key={entry.value} value={entry.value}>
-                        {entry.label}
-                      </option>
-                    ))}
-                  </Select>
+                  <InsightIconSelect value={edit.icon} onChange={(icon) => patchEdit({ icon })} />
                 </div>
                 <Input
-                  value={editDesc}
-                  onChange={(e) => setEditDesc(e.target.value)}
+                  value={edit.description}
+                  onChange={(e) => patchEdit({ description: e.target.value })}
                   className="h-8"
                   placeholder="Description"
                 />
                 <Textarea
-                  value={editPrompt}
-                  onChange={(e) => setEditPrompt(e.target.value)}
+                  value={edit.prompt}
+                  onChange={(e) => patchEdit({ prompt: e.target.value })}
                   className="min-h-20"
                   placeholder="Extraction prompt"
                 />
-                <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-                  <Checkbox
-                    checked={editHasAction}
-                    onCheckedChange={(checked) => setEditHasAction(checked === true)}
-                  />
-                  Has action fields (assignee, due date)
-                </label>
+                <HasActionFieldsCheckbox checked={edit.hasAction} onChange={(hasAction) => patchEdit({ hasAction })} />
                 <div className="flex gap-2">
                   <Button size="sm" onClick={() => handleSaveEdit(t.id)}>Save</Button>
                   <Button variant="ghost" size="sm" onClick={() => setEditingId(null)}>Cancel</Button>
@@ -678,52 +683,34 @@ function InsightTypesManager() {
           <div className="border rounded-lg p-4 space-y-3 border-dashed">
             <div className="flex gap-2">
               <Input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                value={draft.name}
+                onChange={(e) => patchDraft({ name: e.target.value })}
                 className="h-8 flex-1"
                 placeholder="Name (e.g. Risk)"
               />
               <Input
-                value={newSlug}
-                onChange={(e) => setNewSlug(e.target.value)}
+                value={draft.slug}
+                onChange={(e) => patchDraft({ slug: e.target.value })}
                 className="h-8 w-40"
                 placeholder="Slug (e.g. risk)"
               />
-              <Select
-                size="sm"
-                containerClassName="w-40"
-                value={newIcon}
-                onChange={(e) => setNewIcon(e.target.value)}
-                aria-label="Icon"
-              >
-                {INSIGHT_ICONS.map((entry) => (
-                  <option key={entry.value} value={entry.value}>
-                    {entry.label}
-                  </option>
-                ))}
-              </Select>
+              <InsightIconSelect value={draft.icon} onChange={(icon) => patchDraft({ icon })} />
             </div>
             <Input
-              value={newDesc}
-              onChange={(e) => setNewDesc(e.target.value)}
+              value={draft.description}
+              onChange={(e) => patchDraft({ description: e.target.value })}
               className="h-8"
               placeholder="Description (optional)"
             />
             <Textarea
-              value={newPrompt}
-              onChange={(e) => setNewPrompt(e.target.value)}
+              value={draft.prompt}
+              onChange={(e) => patchDraft({ prompt: e.target.value })}
               className="min-h-20"
               placeholder="Extraction prompt — tell the LLM how to identify this type"
             />
-            <label className="flex w-fit cursor-pointer items-center gap-2 text-sm">
-              <Checkbox
-                checked={newHasAction}
-                onCheckedChange={(checked) => setNewHasAction(checked === true)}
-              />
-              Has action fields (assignee, due date)
-            </label>
+            <HasActionFieldsCheckbox checked={draft.hasAction} onChange={(hasAction) => patchDraft({ hasAction })} />
             <div className="flex gap-2">
-              <Button size="sm" onClick={handleCreate} disabled={!newName.trim() || !newSlug.trim() || !newPrompt.trim()}>
+              <Button size="sm" onClick={handleCreate} disabled={!draft.name.trim() || !draft.slug.trim() || !draft.prompt.trim()}>
                 Create
               </Button>
               <Button variant="ghost" size="sm" onClick={() => setAdding(false)}>Cancel</Button>
