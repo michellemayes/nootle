@@ -9,6 +9,14 @@
       "prs": []
     },
     {
+      "id": "auto-updates",
+      "date": "2026-12-14",
+      "title": "Updates install themselves",
+      "body": "New versions download and install in the background, never during a recording, and open the next time you start Nootle. Turn it off under Settings > About.",
+      "to": "/settings?tab=about",
+      "prs": []
+    },
+    {
       "id": "linear-team",
       "date": "2026-12-14",
       "title": "Choose where Linear issues go",
