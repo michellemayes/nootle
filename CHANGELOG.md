@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Features
+
+- Keep typing while Ask Nootle answers (#328) ([d8493e5](https://github.com/michellemayes/nootle/commit/d8493e584abeb43d4aef36b337ac49785a9b2ced))
+
+## [0.74.0] - 2026-12-14
+
+### Features
+
+- Run workflows from the meeting's Workflows tab (#329) ([562b803](https://github.com/michellemayes/nootle/commit/562b8031e92cf55659f9fdca8215e37a5ffb4682))
+
 ## [0.73.0] - 2026-12-14
 
 ### Features
