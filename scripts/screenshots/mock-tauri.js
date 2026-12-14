@@ -146,6 +146,23 @@
       setTimeout(() => window.__NOOTLE_EMIT__("people-changed", null));
       return null;
     }
+    // Workflow runs belong to one meeting; a run finishes as soon as it starts.
+    if (cmd === "list_workflow_runs") return (fixtures.list_workflow_runs || []).filter((r) => r.meeting_id === args?.meetingId);
+    if (cmd === "run_workflow") {
+      const workflow = (fixtures.list_workflows || []).find((w) => w.id === args.workflowId);
+      const run = {
+        id: `wr-${nextId++}`,
+        meeting_id: args.meetingId,
+        workflow_id: args.workflowId,
+        status: "completed",
+        result_json: '{"message":"Done"}',
+        error: null,
+        started_at: new Date().toISOString(),
+        workflow_name: workflow?.name ?? null,
+      };
+      fixtures.list_workflow_runs = [run, ...(fixtures.list_workflow_runs || [])];
+      return run;
+    }
     // Annotations are keyed by meeting id, and can be added, resolved, or deleted.
     const annotations = fixtures.list_meeting_annotations || {};
     if (cmd === "list_meeting_annotations") return annotations[args?.meetingId] || [];
