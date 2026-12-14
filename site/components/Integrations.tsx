@@ -18,9 +18,9 @@ import {
   SiSlack,
   SiWebex,
   SiZoom,
-} from "react-icons/si";
-import { BsMicrosoftTeams } from "react-icons/bs";
-import { HiOutlineMail } from "react-icons/hi";
+  BsMicrosoftTeams,
+  HiOutlineMail,
+} from "@/components/BrandIcons";
 import { Cloud, Globe, Route, Terminal, Video, Zap } from "lucide-react";
 import type { ComponentType } from "react";
 

@@ -1,7 +1,7 @@
 import type { ComponentType } from "react";
 import Link from "next/link";
 import { ArrowRight, BotOff, Check, LaptopMinimalCheck, Sparkles, X } from "lucide-react";
-import { SiGithub } from "react-icons/si";
+import { SiGithub } from "@/components/BrandIcons";
 import { columns, rows, type Cell } from "@/components/comparison-data";
 import { CopyCommand } from "@/components/CopyCommand";
 import { Doodles, Squiggle } from "@/components/Doodles";

@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { Gift } from "lucide-react";
-import { SiGithub } from "react-icons/si";
+import { SiGithub } from "@/components/BrandIcons";
 import { FlagValues } from "flags/react";
 import { CopyCommand } from "@/components/CopyCommand";
 import { HeroGlow } from "@/components/HeroGlow";
