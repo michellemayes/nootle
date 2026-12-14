@@ -15,6 +15,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ops::truncate_at_word_boundary;
 
+type Result<T, E = crate::error::CmdError> = std::result::Result<T, E>;
+
 /// Where recordings and imported audio live.
 fn recordings_dir() -> Result<std::path::PathBuf, String> {
     crate::ops::recordings_dir().map_err(|e| e.to_string())
@@ -40,7 +42,6 @@ async fn lock_embedding_engine(
         Option<crate::embedding::EmbeddingEngine>,
         crate::embedding::EmbeddingEngine,
     >,
-    String,
 > {
     let mut guard = state.clone().lock_owned().await;
     if guard.is_none() {
@@ -49,9 +50,7 @@ async fn lock_embedding_engine(
             crate::ops::loaded_embedding_engine(&mut guard).map(|_| ())?;
             Ok::<_, anyhow::Error>(guard)
         })
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(|e| e.to_string())?;
+        .await??;
     }
     Ok(tokio::sync::OwnedMutexGuard::map(guard, |slot| {
         slot.as_mut().expect("loaded above")
@@ -186,42 +185,31 @@ pub fn list_meetings(
     db: State<'_, DbState>,
     search: Option<String>,
     include_archived: Option<bool>,
-) -> Result<Vec<Meeting>, String> {
-    db.list_meetings(search.as_deref(), include_archived.unwrap_or(false), None)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<Meeting>> {
+    Ok(db.list_meetings(search.as_deref(), include_archived.unwrap_or(false), None)?)
 }
 
 #[tauri::command(async)]
-pub fn get_meeting(db: State<'_, DbState>, id: String) -> Result<Meeting, String> {
-    db.get_meeting(&id).map_err(|e| e.to_string())
+pub fn get_meeting(db: State<'_, DbState>, id: String) -> Result<Meeting> {
+    Ok(db.get_meeting(&id)?)
 }
 
 #[tauri::command(async)]
-pub fn delete_meeting(db: State<'_, DbState>, id: String) -> Result<(), String> {
+pub fn delete_meeting(db: State<'_, DbState>, id: String) -> Result<()> {
     crate::share::revoke_after_delete(db.inner(), &id);
-    crate::ops::delete_meeting(&db, &id).map_err(|e| e.to_string())
+    Ok(crate::ops::delete_meeting(&db, &id)?)
 }
 
 #[tauri::command(async)]
-pub fn update_meeting_status(
-    db: State<'_, DbState>,
-    id: String,
-    status: String,
-) -> Result<(), String> {
-    crate::ops::validate_meeting_status(&status).map_err(|e| e.to_string())?;
-    db.update_meeting_status(&id, &status)
-        .map_err(|e| e.to_string())
+pub fn update_meeting_status(db: State<'_, DbState>, id: String, status: String) -> Result<()> {
+    crate::ops::validate_meeting_status(&status)?;
+    Ok(db.update_meeting_status(&id, &status)?)
 }
 
 #[tauri::command(async)]
-pub fn update_meeting_title(
-    db: State<'_, DbState>,
-    id: String,
-    title: String,
-) -> Result<(), String> {
-    let title = crate::ops::non_empty_name("Title", &title).map_err(|e| e.to_string())?;
-    db.update_meeting_title(&id, title)
-        .map_err(|e| e.to_string())
+pub fn update_meeting_title(db: State<'_, DbState>, id: String, title: String) -> Result<()> {
+    let title = crate::ops::non_empty_name("Title", &title)?;
+    Ok(db.update_meeting_title(&id, title)?)
 }
 
 /// Changes which summary template a meeting will be summarized with. Pass
@@ -231,12 +219,11 @@ pub fn update_meeting_template(
     db: State<'_, DbState>,
     id: String,
     template_id: Option<String>,
-) -> Result<(), String> {
+) -> Result<()> {
     if let Some(template_id) = &template_id {
-        crate::ops::validate_template(&db, template_id).map_err(|e| e.to_string())?;
+        crate::ops::validate_template(&db, template_id)?;
     }
-    db.update_meeting_template(&id, template_id.as_deref())
-        .map_err(|e| e.to_string())
+    Ok(db.update_meeting_template(&id, template_id.as_deref())?)
 }
 
 /// Linear access from the legacy API key setting, or else the Linear
@@ -247,13 +234,13 @@ pub fn create_label(
     name: String,
     color: String,
     icon: Option<String>,
-) -> Result<Label, String> {
-    crate::ops::create_label(&db, &name, &color, icon.as_deref()).map_err(|e| e.to_string())
+) -> Result<Label> {
+    crate::ops::create_label(&db, &name, &color, icon.as_deref()).map_err(Into::into)
 }
 
 #[tauri::command(async)]
-pub fn list_labels(db: State<'_, DbState>) -> Result<Vec<Label>, String> {
-    db.list_labels().map_err(|e| e.to_string())
+pub fn list_labels(db: State<'_, DbState>) -> Result<Vec<Label>> {
+    Ok(db.list_labels()?)
 }
 
 #[tauri::command(async)]
@@ -263,21 +250,20 @@ pub fn update_label(
     name: String,
     color: String,
     icon: Option<String>,
-) -> Result<Label, String> {
+) -> Result<Label> {
     // The app sends every field; no icon means none rather than unchanged.
-    crate::ops::update_label(
+    Ok(crate::ops::update_label(
         &db,
         &id,
         Some(&name),
         Some(&color),
         Some(icon.as_deref().unwrap_or_default()),
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command(async)]
-pub fn delete_label(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_label(&id).map_err(|e| e.to_string())
+pub fn delete_label(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_label(&id)?)
 }
 
 #[tauri::command(async)]
@@ -285,9 +271,8 @@ pub fn add_meeting_label(
     db: State<'_, DbState>,
     meeting_id: String,
     label_id: String,
-) -> Result<(), String> {
-    db.add_meeting_label(&meeting_id, &label_id)
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.add_meeting_label(&meeting_id, &label_id)?)
 }
 
 #[tauri::command(async)]
@@ -295,18 +280,13 @@ pub fn remove_meeting_label(
     db: State<'_, DbState>,
     meeting_id: String,
     label_id: String,
-) -> Result<(), String> {
-    db.remove_meeting_label(&meeting_id, &label_id)
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.remove_meeting_label(&meeting_id, &label_id)?)
 }
 
 #[tauri::command(async)]
-pub fn get_meeting_labels(
-    db: State<'_, DbState>,
-    meeting_id: String,
-) -> Result<Vec<Label>, String> {
-    db.get_meeting_labels(&meeting_id)
-        .map_err(|e| e.to_string())
+pub fn get_meeting_labels(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<Label>> {
+    Ok(db.get_meeting_labels(&meeting_id)?)
 }
 
 #[derive(serde::Serialize)]
@@ -316,15 +296,13 @@ pub struct MeetingLabelEntry {
 }
 
 #[tauri::command(async)]
-pub fn get_all_meeting_labels(db: State<'_, DbState>) -> Result<Vec<MeetingLabelEntry>, String> {
-    db.get_all_meeting_labels()
-        .map(|entries| {
-            entries
-                .into_iter()
-                .map(|(meeting_id, label)| MeetingLabelEntry { meeting_id, label })
-                .collect()
-        })
-        .map_err(|e| e.to_string())
+pub fn get_all_meeting_labels(db: State<'_, DbState>) -> Result<Vec<MeetingLabelEntry>> {
+    Ok(db.get_all_meeting_labels().map(|entries| {
+        entries
+            .into_iter()
+            .map(|(meeting_id, label)| MeetingLabelEntry { meeting_id, label })
+            .collect()
+    })?)
 }
 
 #[tauri::command(async)]
@@ -334,35 +312,29 @@ pub fn add_scratch_note(
     meeting_id: String,
     content: String,
     timestamp_ms: i64,
-) -> Result<ScratchNote, String> {
-    let note = db
-        .add_scratch_note(&meeting_id, &content, timestamp_ms)
-        .map_err(|e| e.to_string())?;
+) -> Result<ScratchNote> {
+    let note = db.add_scratch_note(&meeting_id, &content, timestamp_ms)?;
     // Notes added from the menu bar show up in the recording view too.
     let _ = app.emit("scratch-notes-changed", &meeting_id);
     Ok(note)
 }
 
 #[tauri::command(async)]
-pub fn get_scratch_notes(
-    db: State<'_, DbState>,
-    meeting_id: String,
-) -> Result<Vec<ScratchNote>, String> {
-    db.get_scratch_notes(&meeting_id).map_err(|e| e.to_string())
+pub fn get_scratch_notes(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<ScratchNote>> {
+    Ok(db.get_scratch_notes(&meeting_id)?)
 }
 
 #[tauri::command(async)]
-pub fn delete_scratch_note(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_scratch_note(&id).map_err(|e| e.to_string())
+pub fn delete_scratch_note(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_scratch_note(&id)?)
 }
 
 #[tauri::command(async)]
 pub fn list_meeting_annotations(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<MeetingAnnotation>, String> {
-    db.get_meeting_annotations(&meeting_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<MeetingAnnotation>> {
+    Ok(db.get_meeting_annotations(&meeting_id)?)
 }
 
 /// Highlights a stretch of the transcript as you (see `ops::highlight_transcript`).
@@ -373,9 +345,8 @@ pub fn highlight_transcript(
     start_ms: i64,
     end_ms: i64,
     text: String,
-) -> Result<MeetingAnnotation, String> {
-    crate::ops::highlight_transcript(&db, &meeting_id, start_ms, end_ms, &text)
-        .map_err(|e| e.to_string())
+) -> Result<MeetingAnnotation> {
+    crate::ops::highlight_transcript(&db, &meeting_id, start_ms, end_ms, &text).map_err(Into::into)
 }
 
 #[tauri::command(async)]
@@ -383,22 +354,21 @@ pub fn resolve_meeting_annotation(
     db: State<'_, DbState>,
     id: String,
     resolved: bool,
-) -> Result<(), String> {
-    db.set_meeting_annotation_resolved(&id, resolved)
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.set_meeting_annotation_resolved(&id, resolved)?)
 }
 
 #[tauri::command(async)]
-pub fn delete_meeting_annotation(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_meeting_annotation(&id).map_err(|e| e.to_string())
+pub fn delete_meeting_annotation(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_meeting_annotation(&id)?)
 }
 
 #[tauri::command(async)]
 pub fn list_snapshots(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::db::Snapshot>, String> {
-    db.get_snapshots(&meeting_id).map_err(|e| e.to_string())
+) -> Result<Vec<crate::db::Snapshot>> {
+    Ok(db.get_snapshots(&meeting_id)?)
 }
 
 /// A meeting's snapshots as slides: numbered, with when each was on screen
@@ -407,8 +377,8 @@ pub fn list_snapshots(
 pub fn list_slides(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::slides::Slide>, String> {
-    crate::slides::for_meeting(&db, &meeting_id).map_err(|e| e.to_string())
+) -> Result<Vec<crate::slides::Slide>> {
+    Ok(crate::slides::for_meeting(&db, &meeting_id)?)
 }
 
 /// Writes (or, with `replace`, rewrites) the recap of what was said while
@@ -421,24 +391,22 @@ pub async fn generate_slide_recap(
     provider: String,
     model: String,
     replace: bool,
-) -> Result<Vec<crate::slides::Slide>, String> {
+) -> Result<Vec<crate::slides::Slide>> {
     let llm = llm.read().await;
-    crate::slides::generate_recaps(&db, &llm, &meeting_id, &provider, &model, replace)
-        .await
-        .map_err(|e| e.to_string())
+    Ok(crate::slides::generate_recaps(&db, &llm, &meeting_id, &provider, &model, replace).await?)
 }
 
 #[tauri::command(async)]
-pub fn delete_snapshot(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    crate::ops::delete_snapshot(&db, &id).map_err(|e| e.to_string())
+pub fn delete_snapshot(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(crate::ops::delete_snapshot(&db, &id)?)
 }
 
 #[tauri::command(async)]
 pub fn get_transcript(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<TranscriptSegment>, String> {
-    db.get_transcript(&meeting_id).map_err(|e| e.to_string())
+) -> Result<Vec<TranscriptSegment>> {
+    Ok(db.get_transcript(&meeting_id)?)
 }
 
 /// Rename a speaker throughout a meeting ("Speaker 2" → "Priya"), or merge
@@ -452,22 +420,18 @@ pub async fn rename_speaker(
     meeting_id: String,
     from: String,
     to: String,
-) -> Result<Vec<TranscriptSegment>, String> {
+) -> Result<Vec<TranscriptSegment>> {
     // Load the search model only to rebuild an index the meeting already
     // had; without it the next indexing pass rebuilds it.
-    let mut engine = if db
-        .has_meeting_chunks(&meeting_id)
-        .map_err(|e| e.to_string())?
-    {
+    let mut engine = if db.has_meeting_chunks(&meeting_id)? {
         lock_embedding_engine(&embedding_state).await.ok()
     } else {
         None
     };
-    crate::ops::rename_speaker(&db, engine.as_deref_mut(), &meeting_id, &from, &to)
-        .map_err(|e| e.to_string())?;
+    crate::ops::rename_speaker(&db, engine.as_deref_mut(), &meeting_id, &from, &to)?;
     drop(engine);
     let _ = app.emit("analytics-ready", &meeting_id);
-    db.get_transcript(&meeting_id).map_err(|e| e.to_string())
+    Ok(db.get_transcript(&meeting_id)?)
 }
 
 /// Saves a user's edit to a transcript segment and learns from it.
@@ -476,13 +440,13 @@ pub async fn update_transcript_segment(
     db: State<'_, DbState>,
     segment_id: String,
     text: String,
-) -> Result<crate::dictionary::SegmentEditResult, String> {
-    crate::dictionary::record_edit(&db, &segment_id, &text).map_err(|e| e.to_string())
+) -> Result<crate::dictionary::SegmentEditResult> {
+    Ok(crate::dictionary::record_edit(&db, &segment_id, &text)?)
 }
 
 #[tauri::command(async)]
-pub fn list_dictionary_entries(db: State<'_, DbState>) -> Result<Vec<DictionaryEntry>, String> {
-    db.list_dictionary_entries().map_err(|e| e.to_string())
+pub fn list_dictionary_entries(db: State<'_, DbState>) -> Result<Vec<DictionaryEntry>> {
+    Ok(db.list_dictionary_entries()?)
 }
 
 #[tauri::command(async)]
@@ -490,9 +454,8 @@ pub fn add_dictionary_entry(
     db: State<'_, DbState>,
     term: String,
     misheard: Vec<String>,
-) -> Result<DictionaryEntry, String> {
-    db.upsert_dictionary_entry(&term, &misheard, "manual")
-        .map_err(|e| e.to_string())
+) -> Result<DictionaryEntry> {
+    Ok(db.upsert_dictionary_entry(&term, &misheard, "manual")?)
 }
 
 #[tauri::command(async)]
@@ -501,14 +464,13 @@ pub fn update_dictionary_entry(
     id: String,
     term: String,
     misheard: Vec<String>,
-) -> Result<(), String> {
-    db.update_dictionary_entry(&id, &term, &misheard)
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.update_dictionary_entry(&id, &term, &misheard)?)
 }
 
 #[tauri::command(async)]
-pub fn delete_dictionary_entry(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_dictionary_entry(&id).map_err(|e| e.to_string())
+pub fn delete_dictionary_entry(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_dictionary_entry(&id)?)
 }
 
 /// Merges a VoiceInk dictionary export or settings backup into the dictionary.
@@ -516,9 +478,9 @@ pub fn delete_dictionary_entry(db: State<'_, DbState>, id: String) -> Result<(),
 pub fn import_voiceink_dictionary(
     db: State<'_, DbState>,
     path: String,
-) -> Result<crate::dictionary::ImportSummary, String> {
-    let json = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    crate::dictionary::import_voiceink(&db, &json).map_err(|e| e.to_string())
+) -> Result<crate::dictionary::ImportSummary> {
+    let json = std::fs::read_to_string(&path)?;
+    Ok(crate::dictionary::import_voiceink(&db, &json)?)
 }
 
 /// Re-applies the dictionary to an already-recorded meeting.
@@ -526,16 +488,16 @@ pub fn import_voiceink_dictionary(
 pub async fn apply_dictionary_to_meeting(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<usize, String> {
-    crate::ops::apply_dictionary(&db, &meeting_id).map_err(|e| e.to_string())
+) -> Result<usize> {
+    Ok(crate::ops::apply_dictionary(&db, &meeting_id)?)
 }
 
 #[tauri::command(async)]
 pub fn search_transcripts(
     db: State<'_, DbState>,
     query: String,
-) -> Result<Vec<TranscriptSearchResult>, String> {
-    db.search_transcripts(&query).map_err(|e| e.to_string())
+) -> Result<Vec<TranscriptSearchResult>> {
+    Ok(db.search_transcripts(&query)?)
 }
 
 #[tauri::command(async)]
@@ -546,8 +508,8 @@ pub fn create_recipe(
     slash_command: String,
     prompt_template: String,
     output_format: String,
-) -> Result<Recipe, String> {
-    crate::ops::create_recipe(
+) -> Result<Recipe> {
+    Ok(crate::ops::create_recipe(
         &db,
         NewRecipe {
             name,
@@ -556,13 +518,12 @@ pub fn create_recipe(
             prompt_template,
             output_format,
         },
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command(async)]
-pub fn list_recipes(db: State<'_, DbState>) -> Result<Vec<Recipe>, String> {
-    db.list_recipes().map_err(|e| e.to_string())
+pub fn list_recipes(db: State<'_, DbState>) -> Result<Vec<Recipe>> {
+    Ok(db.list_recipes()?)
 }
 
 #[tauri::command(async)]
@@ -574,7 +535,7 @@ pub fn update_recipe(
     slash_command: String,
     prompt_template: String,
     output_format: String,
-) -> Result<Recipe, String> {
+) -> Result<Recipe> {
     let patch = crate::ops::RecipePatch {
         name: Some(name),
         description: Some(description),
@@ -582,12 +543,12 @@ pub fn update_recipe(
         prompt_template: Some(prompt_template),
         output_format: Some(output_format),
     };
-    crate::ops::update_recipe(&db, &id, patch).map_err(|e| e.to_string())
+    Ok(crate::ops::update_recipe(&db, &id, patch)?)
 }
 
 #[tauri::command(async)]
-pub fn delete_recipe(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_recipe(&id).map_err(|e| e.to_string())
+pub fn delete_recipe(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_recipe(&id)?)
 }
 
 #[tauri::command]
@@ -598,11 +559,10 @@ pub async fn run_recipe(
     recipe_id: String,
     provider: String,
     model: String,
-) -> Result<String, String> {
+) -> Result<String> {
     let llm = llm.read().await;
-    let reply = summarization::run_recipe(&db, &llm, &meeting_id, &recipe_id, &provider, &model)
-        .await
-        .map_err(|e| e.to_string())?;
+    let reply =
+        summarization::run_recipe(&db, &llm, &meeting_id, &recipe_id, &provider, &model).await?;
     // Recipes run from the meeting's Ask Nootle panel, so they're part of its conversation.
     if let Ok(recipe) = db.get_recipe(&recipe_id) {
         let turns = [
@@ -627,8 +587,8 @@ pub fn create_template(
     prompt: String,
     is_favorite: bool,
     is_auto_run: bool,
-) -> Result<Template, String> {
-    db.create_template(NewTemplate {
+) -> Result<Template> {
+    Ok(db.create_template(NewTemplate {
         name,
         description,
         sections,
@@ -636,29 +596,27 @@ pub fn create_template(
         prompt,
         is_favorite,
         is_auto_run,
-    })
-    .map_err(|e| e.to_string())
+    })?)
 }
 
 #[tauri::command(async)]
-pub fn list_templates(db: State<'_, DbState>) -> Result<Vec<Template>, String> {
-    db.list_templates().map_err(|e| e.to_string())
+pub fn list_templates(db: State<'_, DbState>) -> Result<Vec<Template>> {
+    Ok(db.list_templates()?)
 }
 
 #[tauri::command(async)]
-pub fn delete_template(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_template(&id).map_err(|e| e.to_string())
+pub fn delete_template(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_template(&id)?)
 }
 
 #[tauri::command(async)]
-pub fn update_template(db: State<'_, DbState>, params: UpdateTemplate) -> Result<Template, String> {
-    db.update_template(&params).map_err(|e| e.to_string())
+pub fn update_template(db: State<'_, DbState>, params: UpdateTemplate) -> Result<Template> {
+    Ok(db.update_template(&params)?)
 }
 
 #[tauri::command(async)]
-pub fn get_summaries(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<Summary>, String> {
-    db.get_summaries_for_meeting(&meeting_id)
-        .map_err(|e| e.to_string())
+pub fn get_summaries(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<Summary>> {
+    Ok(db.get_summaries_for_meeting(&meeting_id)?)
 }
 
 #[tauri::command]
@@ -1500,13 +1458,10 @@ pub async fn is_recording(recording: State<'_, RecordingState>) -> Result<bool, 
 pub async fn current_recording(
     db: State<'_, DbState>,
     recording: State<'_, RecordingState>,
-) -> Result<Option<Meeting>, String> {
+) -> Result<Option<Meeting>> {
     let session = recording.lock().await;
     match session.as_ref() {
-        Some(s) => db
-            .get_meeting(s.meeting_id())
-            .map(Some)
-            .map_err(|e| e.to_string()),
+        Some(s) => Ok(Some(db.get_meeting(s.meeting_id())?)),
         None => Ok(None),
     }
 }
@@ -1548,7 +1503,7 @@ pub async fn set_recording_paused(
     app: tauri::AppHandle,
     recording: State<'_, RecordingState>,
     paused: bool,
-) -> Result<RecordingStatus, String> {
+) -> Result<RecordingStatus> {
     let session = recording.lock().await;
     let session = session
         .as_ref()
@@ -1571,8 +1526,8 @@ pub fn import_extensions() -> Vec<&'static str> {
 
 /// Writes every meeting into `dir` as Markdown. Returns how many.
 #[tauri::command(async)]
-pub fn export_all_meetings(db: State<'_, DbState>, dir: String) -> Result<usize, String> {
-    crate::export::export_all_markdown(&db, std::path::Path::new(&dir)).map_err(|e| e.to_string())
+pub fn export_all_meetings(db: State<'_, DbState>, dir: String) -> Result<usize> {
+    crate::export::export_all_markdown(&db, std::path::Path::new(&dir)).map_err(Into::into)
 }
 
 /// Brings in a transcript exported from another meeting tool (Otter,
@@ -1583,24 +1538,21 @@ async fn import_transcript(
     db: &Database,
     path: std::path::PathBuf,
     title: String,
-) -> Result<Meeting, String> {
+) -> Result<Meeting> {
     let lines = tokio::task::spawn_blocking(move || {
         std::fs::read_to_string(&path)
             .map(|content| crate::transcript_import::parse(&content))
             .map_err(|e| format!("Couldn't read the file: {e}"))
     })
-    .await
-    .map_err(|e| e.to_string())??;
+    .await??;
     if lines.is_empty() {
         return Err("No transcript found in this file".into());
     }
-    let meeting = db
-        .create_meeting(NewMeeting {
-            title: title.clone(),
-            calendar_event_id: None,
-            template_id: None,
-        })
-        .map_err(|e| e.to_string())?;
+    let meeting = db.create_meeting(NewMeeting {
+        title: title.clone(),
+        calendar_event_id: None,
+        template_id: None,
+    })?;
     let segments: Vec<NewTranscriptSegment> = lines
         .into_iter()
         .map(|l| NewTranscriptSegment {
@@ -1614,15 +1566,13 @@ async fn import_transcript(
         .collect();
     let duration_ms = segments.iter().map(|s| s.end_ms).max().unwrap_or(0).max(0) as u64;
     let count = segments.len() as u64;
-    db.create_transcript_segments(segments)
-        .map_err(|e| e.to_string())?;
+    db.create_transcript_segments(segments)?;
     db.finalize_meeting(
         &meeting.id,
         &end_time_after(&meeting.start_time, duration_ms),
         None,
         "transcribing",
-    )
-    .map_err(|e| e.to_string())?;
+    )?;
     tokio::spawn(finish_meeting(
         app,
         meeting.id.clone(),
@@ -1631,7 +1581,7 @@ async fn import_transcript(
         std::path::PathBuf::new(),
         count,
     ));
-    db.get_meeting(&meeting.id).map_err(|e| e.to_string())
+    Ok(db.get_meeting(&meeting.id)?)
 }
 
 /// Transcribe an existing audio or video file as a new meeting. Returns as
@@ -1642,7 +1592,7 @@ pub async fn import_recording(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     path: String,
-) -> Result<Meeting, String> {
+) -> Result<Meeting> {
     use crate::audio::{AudioChunk, SAMPLE_RATE};
     const CHUNK_SAMPLES: usize = SAMPLE_RATE as usize * 2;
     // A file has no separate mic and system tracks, so the whole mix is
@@ -1667,22 +1617,17 @@ pub async fn import_recording(
     let source = {
         let source_path = source_path.clone();
         tokio::task::spawn_blocking(move || crate::import::ImportSource::open(&source_path))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| e.to_string())?
+            .await??
     };
 
     let recordings_dir = recordings_dir()?;
-    std::fs::create_dir_all(&recordings_dir).map_err(|e| e.to_string())?;
-    let meeting = db
-        .create_meeting(NewMeeting {
-            title,
-            calendar_event_id: None,
-            template_id: None,
-        })
-        .map_err(|e| e.to_string())?;
-    db.update_meeting_status(&meeting.id, "transcribing")
-        .map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&recordings_dir)?;
+    let meeting = db.create_meeting(NewMeeting {
+        title,
+        calendar_event_id: None,
+        template_id: None,
+    })?;
+    db.update_meeting_status(&meeting.id, "transcribing")?;
     let audio_path = audio_path_for(&meeting.id)?;
     let pipeline_audio_path = audio_path.clone();
     let (audio_tx, audio_rx) = tokio::sync::mpsc::channel::<AudioChunk>(100);
@@ -1751,7 +1696,7 @@ pub async fn import_recording(
         Default::default(),
     ));
 
-    db.get_meeting(&meeting.id).map_err(|e| e.to_string())
+    Ok(db.get_meeting(&meeting.id)?)
 }
 
 /// Write a meeting to `path` as Markdown (`md`), a plain transcript (`txt`),
@@ -1762,30 +1707,27 @@ pub async fn export_meeting(
     meeting_id: String,
     format: String,
     path: String,
-) -> Result<(), String> {
-    let format = crate::export::ExportFormat::parse(&format).map_err(|e| e.to_string())?;
+) -> Result<()> {
+    let format = crate::export::ExportFormat::parse(&format)?;
     let db = db.inner().clone();
-    tokio::task::spawn_blocking(move || {
+    Ok(tokio::task::spawn_blocking(move || {
         crate::export::write_meeting(&db, &meeting_id, format, std::path::Path::new(&path))
             .map_err(|e| format!("Couldn't write {path}: {e}"))
     })
-    .await
-    .map_err(|e| e.to_string())?
+    .await??)
 }
 
 /// Write a PNG the app drew (a share card) to `path`, which the user picked in a save dialog.
 #[tauri::command]
-pub async fn save_png(path: String, png_base64: String) -> Result<(), String> {
+pub async fn save_png(path: String, png_base64: String) -> Result<()> {
     use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(png_base64)
-        .map_err(|e| e.to_string())?;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(png_base64)?;
     if !bytes.starts_with(b"\x89PNG") {
         return Err("Not a PNG image".into());
     }
-    tokio::fs::write(&path, bytes)
+    Ok(tokio::fs::write(&path, bytes)
         .await
-        .map_err(|e| format!("Couldn't write {path}: {e}"))
+        .map_err(|e| format!("Couldn't write {path}: {e}"))?)
 }
 
 /// The meeting's public share link, if it has one.
@@ -1793,8 +1735,8 @@ pub async fn save_png(path: String, png_base64: String) -> Result<(), String> {
 pub fn get_meeting_share(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Option<MeetingShare>, String> {
-    db.get_meeting_share(&meeting_id).map_err(|e| e.to_string())
+) -> Result<Option<MeetingShare>> {
+    Ok(db.get_meeting_share(&meeting_id)?)
 }
 
 /// Creates or refreshes the meeting's public share link.
@@ -1840,7 +1782,7 @@ pub async fn approve_ai_connector_sign_in(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     request: String,
-) -> Result<(), String> {
+) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
     crate::llm::ensure_may_send(&db, "nootle.ai")?;
     let access = match crate::share::connector_access(&db)? {
@@ -1850,12 +1792,10 @@ pub async fn approve_ai_connector_sign_in(
             crate::share::create_connector(&db).await?
         }
     };
-    app.opener()
-        .open_url(
-            crate::share::sign_in_url(&request, &access.key),
-            None::<&str>,
-        )
-        .map_err(|e| e.to_string())
+    Ok(app.opener().open_url(
+        crate::share::sign_in_url(&request, &access.key),
+        None::<&str>,
+    )?)
 }
 
 /// Turns the AI connector off, so its key stops working.
@@ -1904,13 +1844,9 @@ pub fn continue_in_app(
 
 /// Calendar events in the next `hours` (default 12), for the home screen.
 #[tauri::command]
-pub async fn list_upcoming_events(
-    hours: Option<i64>,
-) -> Result<crate::calendar::UpcomingEvents, String> {
+pub async fn list_upcoming_events(hours: Option<i64>) -> Result<crate::calendar::UpcomingEvents> {
     let hours = hours.unwrap_or(12).clamp(1, 24 * 7);
-    tokio::task::spawn_blocking(move || crate::calendar::upcoming(hours))
-        .await
-        .map_err(|e| e.to_string())
+    Ok(tokio::task::spawn_blocking(move || crate::calendar::upcoming(hours)).await?)
 }
 
 #[tauri::command]
@@ -1919,8 +1855,8 @@ pub async fn store_api_key(
     llm: State<'_, LlmState>,
     provider: String,
     key: String,
-) -> Result<(), String> {
-    crate::ops::store_api_key(&db, &provider, &key).map_err(|e| e.to_string())?;
+) -> Result<()> {
+    crate::ops::store_api_key(&db, &provider, &key)?;
     if provider == "linear" {
         return Ok(());
     }
@@ -1936,17 +1872,12 @@ pub async fn store_api_key(
 }
 
 #[tauri::command(async)]
-pub fn has_api_key(db: State<'_, DbState>, provider: String) -> Result<bool, String> {
+pub fn has_api_key(db: State<'_, DbState>, provider: String) -> Result<bool> {
     validate_provider(&provider)?;
     if provider == "linear" {
-        return db
-            .get_linear_setting("api_key")
-            .map(|opt| opt.is_some())
-            .map_err(|e| e.to_string());
+        return Ok(db.get_linear_setting("api_key")?.is_some());
     }
-    db.get_api_key(&provider)
-        .map(|opt| opt.is_some())
-        .map_err(|e| e.to_string())
+    Ok(db.get_api_key(&provider)?.is_some())
 }
 
 #[tauri::command]
@@ -1954,8 +1885,8 @@ pub async fn delete_api_key(
     db: State<'_, DbState>,
     llm: State<'_, LlmState>,
     provider: String,
-) -> Result<(), String> {
-    crate::ops::delete_api_key(&db, &provider).map_err(|e| e.to_string())?;
+) -> Result<()> {
+    crate::ops::delete_api_key(&db, &provider)?;
     if provider == "linear" {
         return Ok(());
     }
@@ -1971,7 +1902,7 @@ pub async fn delete_api_key(
 pub fn get_custom_endpoint(
     db: State<'_, DbState>,
     kind: crate::endpoints::Kind,
-) -> Result<Option<crate::endpoints::EndpointView>, String> {
+) -> Result<Option<crate::endpoints::EndpointView>> {
     Ok(crate::endpoints::load(&db, kind).as_ref().map(Into::into))
 }
 
@@ -1985,9 +1916,8 @@ pub async fn save_custom_endpoint(
     base_url: String,
     models: Vec<String>,
     api_key: Option<String>,
-) -> Result<crate::endpoints::EndpointView, String> {
-    let endpoint = crate::endpoints::save(&db, kind, &base_url, &models, api_key.as_deref())
-        .map_err(|e| e.to_string())?;
+) -> Result<crate::endpoints::EndpointView> {
+    let endpoint = crate::endpoints::save(&db, kind, &base_url, &models, api_key.as_deref())?;
     if kind == crate::endpoints::Kind::Chat {
         let mut registry = llm.write().await;
         registry.unregister(kind.key_name());
@@ -2001,8 +1931,8 @@ pub async fn delete_custom_endpoint(
     db: State<'_, DbState>,
     llm: State<'_, LlmState>,
     kind: crate::endpoints::Kind,
-) -> Result<(), String> {
-    crate::endpoints::delete(&db, kind).map_err(|e| e.to_string())?;
+) -> Result<()> {
+    crate::endpoints::delete(&db, kind)?;
     if kind == crate::endpoints::Kind::Chat {
         llm.write().await.unregister(kind.key_name());
     }
@@ -2044,14 +1974,13 @@ pub async fn retranscribe_meeting(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<(), String> {
+) -> Result<()> {
     let db = db.inner().clone();
     let endpoint = crate::endpoints::load(&db, crate::endpoints::Kind::Transcription)
         .ok_or("Set up a transcription endpoint in Settings → Models first")?;
     crate::llm::ensure_may_send(&db, "a transcription endpoint")?;
     let audio_path = db
-        .get_meeting(&meeting_id)
-        .map_err(|e| e.to_string())?
+        .get_meeting(&meeting_id)?
         .audio_path
         .map(std::path::PathBuf::from)
         .filter(|p| p.exists())
@@ -2061,17 +1990,16 @@ pub async fn retranscribe_meeting(
         .map_err(|e| format!("{e:#}"))?;
     let _ = app.emit("transcript-replaced", &meeting_id);
     let embedding_state = app.state::<EmbeddingState>().inner().clone();
-    tokio::task::spawn_blocking(move || {
+    Ok(tokio::task::spawn_blocking(move || {
         relabel_and_analyze(&db, &app, &meeting_id, &audio_path);
         index_meeting(&db, &embedding_state, &meeting_id);
     })
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 #[tauri::command(async)]
-pub fn list_stored_providers(db: State<'_, DbState>) -> Result<Vec<String>, String> {
-    crate::ops::list_api_key_providers(&db).map_err(|e| e.to_string())
+pub fn list_stored_providers(db: State<'_, DbState>) -> Result<Vec<String>> {
+    Ok(crate::ops::list_api_key_providers(&db)?)
 }
 
 /// Generates a summary, or returns `None` if `cancel_summary` stopped it.
@@ -2127,17 +2055,16 @@ pub fn get_summary_job(jobs: State<'_, SummaryJobsState>, meeting_id: String) ->
 }
 
 #[tauri::command(async)]
-pub fn list_people(db: State<'_, DbState>) -> Result<Vec<crate::db::Person>, String> {
-    db.list_people().map_err(|e| e.to_string())
+pub fn list_people(db: State<'_, DbState>) -> Result<Vec<crate::db::Person>> {
+    Ok(db.list_people()?)
 }
 
 /// One person's meetings and the action items assigned to them.
 #[tauri::command(async)]
-pub fn get_person(db: State<'_, DbState>, name: String) -> Result<serde_json::Value, String> {
-    let meetings = db.meetings_with(&name).map_err(|e| e.to_string())?;
+pub fn get_person(db: State<'_, DbState>, name: String) -> Result<serde_json::Value> {
+    let meetings = db.meetings_with(&name)?;
     let action_items: Vec<_> = db
-        .get_all_insights(None, Some("action_item"), None, None)
-        .map_err(|e| e.to_string())?
+        .get_all_insights(None, Some("action_item"), None, None)?
         .into_iter()
         .filter(|i| {
             i.assignee
@@ -2155,8 +2082,8 @@ pub fn list_commitments(
     db: State<'_, DbState>,
     owner: Option<String>,
     status: Option<String>,
-) -> Result<Vec<Commitment>, String> {
-    crate::commitments::list(&db, owner.as_deref(), status.as_deref()).map_err(|e| e.to_string())
+) -> Result<Vec<Commitment>> {
+    crate::commitments::list(&db, owner.as_deref(), status.as_deref()).map_err(Into::into)
 }
 
 /// Marks a commitment open, done, slipped, or dropped by hand.
@@ -2166,9 +2093,8 @@ pub fn update_commitment(
     db: State<'_, DbState>,
     id: String,
     status: String,
-) -> Result<Commitment, String> {
-    let commitment =
-        crate::commitments::set_status(&db, &id, &status).map_err(|e| e.to_string())?;
+) -> Result<Commitment> {
+    let commitment = crate::commitments::set_status(&db, &id, &status)?;
     // Its action item changed too.
     let _ = app.emit("insights-updated", &commitment.meeting_id);
     Ok(commitment)
@@ -2179,9 +2105,8 @@ pub fn update_commitment(
 pub fn get_meeting_followups(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<Commitment>, String> {
-    db.commitment_followups(&meeting_id, &crate::commitments::today())
-        .map_err(|e| e.to_string())
+) -> Result<Vec<Commitment>> {
+    Ok(db.commitment_followups(&meeting_id, &crate::commitments::today())?)
 }
 
 /// Checks open commitments from earlier meetings against this one now,
@@ -2195,17 +2120,14 @@ pub async fn check_meeting_followups(
     meeting_id: String,
     provider: String,
     model: String,
-) -> Result<Vec<Commitment>, String> {
+) -> Result<Vec<Commitment>> {
     crate::account::require_pro(&db, ProFeature::Commitments)?;
     if let Some(check) = gather_followup_check(&db, &embedding_state, &meeting_id).await? {
         let llm = llm.read().await;
-        crate::commitments::run(&db, &llm, &provider, &model, &check)
-            .await
-            .map_err(|e| e.to_string())?;
+        crate::commitments::run(&db, &llm, &provider, &model, &check).await?;
         emit_commitments_updated(&app, &check);
     }
-    db.commitment_followups(&meeting_id, &crate::commitments::today())
-        .map_err(|e| e.to_string())
+    Ok(db.commitment_followups(&meeting_id, &crate::commitments::today())?)
 }
 
 /// A meeting's saved translations, by language.
@@ -2213,9 +2135,8 @@ pub async fn check_meeting_followups(
 pub fn list_meeting_translations(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::translation::MeetingTranslation>, String> {
-    db.list_meeting_translations(&meeting_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<crate::translation::MeetingTranslation>> {
+    Ok(db.list_meeting_translations(&meeting_id)?)
 }
 
 /// Translates a meeting's transcript and summaries with the chosen model.
@@ -2227,12 +2148,13 @@ pub async fn translate_meeting(
     language: String,
     provider: String,
     model: String,
-) -> Result<crate::translation::MeetingTranslation, String> {
+) -> Result<crate::translation::MeetingTranslation> {
     crate::account::require_pro(&db, ProFeature::Translate)?;
     let llm = llm.read().await;
-    crate::translation::translate_meeting(&db, &llm, &meeting_id, &language, &provider, &model)
-        .await
-        .map_err(|e| e.to_string())
+    Ok(
+        crate::translation::translate_meeting(&db, &llm, &meeting_id, &language, &provider, &model)
+            .await?,
+    )
 }
 
 /// "What did I miss?" during (or after) a meeting.
@@ -2242,11 +2164,9 @@ pub async fn catch_up(
     llm: State<'_, LlmState>,
     meeting_id: String,
     minutes: Option<i64>,
-) -> Result<String, String> {
+) -> Result<String> {
     let llm = llm.read().await;
-    crate::ops::catch_up(&db, &llm, &meeting_id, minutes.unwrap_or(5).clamp(1, 60))
-        .await
-        .map_err(|e| e.to_string())
+    Ok(crate::ops::catch_up(&db, &llm, &meeting_id, minutes.unwrap_or(5).clamp(1, 60)).await?)
 }
 
 /// Ask Nootle in a meeting: answers, and makes the changes the user asks
@@ -2261,11 +2181,10 @@ pub async fn chat_with_meeting(
     message: String,
     provider: String,
     model: String,
-) -> Result<crate::meeting_chat::MeetingChatReply, String> {
+) -> Result<crate::meeting_chat::MeetingChatReply> {
     let llm = llm.read().await;
-    let reply = crate::meeting_chat::chat(&db, &llm, &meeting_id, &message, &provider, &model)
-        .await
-        .map_err(|e| e.to_string())?;
+    let reply =
+        crate::meeting_chat::chat(&db, &llm, &meeting_id, &message, &provider, &model).await?;
     for event in &reply.events {
         if *event == crate::meeting_chat::MEETING_UPDATED {
             emit_meeting_updated(&db, &app, &meeting_id);
@@ -2280,14 +2199,13 @@ pub async fn chat_with_meeting(
 pub fn get_meeting_chat(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::meeting_chat::ChatTurn>, String> {
-    crate::meeting_chat::conversation(&db, &meeting_id).map_err(|e| e.to_string())
+) -> Result<Vec<crate::meeting_chat::ChatTurn>> {
+    Ok(crate::meeting_chat::conversation(&db, &meeting_id)?)
 }
 
 #[tauri::command(async)]
-pub fn clear_meeting_chat(db: State<'_, DbState>, meeting_id: String) -> Result<(), String> {
-    db.clear_meeting_chat(&meeting_id)
-        .map_err(|e| e.to_string())
+pub fn clear_meeting_chat(db: State<'_, DbState>, meeting_id: String) -> Result<()> {
+    Ok(db.clear_meeting_chat(&meeting_id)?)
 }
 
 /// Puts back a conversation that was just cleared (Undo).
@@ -2296,15 +2214,13 @@ pub fn restore_meeting_chat(
     db: State<'_, DbState>,
     meeting_id: String,
     turns: Vec<crate::meeting_chat::ChatTurn>,
-) -> Result<(), String> {
-    crate::meeting_chat::save(&db, &meeting_id, &turns).map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(crate::meeting_chat::save(&db, &meeting_id, &turns)?)
 }
 
 /// The meeting's cached audio recap (Ask the Room), if one was made.
 #[tauri::command(async)]
-pub fn get_audio_recap(
-    meeting_id: String,
-) -> Result<Option<crate::room_recap::AudioRecap>, String> {
+pub fn get_audio_recap(meeting_id: String) -> Result<Option<crate::room_recap::AudioRecap>> {
     Ok(crate::room_recap::load(&recordings_dir()?, &meeting_id))
 }
 
@@ -2316,10 +2232,10 @@ pub async fn generate_audio_recap(
     meeting_id: String,
     provider: String,
     model: String,
-) -> Result<crate::room_recap::AudioRecap, String> {
-    let synth = crate::room_recap::system_synth().map_err(|e| e.to_string())?;
+) -> Result<crate::room_recap::AudioRecap> {
+    let synth = crate::room_recap::system_synth()?;
     let llm = llm.read().await;
-    crate::room_recap::generate(
+    Ok(crate::room_recap::generate(
         &db,
         &llm,
         synth,
@@ -2328,8 +2244,7 @@ pub async fn generate_audio_recap(
         &provider,
         &model,
     )
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 /// Answers a question about a meeting aloud, in the voice of whoever the
@@ -2342,11 +2257,11 @@ pub async fn ask_the_room(
     question: String,
     provider: String,
     model: String,
-) -> Result<crate::room_recap::RoomAnswer, String> {
+) -> Result<crate::room_recap::RoomAnswer> {
     crate::account::require_pro(&db, ProFeature::Room)?;
-    let synth = crate::room_recap::system_synth().map_err(|e| e.to_string())?;
+    let synth = crate::room_recap::system_synth()?;
     let llm = llm.read().await;
-    crate::room_recap::ask(
+    Ok(crate::room_recap::ask(
         &db,
         &llm,
         synth,
@@ -2356,46 +2271,43 @@ pub async fn ask_the_room(
         &provider,
         &model,
     )
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 #[tauri::command]
-pub async fn list_llm_models(
-    llm: State<'_, LlmState>,
-) -> Result<Vec<crate::llm::ModelInfo>, String> {
+pub async fn list_llm_models(llm: State<'_, LlmState>) -> Result<Vec<crate::llm::ModelInfo>> {
     let llm = llm.read().await;
     Ok(llm.all_models())
 }
 
 #[tauri::command]
-pub async fn list_llm_providers(llm: State<'_, LlmState>) -> Result<Vec<String>, String> {
+pub async fn list_llm_providers(llm: State<'_, LlmState>) -> Result<Vec<String>> {
     let llm = llm.read().await;
     Ok(llm.provider_names())
 }
 
 #[tauri::command]
-pub fn check_permissions() -> Result<crate::permissions::PermissionStatus, String> {
+pub fn check_permissions() -> Result<crate::permissions::PermissionStatus> {
     Ok(crate::permissions::check_all())
 }
 
 #[tauri::command]
-pub async fn request_microphone_permission() -> Result<bool, String> {
+pub async fn request_microphone_permission() -> Result<bool> {
     Ok(crate::permissions::request_microphone().await)
 }
 
 #[tauri::command]
-pub fn request_screen_recording_permission() -> Result<bool, String> {
+pub fn request_screen_recording_permission() -> Result<bool> {
     Ok(crate::permissions::request_screen_recording())
 }
 
 #[tauri::command]
-pub async fn request_calendar_permission() -> Result<bool, String> {
+pub async fn request_calendar_permission() -> Result<bool> {
     Ok(crate::permissions::request_calendar().await)
 }
 
 #[tauri::command(async)]
-pub fn seed_default_prompts(db: State<'_, DbState>) -> Result<(), String> {
+pub fn seed_default_prompts(db: State<'_, DbState>) -> Result<()> {
     let defaults = vec![
         ("Meeting Summary", "Summarize this meeting transcript. Include: key decisions, action items with owners, and main discussion points. Be concise.", true, true),
         ("Action Items", "Extract all action items from this meeting transcript. Format each as: - [Owner]: [Task] (deadline if mentioned).", true, true),
@@ -2404,7 +2316,7 @@ pub fn seed_default_prompts(db: State<'_, DbState>) -> Result<(), String> {
         ("TL;DR", "Give a 2-3 sentence TL;DR of this meeting. What was it about and what was the outcome?", true, false),
     ];
 
-    let existing = db.list_templates().map_err(|e| e.to_string())?;
+    let existing = db.list_templates()?;
     for (name, content, is_favorite, is_auto_run) in defaults {
         if existing.iter().any(|t| t.name == name) {
             continue;
@@ -2417,8 +2329,7 @@ pub fn seed_default_prompts(db: State<'_, DbState>) -> Result<(), String> {
             prompt: content.to_string(),
             is_favorite,
             is_auto_run,
-        })
-        .map_err(|e| e.to_string())?;
+        })?;
     }
 
     Ok(())
@@ -2454,12 +2365,10 @@ pub async fn create_linear_ticket(
     project_id: Option<String>,
     provider: String,
     model: String,
-) -> Result<crate::db::LinearTicket, String> {
+) -> Result<crate::db::LinearTicket> {
     // Fetch summary from DB
-    let summary = db.get_summary(&summary_id).map_err(|e| e.to_string())?;
-    let meeting = db
-        .get_meeting(&summary.meeting_id)
-        .map_err(|e| e.to_string())?;
+    let summary = db.get_summary(&summary_id)?;
+    let meeting = db.get_meeting(&summary.meeting_id)?;
 
     // Use LLM to generate ticket title and description
     let llm_registry = llm.read().await;
@@ -2478,10 +2387,7 @@ pub async fn create_linear_ticket(
         },
     ];
 
-    let llm_response = llm_provider
-        .chat(messages, &model)
-        .await
-        .map_err(|e| e.to_string())?;
+    let llm_response = llm_provider.chat(messages, &model).await?;
 
     // Parse LLM response, fallback to raw content
     let cleaned = crate::extraction::strip_code_fences_pub(&llm_response);
@@ -2508,18 +2414,16 @@ pub async fn create_linear_ticket(
         .create_issue(&team_id, project_id.as_deref(), &title, &description, None)
         .await?;
 
-    let ticket = db
-        .create_linear_ticket(NewLinearTicket {
-            summary_id: &summary_id,
-            meeting_id: &summary.meeting_id,
-            linear_issue_id: &issue.id,
-            linear_issue_url: &issue.url,
-            linear_identifier: &issue.identifier,
-            title: &issue.title,
-            team_id: &team_id,
-            project_id: project_id.as_deref(),
-        })
-        .map_err(|e| e.to_string())?;
+    let ticket = db.create_linear_ticket(NewLinearTicket {
+        summary_id: &summary_id,
+        meeting_id: &summary.meeting_id,
+        linear_issue_id: &issue.id,
+        linear_issue_url: &issue.url,
+        linear_identifier: &issue.identifier,
+        title: &issue.title,
+        team_id: &team_id,
+        project_id: project_id.as_deref(),
+    })?;
 
     Ok(ticket)
 }
@@ -2533,13 +2437,11 @@ pub async fn create_ticket_from_action_item(
     project_id: Option<String>,
     provider: String,
     model: String,
-) -> Result<serde_json::Value, String> {
-    let item = db
-        .get_insight_by_action_item(&action_item_id)
-        .map_err(|e| e.to_string())?;
+) -> Result<serde_json::Value> {
+    let item = db.get_insight_by_action_item(&action_item_id)?;
 
     if let Some(ref existing) = item.linear_ticket_id {
-        return Err(format!("Action item already has a ticket: {}", existing));
+        return Err(format!("Action item already has a ticket: {}", existing).into());
     }
 
     let meeting_title = item.meeting_title.as_deref().unwrap_or("Meeting");
@@ -2568,10 +2470,7 @@ pub async fn create_ticket_from_action_item(
         },
     ];
 
-    let llm_response = llm_provider
-        .chat(messages, &model)
-        .await
-        .map_err(|e| e.to_string())?;
+    let llm_response = llm_provider.chat(messages, &model).await?;
 
     let cleaned = crate::extraction::strip_code_fences_pub(&llm_response);
     let (title, description) = match serde_json::from_str::<serde_json::Value>(cleaned) {
@@ -2604,8 +2503,7 @@ pub async fn create_ticket_from_action_item(
         .await?;
 
     // Update the action item with the ticket ID
-    db.set_action_item_linear_ticket(&action_item_id, &issue.identifier)
-        .map_err(|e| e.to_string())?;
+    db.set_action_item_linear_ticket(&action_item_id, &issue.identifier)?;
 
     Ok(serde_json::json!({
         "identifier": issue.identifier,
@@ -2618,32 +2516,26 @@ pub async fn create_ticket_from_action_item(
 pub fn get_linear_tickets(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::db::LinearTicket>, String> {
-    db.get_linear_tickets(&meeting_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<crate::db::LinearTicket>> {
+    Ok(db.get_linear_tickets(&meeting_id)?)
 }
 
 #[tauri::command(async)]
-pub fn get_linear_setting(db: State<'_, DbState>, key: String) -> Result<Option<String>, String> {
-    db.get_linear_setting(&key).map_err(|e| e.to_string())
+pub fn get_linear_setting(db: State<'_, DbState>, key: String) -> Result<Option<String>> {
+    Ok(db.get_linear_setting(&key)?)
 }
 
 #[tauri::command(async)]
-pub fn set_linear_setting(
-    db: State<'_, DbState>,
-    key: String,
-    value: String,
-) -> Result<(), String> {
+pub fn set_linear_setting(db: State<'_, DbState>, key: String, value: String) -> Result<()> {
     const ALLOWED_KEYS: &[&str] = &["default_team_id", "default_project_id", "api_key"];
     if !ALLOWED_KEYS.contains(&key.as_str()) {
-        return Err(format!("Invalid setting key: {}", key));
+        return Err(format!("Invalid setting key: {}", key).into());
     }
-    db.set_linear_setting(&key, &value)
-        .map_err(|e| e.to_string())
+    Ok(db.set_linear_setting(&key, &value)?)
 }
 
 #[tauri::command]
-pub async fn get_available_models() -> Result<serde_json::Value, String> {
+pub async fn get_available_models() -> Result<serde_json::Value> {
     // Don't offer a model this Mac can't run.
     let models = model_registry::MODEL_REGISTRY
         .iter()
@@ -2657,17 +2549,14 @@ pub async fn get_available_models() -> Result<serde_json::Value, String> {
             json["variants"] = serde_json::to_value(supported)?;
             Ok(json)
         })
-        .collect::<Result<Vec<_>, serde_json::Error>>()
-        .map_err(|e| e.to_string())?;
+        .collect::<Result<Vec<_>, serde_json::Error>>()?;
     Ok(serde_json::Value::Array(models))
 }
 
 #[tauri::command]
-pub async fn get_downloaded_models() -> Result<Vec<model_download::ModelOnDiskStatus>, String> {
+pub async fn get_downloaded_models() -> Result<Vec<model_download::ModelOnDiskStatus>> {
     // Sizing the model folders walks them.
-    tokio::task::spawn_blocking(model_download::get_all_model_status)
-        .await
-        .map_err(|e| e.to_string())
+    Ok(tokio::task::spawn_blocking(model_download::get_all_model_status).await?)
 }
 
 #[tauri::command]
@@ -2709,7 +2598,7 @@ pub async fn choose_model_variant(model_id: String, variant_id: String) -> Resul
 }
 
 #[tauri::command]
-pub async fn cancel_download(download_mgr: State<'_, DownloadManagerState>) -> Result<(), String> {
+pub async fn cancel_download(download_mgr: State<'_, DownloadManagerState>) -> Result<()> {
     let mut mgr = download_mgr.lock().await;
     mgr.cancel();
     Ok(())
@@ -2743,13 +2632,9 @@ async fn ensure_disk_is_idle(
 }
 
 #[tauri::command]
-pub async fn get_storage_usage(
-    db: State<'_, DbState>,
-) -> Result<crate::storage::StorageUsage, String> {
+pub async fn get_storage_usage(db: State<'_, DbState>) -> Result<crate::storage::StorageUsage> {
     let db = db.inner().clone();
-    tokio::task::spawn_blocking(move || crate::storage::usage(&db))
-        .await
-        .map_err(|e| e.to_string())
+    Ok(tokio::task::spawn_blocking(move || crate::storage::usage(&db)).await?)
 }
 
 /// Frees leftover downloads, audio from deleted meetings, and old logs.
@@ -2759,22 +2644,10 @@ pub async fn clean_up_storage(
     db: State<'_, DbState>,
     recording: State<'_, RecordingState>,
     download_mgr: State<'_, DownloadManagerState>,
-) -> Result<u64, String> {
+) -> Result<u64> {
     ensure_disk_is_idle(&recording, &download_mgr).await?;
     let db = db.inner().clone();
-    tokio::task::spawn_blocking(move || crate::storage::clean_up(&db))
-        .await
-        .map_err(|e| e.to_string())
-}
-
-#[tauri::command]
-pub async fn embed_meeting_cmd(
-    db: State<'_, DbState>,
-    embedding_state: State<'_, EmbeddingState>,
-    meeting_id: String,
-) -> Result<usize, String> {
-    let mut engine = lock_embedding_engine(&embedding_state).await?;
-    crate::chunking::embed_meeting(&db, &mut engine, &meeting_id).map_err(|e| e.to_string())
+    Ok(tokio::task::spawn_blocking(move || crate::storage::clean_up(&db)).await?)
 }
 
 #[tauri::command]
@@ -2782,8 +2655,8 @@ pub async fn embed_all_meetings(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     embedding_state: State<'_, EmbeddingState>,
-) -> Result<(), String> {
-    let ids = crate::ops::meetings_to_index(&db).map_err(|e| e.to_string())?;
+) -> Result<()> {
+    let ids = crate::ops::meetings_to_index(&db)?;
     let total = ids.len();
 
     let mut engine = lock_embedding_engine(&embedding_state).await?;
@@ -2809,8 +2682,8 @@ pub async fn embed_all_meetings(
 }
 
 #[tauri::command]
-pub async fn get_embedding_status(db: State<'_, DbState>) -> Result<serde_json::Value, String> {
-    let (embedded, total) = db.get_embedding_status().map_err(|e| e.to_string())?;
+pub async fn get_embedding_status(db: State<'_, DbState>) -> Result<serde_json::Value> {
+    let (embedded, total) = db.get_embedding_status()?;
     // Whether the model is downloaded, not whether it has finished loading:
     // the commands that need it load it on first use.
     Ok(serde_json::json!({
@@ -2821,8 +2694,8 @@ pub async fn get_embedding_status(db: State<'_, DbState>) -> Result<serde_json::
 }
 
 #[tauri::command(async)]
-pub fn list_insight_types(db: State<'_, DbState>) -> Result<Vec<crate::db::InsightType>, String> {
-    db.list_insight_types().map_err(|e| e.to_string())
+pub fn list_insight_types(db: State<'_, DbState>) -> Result<Vec<crate::db::InsightType>> {
+    Ok(db.list_insight_types()?)
 }
 
 #[tauri::command(async)]
@@ -2834,16 +2707,15 @@ pub fn create_insight_type(
     extraction_prompt: String,
     icon: String,
     has_action_fields: bool,
-) -> Result<crate::db::InsightType, String> {
-    db.create_insight_type(
+) -> Result<crate::db::InsightType> {
+    Ok(db.create_insight_type(
         &name,
         &slug,
         description.as_deref(),
         &extraction_prompt,
         &icon,
         has_action_fields,
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command(async)]
@@ -2855,30 +2727,28 @@ pub fn update_insight_type(
     extraction_prompt: String,
     icon: String,
     has_action_fields: bool,
-) -> Result<crate::db::InsightType, String> {
-    db.update_insight_type(
+) -> Result<crate::db::InsightType> {
+    Ok(db.update_insight_type(
         &id,
         &name,
         description.as_deref(),
         &extraction_prompt,
         &icon,
         has_action_fields,
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command(async)]
-pub fn delete_insight_type(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_insight_type(&id).map_err(|e| e.to_string())
+pub fn delete_insight_type(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_insight_type(&id)?)
 }
 
 #[tauri::command(async)]
 pub fn get_insights(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::db::InsightWithActionItem>, String> {
-    db.get_insights_for_meeting(&meeting_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<crate::db::InsightWithActionItem>> {
+    Ok(db.get_insights_for_meeting(&meeting_id)?)
 }
 
 #[tauri::command(async)]
@@ -2887,14 +2757,13 @@ pub fn get_all_insights(
     insight_type: Option<String>,
     status: Option<String>,
     search: Option<String>,
-) -> Result<Vec<crate::db::InsightWithActionItem>, String> {
-    db.get_insight_feed(
+) -> Result<Vec<crate::db::InsightWithActionItem>> {
+    Ok(db.get_insight_feed(
         None,
         insight_type.as_deref(),
         status.as_deref(),
         search.as_deref(),
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command]
@@ -2905,7 +2774,7 @@ pub async fn extract_meeting_insights(
     meeting_id: String,
     provider: String,
     model: String,
-) -> Result<(), String> {
+) -> Result<()> {
     tracing::info!("[DIAG] extract_meeting_insights called: meeting={meeting_id}, provider={provider}, model={model}");
     let llm = llm.read().await;
     let available = llm.provider_names();
@@ -2918,7 +2787,7 @@ pub async fn extract_meeting_insights(
         }
         Err(e) => {
             tracing::error!("[DIAG] Extraction FAILED for {meeting_id}: {e:#}");
-            Err(e.to_string())
+            Err(e.into())
         }
     }
 }
@@ -2931,11 +2800,9 @@ pub async fn re_extract_meeting_insights(
     meeting_id: String,
     provider: String,
     model: String,
-) -> Result<(), String> {
+) -> Result<()> {
     let llm = llm.read().await;
-    extraction::re_extract_insights(&db, &llm, &meeting_id, &provider, &model)
-        .await
-        .map_err(|e| e.to_string())?;
+    extraction::re_extract_insights(&db, &llm, &meeting_id, &provider, &model).await?;
     let _ = app.emit("insights-updated", &meeting_id);
     Ok(())
 }
@@ -2945,25 +2812,18 @@ pub fn set_insights_dismissed(
     db: State<'_, DbState>,
     ids: Vec<String>,
     dismissed: bool,
-) -> Result<usize, String> {
-    db.set_insights_dismissed(&ids, dismissed)
-        .map_err(|e| e.to_string())
+) -> Result<usize> {
+    Ok(db.set_insights_dismissed(&ids, dismissed)?)
 }
 
 #[tauri::command(async)]
-pub fn update_action_item_status(
-    db: State<'_, DbState>,
-    id: String,
-    status: String,
-) -> Result<(), String> {
+pub fn update_action_item_status(db: State<'_, DbState>, id: String, status: String) -> Result<()> {
     crate::ops::validate_one_of(
         "action item status",
         &status,
         crate::ops::ACTION_ITEM_STATUSES,
-    )
-    .map_err(|e| e.to_string())?;
-    db.update_action_item_status(&id, &status)
-        .map_err(|e| e.to_string())
+    )?;
+    Ok(db.update_action_item_status(&id, &status)?)
 }
 
 #[tauri::command(async)]
@@ -2972,9 +2832,8 @@ pub fn update_action_item(
     id: String,
     assignee: Option<String>,
     due_date: Option<String>,
-) -> Result<(), String> {
-    db.update_action_item(&id, assignee.as_deref(), due_date.as_deref())
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.update_action_item(&id, assignee.as_deref(), due_date.as_deref())?)
 }
 
 #[derive(serde::Serialize)]
@@ -2987,8 +2846,8 @@ pub struct McpCommand {
 /// can't open the app, or `nootle --mcp` when the CLI isn't next to the app
 /// (e.g. under `tauri dev`, which builds only the app).
 #[tauri::command(async)]
-pub fn get_mcp_command() -> Result<McpCommand, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+pub fn get_mcp_command() -> Result<McpCommand> {
+    let exe = std::env::current_exe()?;
     let cli = exe.with_file_name("nootle-cli");
     let (path, args) = if cli.exists() {
         (cli, vec!["mcp"])
@@ -3002,31 +2861,21 @@ pub fn get_mcp_command() -> Result<McpCommand, String> {
 }
 
 #[tauri::command]
-pub async fn get_app_setting(
-    db: State<'_, DbState>,
-    key: String,
-) -> Result<Option<String>, String> {
-    db.get_setting(&key).map_err(|e| e.to_string())
+pub async fn get_app_setting(db: State<'_, DbState>, key: String) -> Result<Option<String>> {
+    Ok(db.get_setting(&key)?)
 }
 
 #[tauri::command]
-pub async fn set_app_setting(
-    db: State<'_, DbState>,
-    key: String,
-    value: String,
-) -> Result<(), String> {
-    crate::ops::set_setting(&db, &key, &value)
-        .map(drop)
-        .map_err(|e| e.to_string())
+pub async fn set_app_setting(db: State<'_, DbState>, key: String, value: String) -> Result<()> {
+    Ok(crate::ops::set_setting(&db, &key, &value).map(drop)?)
 }
 
 /// Names read off the meeting's call window that no speaker has yet,
 /// offered when renaming a speaker.
 #[tauri::command(async)]
-pub fn get_call_names(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<String>, String> {
+pub fn get_call_names(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<String>> {
     let speakers: Vec<String> = db
-        .get_transcript(&meeting_id)
-        .map_err(|e| e.to_string())?
+        .get_transcript(&meeting_id)?
         .into_iter()
         .map(|s| s.speaker_label)
         .collect();
@@ -3041,51 +2890,43 @@ pub fn get_call_names(db: State<'_, DbState>, meeting_id: String) -> Result<Vec<
 pub fn get_speaker_suggestions(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::speaker_suggest::SpeakerSuggestion>, String> {
-    crate::speaker_suggest::for_meeting(&db, &meeting_id).map_err(|e| e.to_string())
+) -> Result<Vec<crate::speaker_suggest::SpeakerSuggestion>> {
+    Ok(crate::speaker_suggest::for_meeting(&db, &meeting_id)?)
 }
 
 /// Every name a speaker has been given, to type ahead when naming one.
 #[tauri::command(async)]
-pub fn list_speaker_names(db: State<'_, DbState>) -> Result<Vec<String>, String> {
-    db.named_speakers().map_err(|e| e.to_string())
+pub fn list_speaker_names(db: State<'_, DbState>) -> Result<Vec<String>> {
+    Ok(db.named_speakers()?)
 }
 
 #[tauri::command(async)]
-pub fn list_voice_profiles(db: State<'_, DbState>) -> Result<Vec<crate::db::VoiceProfile>, String> {
-    crate::voices::list(&db).map_err(|e| e.to_string())
+pub fn list_voice_profiles(db: State<'_, DbState>) -> Result<Vec<crate::db::VoiceProfile>> {
+    Ok(crate::voices::list(&db)?)
 }
 
 /// Takes someone off the People page and every other people list, and
 /// forgets their voice. Naming a speaker after them brings them back.
 #[tauri::command(async)]
-pub fn remove_person(
-    app: tauri::AppHandle,
-    db: State<'_, DbState>,
-    name: String,
-) -> Result<(), String> {
+pub fn remove_person(app: tauri::AppHandle, db: State<'_, DbState>, name: String) -> Result<()> {
     people_changed(&app, db.remove_person(&name))
 }
 
 #[tauri::command(async)]
-pub fn restore_person(
-    app: tauri::AppHandle,
-    db: State<'_, DbState>,
-    name: String,
-) -> Result<(), String> {
+pub fn restore_person(app: tauri::AppHandle, db: State<'_, DbState>, name: String) -> Result<()> {
     people_changed(&app, db.restore_person(&name))
 }
 
-fn people_changed(app: &tauri::AppHandle, result: crate::error::Result<()>) -> Result<(), String> {
-    result.map_err(|e| e.to_string())?;
+fn people_changed(app: &tauri::AppHandle, result: crate::error::Result<()>) -> Result<()> {
+    result?;
     let _ = app.emit("people-changed", ());
     Ok(())
 }
 
 /// Forgets every remembered voice and stored speaker fingerprint.
 #[tauri::command(async)]
-pub fn forget_all_voices(db: State<'_, DbState>) -> Result<(), String> {
-    db.forget_all_voices().map_err(|e| e.to_string())
+pub fn forget_all_voices(db: State<'_, DbState>) -> Result<()> {
+    Ok(db.forget_all_voices()?)
 }
 
 /// What the recording screen needs to remind you to tell people they're
@@ -3095,9 +2936,10 @@ pub fn forget_all_voices(db: State<'_, DbState>) -> Result<(), String> {
 pub fn get_consent_reminder(
     db: State<'_, DbState>,
     meeting_id: Option<String>,
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value> {
     use crate::ops::{CONSENT_MESSAGE_SETTING, CONSENT_REMINDER_SETTING, DEFAULT_CONSENT_MESSAGE};
-    let setting = |key| db.get_setting(key).map_err(|e| e.to_string());
+    let setting = |key| db.get_setting(key);
+
     Ok(serde_json::json!({
         "enabled": db.get_bool_setting(CONSENT_REMINDER_SETTING, true),
         "message": setting(CONSENT_MESSAGE_SETTING)?
@@ -3105,7 +2947,7 @@ pub fn get_consent_reminder(
             .unwrap_or_else(|| DEFAULT_CONSENT_MESSAGE.to_string()),
         "default_message": DEFAULT_CONSENT_MESSAGE,
         "noted_at": match meeting_id {
-            Some(id) => db.consent_noted_at(&id).map_err(|e| e.to_string())?,
+            Some(id) => db.consent_noted_at(&id)?,
             None => None,
         },
     }))
@@ -3113,38 +2955,37 @@ pub fn get_consent_reminder(
 
 /// Records that you told this meeting's participants they're recorded.
 #[tauri::command(async)]
-pub fn note_consent(db: State<'_, DbState>, meeting_id: String) -> Result<String, String> {
-    db.note_consent(&meeting_id).map_err(|e| e.to_string())
+pub fn note_consent(db: State<'_, DbState>, meeting_id: String) -> Result<String> {
+    Ok(db.note_consent(&meeting_id)?)
 }
 
 /// The token `nootle://` links must carry, for Settings to show.
 #[tauri::command(async)]
-pub fn get_remote_control_token(db: State<'_, DbState>) -> Result<String, String> {
-    crate::remote::token(&db).map_err(|e| e.to_string())
+pub fn get_remote_control_token(db: State<'_, DbState>) -> Result<String> {
+    Ok(crate::remote::token(&db)?)
 }
 
 #[tauri::command(async)]
-pub fn create_chat_conversation(db: State<'_, DbState>) -> Result<ChatConversation, String> {
-    db.create_chat_conversation().map_err(|e| e.to_string())
+pub fn create_chat_conversation(db: State<'_, DbState>) -> Result<ChatConversation> {
+    Ok(db.create_chat_conversation()?)
 }
 
 #[tauri::command(async)]
-pub fn list_chat_conversations(db: State<'_, DbState>) -> Result<Vec<ChatConversation>, String> {
-    db.list_chat_conversations().map_err(|e| e.to_string())
+pub fn list_chat_conversations(db: State<'_, DbState>) -> Result<Vec<ChatConversation>> {
+    Ok(db.list_chat_conversations()?)
 }
 
 #[tauri::command(async)]
-pub fn delete_chat_conversation(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_chat_conversation(&id).map_err(|e| e.to_string())
+pub fn delete_chat_conversation(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_chat_conversation(&id)?)
 }
 
 #[tauri::command(async)]
 pub fn list_chat_messages(
     db: State<'_, DbState>,
     conversation_id: String,
-) -> Result<Vec<crate::db::ChatMessage>, String> {
-    db.list_chat_messages(&conversation_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<crate::db::ChatMessage>> {
+    Ok(db.list_chat_messages(&conversation_id)?)
 }
 
 #[tauri::command]
@@ -3162,10 +3003,10 @@ pub async fn send_chat_message(
     date_to: Option<String>,
     scope: Option<crate::ops::AskScope>,
     tags: Option<Vec<String>>,
-) -> Result<serde_json::Value, String> {
+) -> Result<serde_json::Value> {
     let query_embedding = {
         let mut engine = lock_embedding_engine(&embedding_state).await?;
-        crate::ops::embed_question(&mut engine, &message).map_err(|e| e.to_string())?
+        crate::ops::embed_question(&mut engine, &message)?
     };
     let filters = crate::ops::AskFilters {
         label_ids,
@@ -3175,7 +3016,7 @@ pub async fn send_chat_message(
         tags: tags.unwrap_or_default(),
     };
     let llm = llm.read().await;
-    crate::ops::send_chat_message(
+    Ok(crate::ops::send_chat_message(
         &db,
         &llm,
         &query_embedding,
@@ -3186,8 +3027,7 @@ pub async fn send_chat_message(
         &filters,
         true,
     )
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 #[tauri::command(async)]
@@ -3195,20 +3035,13 @@ pub fn update_chat_conversation_title(
     db: State<'_, DbState>,
     id: String,
     title: String,
-) -> Result<(), String> {
-    crate::ops::rename_conversation(&db, &id, &title)
-        .map(drop)
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(crate::ops::rename_conversation(&db, &id, &title).map(drop)?)
 }
 
 #[tauri::command(async)]
-pub fn save_meeting_notes(
-    db: State<'_, DbState>,
-    id: String,
-    raw_notes: String,
-) -> Result<(), String> {
-    db.update_meeting_notes(&id, &raw_notes)
-        .map_err(|e| e.to_string())
+pub fn save_meeting_notes(db: State<'_, DbState>, id: String, raw_notes: String) -> Result<()> {
+    Ok(db.update_meeting_notes(&id, &raw_notes)?)
 }
 
 #[tauri::command(async)]
@@ -3216,9 +3049,8 @@ pub fn save_enriched_notes(
     db: State<'_, DbState>,
     id: String,
     enriched_notes: String,
-) -> Result<(), String> {
-    db.update_meeting_enriched_notes(&id, &enriched_notes)
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.update_meeting_enriched_notes(&id, &enriched_notes)?)
 }
 
 #[tauri::command]
@@ -3229,11 +3061,11 @@ pub async fn enrich_meeting_notes(
     meeting_id: String,
     provider: String,
     model: String,
-) -> Result<String, String> {
+) -> Result<String> {
     validate_provider(&provider)?;
     let notes_embedding = embed_notes(&db, &embedding_state, &meeting_id).await;
     let llm = llm.read().await;
-    crate::ops::enrich_notes(
+    Ok(crate::ops::enrich_notes(
         &db,
         &llm,
         &meeting_id,
@@ -3241,8 +3073,7 @@ pub async fn enrich_meeting_notes(
         &model,
         notes_embedding.as_deref(),
     )
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 /// `ops::notes_embedding` off the async runtime, since loading the search
@@ -3295,11 +3126,8 @@ async fn auto_enrich_notes(
 }
 
 #[tauri::command]
-pub async fn compute_meeting_analytics(
-    db: State<'_, DbState>,
-    meeting_id: String,
-) -> Result<(), String> {
-    crate::ops::refresh_analytics(&db, &meeting_id).map_err(|e| e.to_string())
+pub async fn compute_meeting_analytics(db: State<'_, DbState>, meeting_id: String) -> Result<()> {
+    Ok(crate::ops::refresh_analytics(&db, &meeting_id)?)
 }
 
 #[tauri::command]
@@ -3336,14 +3164,10 @@ pub async fn get_meeting_analytics(
     db: State<'_, DbState>,
     jobs: State<'_, SentimentJobsState>,
     meeting_id: String,
-) -> Result<serde_json::Value, String> {
-    let speakers = db
-        .get_speaker_analytics(&meeting_id)
-        .map_err(|e| e.to_string())?;
-    let sentiment = db
-        .get_sentiment_segments(&meeting_id)
-        .map_err(|e| e.to_string())?;
-    let engagement = db.get_engagement(&meeting_id).map_err(|e| e.to_string())?;
+) -> Result<serde_json::Value> {
+    let speakers = db.get_speaker_analytics(&meeting_id)?;
+    let sentiment = db.get_sentiment_segments(&meeting_id)?;
+    let engagement = db.get_engagement(&meeting_id)?;
 
     Ok(serde_json::json!({
         "speakers": speakers,
@@ -3357,16 +3181,16 @@ pub async fn get_meeting_analytics(
 pub fn get_meeting_coach(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Option<crate::coach::MeetingCoach>, String> {
-    crate::coach::meeting_coach(&db, &meeting_id).map_err(|e| e.to_string())
+) -> Result<Option<crate::coach::MeetingCoach>> {
+    Ok(crate::coach::meeting_coach(&db, &meeting_id)?)
 }
 
 #[tauri::command(async)]
 pub fn get_coach_trends(
     db: State<'_, DbState>,
     limit: Option<usize>,
-) -> Result<Vec<crate::coach::CoachTrendPoint>, String> {
-    crate::coach::trends(&db, limit.unwrap_or(10)).map_err(|e| e.to_string())
+) -> Result<Vec<crate::coach::CoachTrendPoint>> {
+    Ok(crate::coach::trends(&db, limit.unwrap_or(10))?)
 }
 
 fn digest_date(date: &str) -> Result<chrono::NaiveDate, String> {
@@ -3378,8 +3202,8 @@ fn digest_date(date: &str) -> Result<chrono::NaiveDate, String> {
 pub fn get_year_in_review(
     db: State<'_, DbState>,
     year: i32,
-) -> Result<crate::year_review::YearInReview, String> {
-    crate::year_review::build(&db, year).map_err(|e| e.to_string())
+) -> Result<crate::year_review::YearInReview> {
+    Ok(crate::year_review::build(&db, year)?)
 }
 
 /// The digest of `date` (`YYYY-MM-DD`), a day in local time.
@@ -3387,9 +3211,9 @@ pub fn get_year_in_review(
 pub fn get_daily_digest(
     db: State<'_, DbState>,
     date: String,
-) -> Result<crate::digest::DailyDigest, String> {
-    crate::digest::ensure_enabled(&db).map_err(|e| e.to_string())?;
-    crate::digest::build(&db, digest_date(&date)?).map_err(|e| e.to_string())
+) -> Result<crate::digest::DailyDigest> {
+    crate::digest::ensure_enabled(&db)?;
+    Ok(crate::digest::build(&db, digest_date(&date)?)?)
 }
 
 /// A few sentences on `date`; `None` without meetings or an AI model.
@@ -3398,14 +3222,12 @@ pub async fn synthesize_daily_digest(
     db: State<'_, DbState>,
     llm: State<'_, LlmState>,
     date: String,
-) -> Result<Option<String>, String> {
+) -> Result<Option<String>> {
     crate::account::require_pro(&db, ProFeature::Digest)?;
-    crate::digest::ensure_enabled(&db).map_err(|e| e.to_string())?;
+    crate::digest::ensure_enabled(&db)?;
     let date = digest_date(&date)?;
     let registry = llm.read().await;
-    crate::digest::synthesize(&db, &registry, date)
-        .await
-        .map_err(|e| e.to_string())
+    Ok(crate::digest::synthesize(&db, &registry, date).await?)
 }
 
 #[tauri::command]
@@ -3415,12 +3237,10 @@ pub async fn suggest_coach_tip(
     meeting_id: String,
     provider: String,
     model: String,
-) -> Result<String, String> {
+) -> Result<String> {
     crate::account::require_pro(&db, ProFeature::Coach)?;
     let registry = llm.read().await;
-    crate::coach::suggest_tip(&db, &registry, &meeting_id, &provider, &model)
-        .await
-        .map_err(|e| e.to_string())
+    Ok(crate::coach::suggest_tip(&db, &registry, &meeting_id, &provider, &model).await?)
 }
 
 #[tauri::command]
@@ -3432,9 +3252,9 @@ pub async fn suggest_note_continuation(
     after: String,
     provider: String,
     model: String,
-) -> Result<Option<crate::note_suggest::NoteSuggestion>, String> {
+) -> Result<Option<crate::note_suggest::NoteSuggestion>> {
     let registry = llm.read().await;
-    crate::note_suggest::suggest(
+    Ok(crate::note_suggest::suggest(
         &db,
         &registry,
         &meeting_id,
@@ -3443,8 +3263,7 @@ pub async fn suggest_note_continuation(
         &provider,
         &model,
     )
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 #[tauri::command(async)]
@@ -3453,14 +3272,13 @@ pub fn create_integration(
     integration_type: String,
     name: String,
     credentials_json: String,
-) -> Result<crate::db::Integration, String> {
-    db.create_integration(&integration_type, &name, &credentials_json)
-        .map_err(|e| e.to_string())
+) -> Result<crate::db::Integration> {
+    Ok(db.create_integration(&integration_type, &name, &credentials_json)?)
 }
 
 #[tauri::command(async)]
-pub fn list_integrations(db: State<'_, DbState>) -> Result<Vec<crate::db::Integration>, String> {
-    db.list_integrations_safe().map_err(|e| e.to_string())
+pub fn list_integrations(db: State<'_, DbState>) -> Result<Vec<crate::db::Integration>> {
+    Ok(db.list_integrations_safe()?)
 }
 
 #[tauri::command(async)]
@@ -3469,14 +3287,13 @@ pub fn update_integration(
     id: String,
     name: String,
     credentials_json: String,
-) -> Result<crate::db::Integration, String> {
-    db.update_integration(&id, &name, &credentials_json)
-        .map_err(|e| e.to_string())
+) -> Result<crate::db::Integration> {
+    Ok(db.update_integration(&id, &name, &credentials_json)?)
 }
 
 #[tauri::command(async)]
-pub fn delete_integration(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_integration(&id).map_err(|e| e.to_string())
+pub fn delete_integration(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_integration(&id)?)
 }
 
 /// Signs in to `provider`'s MCP server in the browser and saves the
@@ -3507,14 +3324,14 @@ pub async fn github_cli_available() -> bool {
 /// Connects GitHub with the GitHub CLI's token. The token stays in the
 /// backend; only the redacted integration is returned.
 #[tauri::command]
-pub async fn connect_github_cli(db: State<'_, DbState>) -> Result<crate::db::Integration, String> {
+pub async fn connect_github_cli(db: State<'_, DbState>) -> Result<crate::db::Integration> {
     let token = crate::github_cli::token()
         .await
         .ok_or("GitHub CLI isn't signed in. Run `gh auth login`, then try again.")?;
     let creds = serde_json::json!({ "token": token }).to_string();
-    db.upsert_integration_by_type("github", "GitHub (GitHub CLI)", &creds)
-        .map(crate::db::Integration::redacted)
-        .map_err(|e| e.to_string())
+    Ok(db
+        .upsert_integration_by_type("github", "GitHub (GitHub CLI)", &creds)
+        .map(crate::db::Integration::redacted)?)
 }
 
 #[tauri::command(async)]
@@ -3526,21 +3343,20 @@ pub fn create_workflow(
     integration_id: String,
     action_type: String,
     config_json: String,
-) -> Result<crate::db::Workflow, String> {
-    db.create_workflow(
+) -> Result<crate::db::Workflow> {
+    Ok(db.create_workflow(
         &name,
         description.as_deref(),
         icon.as_deref(),
         &integration_id,
         &action_type,
         &config_json,
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command(async)]
-pub fn list_workflows(db: State<'_, DbState>) -> Result<Vec<crate::db::Workflow>, String> {
-    db.list_workflows().map_err(|e| e.to_string())
+pub fn list_workflows(db: State<'_, DbState>) -> Result<Vec<crate::db::Workflow>> {
+    Ok(db.list_workflows()?)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -3555,8 +3371,8 @@ pub fn update_workflow(
     action_type: String,
     config_json: String,
     is_enabled: bool,
-) -> Result<crate::db::Workflow, String> {
-    db.update_workflow(
+) -> Result<crate::db::Workflow> {
+    Ok(db.update_workflow(
         &id,
         &name,
         description.as_deref(),
@@ -3565,22 +3381,20 @@ pub fn update_workflow(
         &action_type,
         &config_json,
         is_enabled,
-    )
-    .map_err(|e| e.to_string())
+    )?)
 }
 
 #[tauri::command(async)]
-pub fn delete_workflow(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_workflow(&id).map_err(|e| e.to_string())
+pub fn delete_workflow(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_workflow(&id)?)
 }
 
 #[tauri::command(async)]
 pub fn list_workflow_runs(
     db: State<'_, DbState>,
     meeting_id: String,
-) -> Result<Vec<crate::db::WorkflowRun>, String> {
-    db.list_workflow_runs_for_meeting(&meeting_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<crate::db::WorkflowRun>> {
+    Ok(db.list_workflow_runs_for_meeting(&meeting_id)?)
 }
 
 #[tauri::command]
@@ -3591,10 +3405,10 @@ pub async fn run_workflow(
     workflow_id: String,
     llm_provider: Option<String>,
     llm_model: Option<String>,
-) -> Result<crate::db::WorkflowRun, String> {
+) -> Result<crate::db::WorkflowRun> {
     crate::account::require_pro(&db, ProFeature::Workflows)?;
     let llm_registry = llm.read().await;
-    crate::workflows::run_workflow_for_meeting(
+    Ok(crate::workflows::run_workflow_for_meeting(
         &db,
         &llm_registry,
         &meeting_id,
@@ -3602,8 +3416,7 @@ pub async fn run_workflow(
         llm_provider.as_deref(),
         llm_model.as_deref(),
     )
-    .await
-    .map_err(|e| e.to_string())
+    .await?)
 }
 
 #[cfg(test)]
@@ -3811,8 +3624,8 @@ pub(crate) fn refresh_knowledge(app: &tauri::AppHandle) {
 }
 
 #[tauri::command(async)]
-pub fn list_knowledge_sources(db: State<'_, DbState>) -> Result<Vec<KnowledgeSource>, String> {
-    db.list_knowledge_sources().map_err(|e| e.to_string())
+pub fn list_knowledge_sources(db: State<'_, DbState>) -> Result<Vec<KnowledgeSource>> {
+    Ok(db.list_knowledge_sources()?)
 }
 
 #[tauri::command(async)]
@@ -3822,16 +3635,15 @@ pub fn add_knowledge_source(
     kind: String,
     location: String,
     tags: Vec<String>,
-) -> Result<KnowledgeSource, String> {
-    let source =
-        crate::knowledge::add_source(&db, &kind, &location, &tags).map_err(|e| e.to_string())?;
+) -> Result<KnowledgeSource> {
+    let source = crate::knowledge::add_source(&db, &kind, &location, &tags)?;
     spawn_knowledge_indexing(app, vec![source.id.clone()], false);
     Ok(source)
 }
 
 #[tauri::command(async)]
-pub fn remove_knowledge_source(db: State<'_, DbState>, id: String) -> Result<(), String> {
-    db.delete_knowledge_source(&id).map_err(|e| e.to_string())
+pub fn remove_knowledge_source(db: State<'_, DbState>, id: String) -> Result<()> {
+    Ok(db.delete_knowledge_source(&id)?)
 }
 
 #[tauri::command(async)]
@@ -3839,9 +3651,8 @@ pub fn update_knowledge_source_tags(
     db: State<'_, DbState>,
     id: String,
     tags: Vec<String>,
-) -> Result<(), String> {
-    db.update_knowledge_source_tags(&id, &crate::knowledge::clean_tags(&tags))
-        .map_err(|e| e.to_string())
+) -> Result<()> {
+    Ok(db.update_knowledge_source_tags(&id, &crate::knowledge::clean_tags(&tags))?)
 }
 
 /// Reads a source again from scratch, or every source (only what changed)
@@ -3851,10 +3662,10 @@ pub fn reindex_knowledge(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     id: Option<String>,
-) -> Result<(), String> {
+) -> Result<()> {
     match id {
         Some(id) => {
-            db.get_knowledge_source(&id).map_err(|e| e.to_string())?;
+            db.get_knowledge_source(&id)?;
             spawn_knowledge_indexing(app, vec![id], true);
         }
         None => refresh_knowledge(&app),
@@ -3866,14 +3677,13 @@ pub fn reindex_knowledge(
 pub fn list_knowledge_documents(
     db: State<'_, DbState>,
     source_id: String,
-) -> Result<Vec<KnowledgeDocument>, String> {
-    db.list_knowledge_documents(&source_id)
-        .map_err(|e| e.to_string())
+) -> Result<Vec<KnowledgeDocument>> {
+    Ok(db.list_knowledge_documents(&source_id)?)
 }
 
 #[tauri::command(async)]
-pub fn list_knowledge_tags(db: State<'_, DbState>) -> Result<Vec<String>, String> {
-    db.list_knowledge_tags().map_err(|e| e.to_string())
+pub fn list_knowledge_tags(db: State<'_, DbState>) -> Result<Vec<String>> {
+    Ok(db.list_knowledge_tags()?)
 }
 
 #[tauri::command]
@@ -3883,15 +3693,15 @@ pub async fn search_knowledge(
     query: String,
     tags: Vec<String>,
     kinds: Vec<String>,
-) -> Result<Vec<KnowledgeHit>, String> {
+) -> Result<Vec<KnowledgeHit>> {
     if query.trim().is_empty() {
         return Ok(Vec::new());
     }
     let embedding = {
         let mut engine = lock_embedding_engine(&embedding_state).await?;
-        crate::ops::embed_question(&mut engine, &query).map_err(|e| e.to_string())?
+        crate::ops::embed_question(&mut engine, &query)?
     };
-    crate::knowledge::search(&db, &embedding, &query, &tags, &kinds, 20).map_err(|e| e.to_string())
+    crate::knowledge::search(&db, &embedding, &query, &tags, &kinds, 20).map_err(Into::into)
 }
 
 /// Opens a knowledge document in its own app (or a page in the browser).
@@ -3900,17 +3710,14 @@ pub fn open_knowledge_document(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     id: String,
-) -> Result<(), String> {
+) -> Result<()> {
     use tauri_plugin_opener::OpenerExt;
-    let (location, source_kind) = db
-        .get_knowledge_document_location(&id)
-        .map_err(|e| e.to_string())?;
-    if source_kind == "url" {
+    let (location, source_kind) = db.get_knowledge_document_location(&id)?;
+    Ok(if source_kind == "url" {
         app.opener().open_url(location, None::<&str>)
     } else {
         app.opener().open_path(location, None::<&str>)
-    }
-    .map_err(|e| e.to_string())
+    }?)
 }
 
 /// Live Assist for a meeting being recorded. Automatic calls pass each new
@@ -3931,7 +3738,7 @@ pub async fn live_assist(
     provider: Option<String>,
     model: Option<String>,
     asked: Option<Vec<String>>,
-) -> Result<Option<crate::live_assist::LiveAssistCard>, String> {
+) -> Result<Option<crate::live_assist::LiveAssistCard>> {
     crate::account::require_pro(&db, ProFeature::LiveAssist)?;
     let question = if automatic {
         let asked: std::collections::HashSet<String> = asked
@@ -3958,14 +3765,13 @@ pub async fn live_assist(
             Err(_) if automatic => return Ok(None),
             Err(e) => return Err(e),
         };
-        crate::ops::embed_question(&mut engine, &question).map_err(|e| e.to_string())?
+        crate::ops::embed_question(&mut engine, &question)?
     };
     let llm = llm.read().await;
     let chosen = chosen_llm(&llm, &provider, &model);
     let card =
         crate::live_assist::answer(&db, chosen, &meeting_id, &question, &embedding, automatic)
-            .await
-            .map_err(|e| e.to_string())?;
+            .await?;
     if let Some(card) = &card {
         latest.remember(&meeting_id, card);
     }
@@ -3983,12 +3789,10 @@ pub async fn playbook_coverage(
     items: Vec<String>,
     provider: Option<String>,
     model: Option<String>,
-) -> Result<Vec<usize>, String> {
+) -> Result<Vec<usize>> {
     let llm = llm.read().await;
     let chosen = chosen_llm(&llm, &provider, &model);
-    crate::playbook::coverage(&db, chosen, &meeting_id, &items)
-        .await
-        .map_err(|e| e.to_string())
+    Ok(crate::playbook::coverage(&db, chosen, &meeting_id, &items).await?)
 }
 
 /// The model picked in the sidebar, when one is.
@@ -4013,12 +3817,10 @@ pub fn live_commitment_reminders(
     speaker: String,
     text: String,
     reminded: Option<Vec<String>>,
-) -> Result<Vec<crate::live_assist::LiveAssistCard>, String> {
+) -> Result<Vec<crate::live_assist::LiveAssistCard>> {
     crate::account::require_pro(&db, ProFeature::LiveAssist)?;
     let reminded = reminded.unwrap_or_default().into_iter().collect();
-    let pending = db
-        .pending_commitments(&crate::commitments::today())
-        .map_err(|e| e.to_string())?;
+    let pending = db.pending_commitments(&crate::commitments::today())?;
     Ok(
         crate::commitments::reminders(&pending, &meeting_id, &speaker, &text, &reminded)
             .into_iter()

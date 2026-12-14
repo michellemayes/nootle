@@ -550,7 +550,6 @@ pub fn run() {
             commands::choose_model_variant,
             commands::get_storage_usage,
             commands::clean_up_storage,
-            commands::embed_meeting_cmd,
             commands::embed_all_meetings,
             commands::get_embedding_status,
             commands::list_insight_types,
