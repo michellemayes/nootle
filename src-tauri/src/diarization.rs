@@ -229,10 +229,6 @@ impl SpeakerAttributor {
         }
     }
 
-    pub fn has_diarization(&self) -> bool {
-        self.engine.is_some()
-    }
-
     /// Note a chunk of audio, transcribed or not, as evidence of a call.
     /// `system` is empty when system audio isn't being captured.
     pub fn observe(&mut self, system: &[f32]) {

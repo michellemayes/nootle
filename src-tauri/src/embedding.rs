@@ -254,10 +254,6 @@ impl EmbeddingEngine {
         Ok(pooled)
     }
 
-    pub fn embed_batch(&mut self, texts: &[&str]) -> anyhow::Result<Vec<Vec<f32>>> {
-        texts.iter().map(|t| self.embed(t)).collect()
-    }
-
     pub fn dimensions(&self) -> usize {
         EMBEDDING_DIM
     }

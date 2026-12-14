@@ -25,8 +25,6 @@ use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
 use std::f32::consts::PI;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tokio::sync::Mutex;
 
 const SAMPLE_RATE: u32 = 16000;
 const MODEL_DIR_NAME: &str = "parakeet-tdt-0.6b-v3";
@@ -720,32 +718,6 @@ fn create_mel_filterbank(
     filterbank
 }
 
-// ── Shared engine ────────────────────────────────────────────────────────────
-
-/// Thread-safe handle to the transcription engine for use across async tasks.
-pub type SharedTranscriptionEngine = Arc<Mutex<Option<TranscriptionEngine>>>;
-
-/// Initialize the shared transcription engine (lazy - only loads when models exist).
-pub fn create_shared_engine() -> SharedTranscriptionEngine {
-    Arc::new(Mutex::new(None))
-}
-
-/// Try to load the engine if models are available.
-pub async fn try_load_engine(engine: &SharedTranscriptionEngine) -> anyhow::Result<()> {
-    let mut guard = engine.lock().await;
-    if guard.is_some() {
-        return Ok(());
-    }
-
-    match TranscriptionEngine::check_status() {
-        ModelStatus::Ready => {
-            *guard = Some(TranscriptionEngine::load()?);
-            Ok(())
-        }
-        ModelStatus::NotDownloaded => Err(anyhow!("Models not downloaded yet")),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -776,16 +748,6 @@ mod tests {
         let dir = TranscriptionEngine::model_dir();
         assert!(dir.to_str().unwrap().contains("Nootle"));
         assert!(dir.to_str().unwrap().contains(MODEL_DIR_NAME));
-    }
-
-    #[test]
-    fn test_shared_engine_creation() {
-        let engine = create_shared_engine();
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
-            let guard = engine.lock().await;
-            assert!(guard.is_none());
-        });
     }
 
     #[test]
