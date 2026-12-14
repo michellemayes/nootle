@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.71.0] - 2026-12-14
+
+### Features
+
+- Compact the Meetings home header and dedupe calendar events (#325) ([f3bae61](https://github.com/michellemayes/nootle/commit/f3bae6126d86af96095100e311d47b604540b631))
+
 ## [0.70.5] - 2026-12-14
 
 ### Refactoring
