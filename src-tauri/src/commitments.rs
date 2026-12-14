@@ -79,11 +79,6 @@ pub fn list(db: &Database, owner: Option<&str>, status: Option<&str>) -> Result<
         .collect())
 }
 
-/// Whether a commitment is still to be done.
-pub fn is_pending(c: &Commitment) -> bool {
-    c.status == "open" || c.status == "slipped"
-}
-
 const STOP_WORDS: &[&str] = &[
     "about", "after", "again", "also", "been", "before", "could", "does", "done", "each", "from",
     "going", "have", "into", "just", "know", "like", "make", "more", "next", "over", "should",
