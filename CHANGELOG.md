@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Build
+
+- **site:** Skip Vercel builds when site/ is unchanged (#331) ([1a12279](https://github.com/michellemayes/nootle/commit/1a122794b8e52939a890c12355665854af4d1981))
+
+### Features
+
+- Show weekday and date beside each day in the meetings list (#330) ([49a4f66](https://github.com/michellemayes/nootle/commit/49a4f66aac821d071121b485f7fe9bdd0fb90fb1))
+
+## [0.75.0] - 2026-12-14
+
 ### Features
 
 - Keep typing while Ask Nootle answers (#328) ([d8493e5](https://github.com/michellemayes/nootle/commit/d8493e584abeb43d4aef36b337ac49785a9b2ced))
