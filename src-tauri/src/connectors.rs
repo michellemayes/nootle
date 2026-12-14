@@ -275,8 +275,7 @@ impl Session {
             let integration = db
                 .get_integration(&integration.id)
                 .map_err(|e| e.to_string())?;
-            let creds: Value = serde_json::from_str(&integration.credentials_json)
-                .map_err(|e| format!("Invalid credentials: {e}"))?;
+            let creds = crate::workflows::parse_creds(&integration)?;
             let stored: StoredCredentials = serde_json::from_value(creds["mcp"].clone())
                 .map_err(|e| format!("Invalid credentials: {e}"))?;
 

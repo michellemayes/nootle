@@ -1365,17 +1365,16 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    crate::slides::generate_recaps(
-                        &self.db,
-                        &llm,
-                        &p.meeting_id,
-                        &provider,
-                        &model,
-                        p.replace,
-                    )
-                    .await?,
+                crate::slides::generate_recaps(
+                    &self.db,
+                    &llm,
+                    &p.meeting_id,
+                    &provider,
+                    &model,
+                    p.replace,
                 )
+                .await
+                .map_err(Into::into)
             }
             .await,
         )
@@ -1677,17 +1676,9 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    ops::extract_insights(
-                        &self.db,
-                        &llm,
-                        &p.meeting_id,
-                        &provider,
-                        &model,
-                        p.replace,
-                    )
-                    .await?,
-                )
+                ops::extract_insights(&self.db, &llm, &p.meeting_id, &provider, &model, p.replace)
+                    .await
+                    .map_err(Into::into)
             }
             .await,
         )
@@ -1845,20 +1836,19 @@ impl NootleMcpServer {
                     scope: p.scope,
                     tags: p.tags,
                 };
-                Ok::<_, NootleError>(
-                    ops::ask(
-                        &self.db,
-                        &llm,
-                        &embedding,
-                        &p.question,
-                        p.conversation_id.as_deref(),
-                        p.save,
-                        &provider,
-                        &model,
-                        &filters,
-                    )
-                    .await?,
+                ops::ask(
+                    &self.db,
+                    &llm,
+                    &embedding,
+                    &p.question,
+                    p.conversation_id.as_deref(),
+                    p.save,
+                    &provider,
+                    &model,
+                    &filters,
                 )
+                .await
+                .map_err(Into::into)
             }
             .await,
         )
@@ -1917,10 +1907,9 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    ops::analyze_sentiment(&self.db, &llm, &p.meeting_id, &provider, &model)
-                        .await?,
-                )
+                ops::analyze_sentiment(&self.db, &llm, &p.meeting_id, &provider, &model)
+                    .await
+                    .map_err(Into::into)
             }
             .await,
         )
@@ -1943,18 +1932,17 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    crate::room_recap::generate(
-                        &self.db,
-                        &llm,
-                        crate::room_recap::system_synth()?,
-                        &ops::recordings_dir()?,
-                        &p.meeting_id,
-                        &provider,
-                        &model,
-                    )
-                    .await?,
+                crate::room_recap::generate(
+                    &self.db,
+                    &llm,
+                    crate::room_recap::system_synth()?,
+                    &ops::recordings_dir()?,
+                    &p.meeting_id,
+                    &provider,
+                    &model,
                 )
+                .await
+                .map_err(Into::into)
             }
             .await,
         )

@@ -469,7 +469,7 @@ pub fn validate_due_date(date: &str) -> Result<()> {
         .map_err(|_| anyhow!("Due date '{date}' isn't a date like 2026-10-31"))
 }
 
-fn blank_is_none(v: Option<&str>) -> Option<&str> {
+pub(crate) fn non_empty(v: Option<&str>) -> Option<&str> {
     v.map(str::trim).filter(|v| !v.is_empty())
 }
 
@@ -483,7 +483,7 @@ pub fn add_action_item(
     due_date: Option<&str>,
 ) -> Result<InsightWithActionItem> {
     let task = non_empty_name("Action item", task)?;
-    let due_date = blank_is_none(due_date);
+    let due_date = non_empty(due_date);
     if let Some(date) = due_date {
         validate_due_date(date)?;
     }
@@ -497,7 +497,7 @@ pub fn add_action_item(
     })?;
     let item = db.create_action_item(NewActionItem {
         insight_id: insight.id,
-        assignee: blank_is_none(assignee).map(String::from),
+        assignee: non_empty(assignee).map(String::from),
         due_date: due_date.map(String::from),
     })?;
     Ok(db.get_insight_by_action_item(&item.id)?)
