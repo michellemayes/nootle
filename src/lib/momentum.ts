@@ -4,7 +4,9 @@ import type { Meeting } from "@/types";
 const monthYearFmt = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" });
 const weekdayFmt = new Intl.DateTimeFormat("en-US", { weekday: "short" });
 const timeFmt = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
-const monthDayFmt = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const weekdayDateFmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric" });
+const dayNumberFmt = new Intl.DateTimeFormat("en-US", { day: "numeric" });
+const shortMonthFmt = new Intl.DateTimeFormat("en-US", { month: "short" });
 
 export function startOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -136,7 +138,7 @@ export function groupByDay(meetings: Meeting[], now = new Date()): { label: stri
   return groups;
 }
 
-/** "2h ago" for today, weekday + time this week, otherwise the date. */
+/** "2h ago" for today, weekday + time this week, otherwise "Fri, Dec 11". */
 export function relativeWhen(dateStr: string, now = new Date()): string {
   const d = new Date(dateStr);
   const diffMin = Math.round((now.getTime() - d.getTime()) / 60000);
@@ -146,5 +148,19 @@ export function relativeWhen(dateStr: string, now = new Date()): string {
   if (d.getTime() >= startOfWeek(now).getTime()) {
     return `${weekdayFmt.format(d)} ${timeFmt.format(d)}`;
   }
-  return monthDayFmt.format(d);
+  return weekdayDateFmt.format(d);
+}
+
+export function timeOfDay(dateStr: string): string {
+  return timeFmt.format(new Date(dateStr));
+}
+
+/** "Fri", "Dec" and "11", for a calendar-style day column. */
+export function dayParts(dateStr: string): { weekday: string; month: string; day: string } {
+  const d = new Date(dateStr);
+  return { weekday: weekdayFmt.format(d), month: shortMonthFmt.format(d), day: dayNumberFmt.format(d) };
+}
+
+export function sameDay(a: string, b: string): boolean {
+  return dayKey(new Date(a)) === dayKey(new Date(b));
 }

@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "meeting-days",
+      "date": "2026-12-14",
+      "title": "See which day each meeting was",
+      "body": "The meetings list now marks each day with its weekday and date, like THU 10, and shows when each meeting started.",
+      "to": "/",
+      "prs": []
+    },
+    {
       "id": "chat-queue",
       "date": "2026-12-14",
       "title": "Keep typing while Ask Nootle answers",
