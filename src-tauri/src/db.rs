@@ -22,6 +22,32 @@ fn merge_variants(term: &str, existing: &[String], added: &[String]) -> Vec<Stri
     merged
 }
 
+/// Every row `sql` returns, mapped by `map`.
+fn query_vec<T>(
+    conn: &Connection,
+    sql: &str,
+    params: impl rusqlite::Params,
+    map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+) -> Result<Vec<T>> {
+    let mut stmt = conn.prepare(sql)?;
+    let rows = stmt
+        .query_map(params, map)?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(rows)
+}
+
+trait OrNotFound<T> {
+    /// Reports a query that found no row as `message`.
+    fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T>;
+}
+
+impl<T> OrNotFound<T> for rusqlite::Result<T> {
+    fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T> {
+        self.optional()?
+            .ok_or_else(|| NootleError::Other(message()))
+    }
+}
+
 /// Turns a UNIQUE constraint failure into a readable error.
 fn unique_violation(e: rusqlite::Error, message: String) -> NootleError {
     match e {
@@ -2054,13 +2080,13 @@ impl Database {
 
     pub fn list_tables(&self) -> Result<Vec<String>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '%_content%' AND name NOT LIKE '%_docsize%' AND name NOT LIKE '%_data%' AND name NOT LIKE '%_idx%' AND name NOT LIKE '%_config%'"
-        )?;
-        let tables = stmt
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(tables)
+        query_vec(
+            &conn,
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '%_content%' AND name NOT LIKE '%_docsize%' AND name NOT LIKE '%_data%' AND name NOT LIKE '%_idx%' AND name NOT LIKE '%_config%'",
+            [],
+            |row| row.get::<_,
+            String>(0),
+        )
     }
 
     pub fn create_meeting(&self, new: NewMeeting) -> Result<Meeting> {
@@ -2115,12 +2141,7 @@ impl Database {
                     updated_at: row.get(11)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Meeting not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Meeting not found: {}", id))?;
 
         Ok(meeting)
     }
@@ -2128,11 +2149,9 @@ impl Database {
     /// Every meeting's id and audio file, archived ones included.
     pub fn meeting_audio_paths(&self) -> Result<Vec<(String, Option<String>)>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT id, audio_path FROM meetings")?;
-        let rows = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+        query_vec(&conn, "SELECT id, audio_path FROM meetings", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
     }
 
     pub fn has_meetings(&self) -> Result<bool> {
@@ -2595,8 +2614,7 @@ impl Database {
                 })
             },
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Label not found: {id}")))
+        .or_not_found(|| format!("Label not found: {id}"))
     }
 
     pub fn update_label(
@@ -2624,12 +2642,7 @@ impl Database {
                     created_at: row.get(4)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Label not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Label not found: {}", id))?;
         Ok(label)
     }
 
@@ -2667,16 +2680,15 @@ impl Database {
 
     pub fn get_meeting_labels(&self, meeting_id: &str) -> Result<Vec<Label>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT l.id, l.name, l.color, l.icon, l.created_at
              FROM labels l
              INNER JOIN meeting_labels ml ON ml.label_id = l.id
              WHERE ml.meeting_id = ?1
              ORDER BY l.name ASC",
-        )?;
-
-        let labels = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(Label {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -2684,23 +2696,20 @@ impl Database {
                     icon: row.get(3)?,
                     created_at: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(labels)
+            },
+        )
     }
 
     pub fn get_all_meeting_labels(&self) -> Result<Vec<(String, Label)>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
              ORDER BY l.name ASC",
-        )?;
-
-        let results = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     Label {
@@ -2711,10 +2720,8 @@ impl Database {
                         created_at: row.get(5)?,
                     },
                 ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(results)
+            },
+        )
     }
 
     /// `(meeting_id, label)` pairs for just these meetings.
@@ -2724,15 +2731,17 @@ impl Database {
         }
         let conn = self.lock_conn()?;
         let placeholders = vec!["?"; meeting_ids.len()].join(", ");
-        let mut stmt = conn.prepare(&format!(
-            "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
+        query_vec(
+            &conn,
+            &format!(
+                "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
              WHERE ml.meeting_id IN ({placeholders})
              ORDER BY l.name ASC"
-        ))?;
-        let results = stmt
-            .query_map(rusqlite::params_from_iter(meeting_ids), |row| {
+            ),
+            rusqlite::params_from_iter(meeting_ids),
+            |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     Label {
@@ -2743,9 +2752,8 @@ impl Database {
                         created_at: row.get(5)?,
                     },
                 ))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(results)
+            },
+        )
     }
 
     pub fn add_scratch_note(
@@ -2774,15 +2782,14 @@ impl Database {
 
     pub fn get_scratch_notes(&self, meeting_id: &str) -> Result<Vec<ScratchNote>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, meeting_id, content, timestamp_ms, created_at
              FROM scratch_notes
              WHERE meeting_id = ?1
              ORDER BY timestamp_ms ASC",
-        )?;
-
-        let notes = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(ScratchNote {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -2790,10 +2797,8 @@ impl Database {
                     timestamp_ms: row.get(3)?,
                     created_at: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(notes)
+            },
+        )
     }
 
     pub fn delete_scratch_note(&self, id: &str) -> Result<()> {
@@ -2828,14 +2833,14 @@ impl Database {
     /// A meeting's annotations in timeline order.
     pub fn get_meeting_annotations(&self, meeting_id: &str) -> Result<Vec<MeetingAnnotation>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, meeting_id, start_ms, end_ms, kind, body, author, created_at, resolved_at, by_user
              FROM meeting_annotations
              WHERE meeting_id = ?1
              ORDER BY start_ms ASC, created_at ASC",
-        )?;
-        let annotations = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(MeetingAnnotation {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -2848,9 +2853,8 @@ impl Database {
                     resolved_at: row.get(8)?,
                     by_user: row.get(9)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(annotations)
+            },
+        )
     }
 
     /// Marks an annotation resolved, or open again. Errors if there's none.
@@ -2911,14 +2915,13 @@ impl Database {
 
     pub fn get_snapshots(&self, meeting_id: &str) -> Result<Vec<Snapshot>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, meeting_id, image_path, text, offset_ms, created_at, recap
              FROM snapshots WHERE meeting_id = ?1 ORDER BY offset_ms ASC",
-        )?;
-        let snapshots = stmt
-            .query_map(params![meeting_id], snapshot_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(snapshots)
+            params![meeting_id],
+            snapshot_from_row,
+        )
     }
 
     /// Saves what was said while a snapshot was on screen.
@@ -3026,13 +3029,12 @@ impl Database {
 
     pub fn list_recipes(&self) -> Result<Vec<Recipe>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes ORDER BY is_builtin DESC, name ASC",
-        )?;
-
-        let recipes = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(Recipe {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -3044,10 +3046,8 @@ impl Database {
                     created_at: row.get(7)?,
                     updated_at: row.get(8)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(recipes)
+            },
+        )
     }
 
     pub fn get_recipe(&self, id: &str) -> Result<Recipe> {
@@ -3071,12 +3071,7 @@ impl Database {
                     updated_at: row.get(8)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Recipe not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Recipe not found: {}", id))?;
 
         Ok(recipe)
     }
@@ -3102,12 +3097,7 @@ impl Database {
                     updated_at: row.get(8)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Recipe not found for command: {}", slash_command))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Recipe not found for command: {}", slash_command))?;
 
         Ok(recipe)
     }
@@ -3148,12 +3138,7 @@ impl Database {
                     updated_at: row.get(8)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Recipe not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Recipe not found: {}", id))?;
 
         Ok(recipe)
     }
@@ -3253,15 +3238,14 @@ impl Database {
 
     pub fn get_transcript(&self, meeting_id: &str) -> Result<Vec<TranscriptSegment>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
+        query_vec(
+            &conn,
+            &format!(
             "SELECT {SEGMENT_COLUMNS} FROM transcripts WHERE meeting_id = ?1 ORDER BY start_ms ASC"
-        ))?;
-
-        let segments = stmt
-            .query_map(params![meeting_id], segment_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(segments)
+        ),
+            params![meeting_id],
+            segment_from_row,
+        )
     }
 
     pub fn get_transcript_segment(&self, id: &str) -> Result<TranscriptSegment> {
@@ -3271,8 +3255,7 @@ impl Database {
             params![id],
             segment_from_row,
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Transcript segment not found: {}", id)))
+        .or_not_found(|| format!("Transcript segment not found: {}", id))
     }
 
     /// Sets each segment's speaker in one transaction, e.g. after the
@@ -3412,31 +3395,33 @@ impl Database {
     /// Each meeting's speakers, one pair per meeting and speaker.
     pub fn meeting_speakers(&self) -> Result<Vec<(String, String)>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT meeting_id, speaker_label
+        query_vec(
+            &conn,
+            &format!(
+                "SELECT meeting_id, speaker_label
              FROM (SELECT DISTINCT meeting_id, speaker_label FROM transcripts) t
              WHERE {NOT_REMOVED}"
-        ))?;
-        let pairs = stmt
-            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(pairs)
+            ),
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
     }
 
     /// Meetings someone spoke in, newest first.
     pub fn meetings_with(&self, name: &str) -> Result<Vec<Meeting>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {MEETING_COLUMNS} FROM meetings m
+        query_vec(
+            &conn,
+            &format!(
+                "SELECT {MEETING_COLUMNS} FROM meetings m
              WHERE m.status != 'archived'
                AND EXISTS (SELECT 1 FROM transcripts t
                            WHERE t.meeting_id = m.id AND t.speaker_label = ?1)
              ORDER BY m.start_time DESC"
-        ))?;
-        let meetings = stmt
-            .query_map(params![name], meeting_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(meetings)
+            ),
+            params![name],
+            meeting_from_row,
+        )
     }
 
     // --- Recording consent ---
@@ -3635,11 +3620,11 @@ impl Database {
 
     pub fn list_voice_profiles(&self) -> Result<Vec<VoiceProfile>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, name, embedding, samples, updated_at FROM voice_profiles ORDER BY name COLLATE NOCASE",
-        )?;
-        let profiles = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(VoiceProfile {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -3647,9 +3632,8 @@ impl Database {
                     samples: row.get(3)?,
                     updated_at: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(profiles)
+            },
+        )
     }
 
     pub fn delete_voice_profile_named(&self, name: &str) -> Result<()> {
@@ -3675,13 +3659,14 @@ impl Database {
 
     pub fn list_dictionary_entries(&self) -> Result<Vec<DictionaryEntry>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries ORDER BY term COLLATE NOCASE"
-        ))?;
-        let entries = stmt
-            .query_map([], dictionary_entry_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(entries)
+        query_vec(
+            &conn,
+            &format!(
+                "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries ORDER BY term COLLATE NOCASE"
+            ),
+            [],
+            dictionary_entry_from_row,
+        )
     }
 
     pub fn get_dictionary_entry(&self, id: &str) -> Result<DictionaryEntry> {
@@ -3691,8 +3676,7 @@ impl Database {
             params![id],
             dictionary_entry_from_row,
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Dictionary entry not found: {id}")))
+        .or_not_found(|| format!("Dictionary entry not found: {id}"))
     }
 
     /// Creates an entry, or merges the variants into the existing entry for
@@ -3876,13 +3860,12 @@ impl Database {
 
     pub fn list_templates(&self) -> Result<Vec<Template>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates ORDER BY is_builtin DESC, created_at DESC",
-        )?;
-
-        let templates = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(Template {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -3896,10 +3879,8 @@ impl Database {
                     created_at: row.get(9)?,
                     slug: row.get(10)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(templates)
+            },
+        )
     }
 
     pub fn get_template(&self, id: &str) -> Result<Template> {
@@ -3925,25 +3906,19 @@ impl Database {
                     slug: row.get(10)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Template not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Template not found: {}", id))?;
 
         Ok(template)
     }
 
     pub fn get_auto_run_templates(&self) -> Result<Vec<Template>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE is_auto_run = 1 ORDER BY created_at DESC",
-        )?;
-
-        let templates = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(Template {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -3957,10 +3932,8 @@ impl Database {
                     created_at: row.get(9)?,
                     slug: row.get(10)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(templates)
+            },
+        )
     }
 
     /// The template used when nothing else is picked: the built-in "General",
@@ -4052,12 +4025,7 @@ impl Database {
                     slug: row.get(10)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Template not found: {}", params.id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Template not found: {}", params.id))?;
 
         Ok(template)
     }
@@ -4086,13 +4054,12 @@ impl Database {
 
     pub fn get_summaries_for_meeting(&self, meeting_id: &str) -> Result<Vec<Summary>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, meeting_id, prompt_id, provider, model, content, created_at
              FROM summaries WHERE meeting_id = ?1 ORDER BY created_at DESC",
-        )?;
-
-        let summaries = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(Summary {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -4102,10 +4069,8 @@ impl Database {
                     content: row.get(5)?,
                     created_at: row.get(6)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(summaries)
+            },
+        )
     }
 
     pub fn create_linear_ticket(&self, params: NewLinearTicket<'_>) -> Result<LinearTicket> {
@@ -4135,13 +4100,12 @@ impl Database {
 
     pub fn get_linear_tickets(&self, meeting_id: &str) -> Result<Vec<LinearTicket>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, summary_id, meeting_id, linear_issue_id, linear_issue_url, linear_identifier, title, team_id, project_id, created_at
              FROM linear_tickets WHERE meeting_id = ?1 ORDER BY created_at DESC",
-        )?;
-
-        let tickets = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(LinearTicket {
                     id: row.get(0)?,
                     summary_id: row.get(1)?,
@@ -4154,10 +4118,8 @@ impl Database {
                     project_id: row.get(8)?,
                     created_at: row.get(9)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(tickets)
+            },
+        )
     }
 
     pub fn get_summary(&self, id: &str) -> Result<Summary> {
@@ -4178,12 +4140,7 @@ impl Database {
                 created_at: row.get(6)?,
             })
         })
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => {
-                NootleError::Other(format!("Summary not found: {}", id))
-            }
-            other => NootleError::Database(other),
-        })
+        .or_not_found(|| format!("Summary not found: {}", id))
     }
 
     // --- API Keys (stored in SQLite) ---
@@ -4201,11 +4158,9 @@ impl Database {
     pub fn get_api_key(&self, provider: &str) -> Result<Option<String>> {
         let conn = self.lock_conn()?;
         let mut stmt = conn.prepare("SELECT key_value FROM api_keys WHERE provider = ?1")?;
-        match stmt.query_row(params![provider], |row| row.get::<_, String>(0)) {
-            Ok(value) => Ok(Some(value)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        Ok(stmt
+            .query_row(params![provider], |row| row.get::<_, String>(0))
+            .optional()?)
     }
 
     pub fn delete_api_key(&self, provider: &str) -> Result<()> {
@@ -4219,11 +4174,12 @@ impl Database {
 
     pub fn list_api_key_providers(&self) -> Result<Vec<String>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT provider FROM api_keys ORDER BY provider ASC")?;
-        let providers = stmt
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(providers)
+        query_vec(
+            &conn,
+            "SELECT provider FROM api_keys ORDER BY provider ASC",
+            [],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     // --- Linear Settings ---
@@ -4231,11 +4187,9 @@ impl Database {
     pub fn get_linear_setting(&self, key: &str) -> Result<Option<String>> {
         let conn = self.lock_conn()?;
         let mut stmt = conn.prepare("SELECT value FROM linear_settings WHERE key = ?1")?;
-        match stmt.query_row(params![key], |row| row.get::<_, String>(0)) {
-            Ok(value) => Ok(Some(value)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        Ok(stmt
+            .query_row(params![key], |row| row.get::<_, String>(0))
+            .optional()?)
     }
 
     pub fn set_linear_setting(&self, key: &str, value: &str) -> Result<()> {
@@ -4260,17 +4214,16 @@ impl Database {
         let conn = self.lock_conn()?;
         // Sanitize for FTS5: escape internal double quotes and wrap as phrase
         let safe_query = format!("\"{}\"", query.replace('"', "\"\""));
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT t.meeting_id, m.title, t.speaker_label, t.text, t.start_ms, t.end_ms
              FROM transcripts_fts fts
              JOIN transcripts t ON t.rowid = fts.rowid
              JOIN meetings m ON m.id = t.meeting_id
              WHERE transcripts_fts MATCH ?1
              ORDER BY fts.rank",
-        )?;
-
-        let results = stmt
-            .query_map(params![safe_query], |row| {
+            params![safe_query],
+            |row| {
                 Ok(TranscriptSearchResult {
                     meeting_id: row.get(0)?,
                     meeting_title: row.get(1)?,
@@ -4279,10 +4232,8 @@ impl Database {
                     start_ms: row.get(4)?,
                     end_ms: row.get(5)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(results)
+            },
+        )
     }
 
     // --- Transcript Chunks & Embeddings ---
@@ -4465,13 +4416,14 @@ impl Database {
 
     pub fn list_knowledge_sources(&self) -> Result<Vec<KnowledgeSource>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
+        query_vec(
+            &conn,
+            &format!(
             "SELECT {KNOWLEDGE_SOURCE_COLUMNS} FROM knowledge_sources s ORDER BY s.name COLLATE NOCASE"
-        ))?;
-        let sources = stmt
-            .query_map([], knowledge_source_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(sources)
+        ),
+            [],
+            knowledge_source_from_row,
+        )
     }
 
     pub fn get_knowledge_source(&self, id: &str) -> Result<KnowledgeSource> {
@@ -4485,12 +4437,7 @@ impl Database {
             params![id],
             knowledge_source_from_row,
         )
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => {
-                NootleError::Other(format!("Knowledge source {id} not found"))
-            }
-            e => e.into(),
-        })
+        .or_not_found(|| format!("Knowledge source {id} not found"))
     }
 
     pub fn update_knowledge_source_tags(&self, id: &str, tags: &[String]) -> Result<()> {
@@ -4544,15 +4491,15 @@ impl Database {
 
     pub fn list_knowledge_documents(&self, source_id: &str) -> Result<Vec<KnowledgeDocument>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT d.id, d.source_id, d.location, d.title, d.kind, d.signature, d.content_hash,
                     d.indexed_at,
                     (SELECT COUNT(*) FROM knowledge_chunks kc WHERE kc.document_id = d.id)
              FROM knowledge_documents d WHERE d.source_id = ?1
              ORDER BY d.title COLLATE NOCASE",
-        )?;
-        let docs = stmt
-            .query_map(params![source_id], |row| {
+            params![source_id],
+            |row| {
                 Ok(KnowledgeDocument {
                     id: row.get(0)?,
                     source_id: row.get(1)?,
@@ -4564,9 +4511,8 @@ impl Database {
                     indexed_at: row.get(7)?,
                     chunk_count: row.get(8)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(docs)
+            },
+        )
     }
 
     /// The location of a document, for opening it.
@@ -4578,12 +4524,7 @@ impl Database {
             params![id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )
-        .map_err(|e| match e {
-            rusqlite::Error::QueryReturnedNoRows => {
-                NootleError::Other(format!("Knowledge document {id} not found"))
-            }
-            e => e.into(),
-        })
+        .or_not_found(|| format!("Knowledge document {id} not found"))
     }
 
     /// Replaces a document's passages and embeddings (adding the document if
@@ -4694,14 +4635,13 @@ impl Database {
     /// Every tag used on a knowledge source, alphabetically.
     pub fn list_knowledge_tags(&self) -> Result<Vec<String>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT DISTINCT json_each.value FROM knowledge_sources, json_each(knowledge_sources.tags)
              ORDER BY json_each.value COLLATE NOCASE",
-        )?;
-        let tags = stmt
-            .query_map([], |row| row.get(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(tags)
+            [],
+            |row| row.get(0),
+        )
     }
 
     /// Knowledge passages closest in meaning to `query_embedding`.
@@ -4850,18 +4790,19 @@ impl Database {
 
     pub fn get_insights_for_meeting(&self, meeting_id: &str) -> Result<Vec<InsightWithActionItem>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {INSIGHT_COLUMNS}
+        query_vec(
+            &conn,
+            &format!(
+                "SELECT {INSIGHT_COLUMNS}
              FROM insights i
              LEFT JOIN action_items a ON a.insight_id = i.id
              LEFT JOIN meetings m ON m.id = i.meeting_id
              WHERE i.meeting_id = ?1
              ORDER BY i.transcript_start_ms ASC NULLS LAST, i.created_at ASC"
-        ))?;
-        let rows = stmt
-            .query_map(params![meeting_id], insight_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            ),
+            params![meeting_id],
+            insight_from_row,
+        )
     }
 
     pub fn get_all_insights(
@@ -4959,12 +4900,7 @@ impl Database {
         ))?;
         let row = stmt
             .query_row(params![action_item_id], insight_from_row)
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Action item not found: {}", action_item_id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Action item not found: {}", action_item_id))?;
         Ok(row)
     }
 
@@ -5291,12 +5227,12 @@ impl Database {
 
     pub fn list_insight_types(&self) -> Result<Vec<InsightType>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types ORDER BY sort_order ASC, created_at ASC",
-        )?;
-        let rows = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(InsightType {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -5309,9 +5245,8 @@ impl Database {
                     sort_order: row.get(8)?,
                     created_at: row.get(9)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn get_insight_type(&self, id: &str) -> Result<InsightType> {
@@ -5424,11 +5359,7 @@ impl Database {
         let conn = self.lock_conn()?;
         let mut stmt = conn.prepare("SELECT value FROM app_settings WHERE key = ?1")?;
         let result = stmt.query_row(params![key], |row| row.get::<_, String>(0));
-        match result {
-            Ok(val) => Ok(Some(val)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        Ok(result.optional()?)
     }
 
     /// Reads a "true"/"false" setting, falling back to `default` when unset.
@@ -5496,20 +5427,19 @@ impl Database {
 
     pub fn list_chat_conversations(&self) -> Result<Vec<ChatConversation>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, title, created_at, updated_at FROM chat_conversations ORDER BY updated_at DESC",
-        )?;
-        let rows = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(ChatConversation {
                     id: row.get(0)?,
                     title: row.get(1)?,
                     created_at: row.get(2)?,
                     updated_at: row.get(3)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn get_chat_conversation(&self, id: &str) -> Result<ChatConversation> {
@@ -5526,8 +5456,7 @@ impl Database {
                 })
             },
         )
-        .optional()?
-        .ok_or_else(|| NootleError::Other(format!("Conversation not found: {id}")))
+        .or_not_found(|| format!("Conversation not found: {id}"))
     }
 
     pub fn update_chat_conversation_title(&self, id: &str, title: &str) -> Result<()> {
@@ -5583,11 +5512,11 @@ impl Database {
 
     pub fn list_chat_messages(&self, conversation_id: &str) -> Result<Vec<ChatMessage>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, conversation_id, role, content, sources_json, actions_json, created_at FROM chat_messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
-        )?;
-        let rows = stmt
-            .query_map(params![conversation_id], |row| {
+            params![conversation_id],
+            |row| {
                 Ok(ChatMessage {
                     id: row.get(0)?,
                     conversation_id: row.get(1)?,
@@ -5597,9 +5526,8 @@ impl Database {
                     actions_json: row.get(5)?,
                     created_at: row.get(6)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     // --- Meeting chat ---
@@ -5622,19 +5550,18 @@ impl Database {
     /// A meeting's Ask Nootle conversation, oldest first.
     pub fn list_meeting_chat(&self, meeting_id: &str) -> Result<Vec<MeetingChatRow>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT role, content, actions_json FROM meeting_chat_messages WHERE meeting_id = ?1 ORDER BY id",
-        )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(MeetingChatRow {
                     role: row.get(0)?,
                     content: row.get(1)?,
                     actions_json: row.get(2)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn clear_meeting_chat(&self, meeting_id: &str) -> Result<()> {
@@ -5670,11 +5597,11 @@ impl Database {
 
     pub fn get_speaker_analytics(&self, meeting_id: &str) -> Result<Vec<SpeakerAnalytics>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT id, meeting_id, speaker_label, talk_time_ms, turn_count, interruption_count, avg_turn_length_ms, longest_monologue_ms FROM meeting_analytics WHERE meeting_id = ?1"
-        )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| {
+        query_vec(
+            &conn,
+            "SELECT id, meeting_id, speaker_label, talk_time_ms, turn_count, interruption_count, avg_turn_length_ms, longest_monologue_ms FROM meeting_analytics WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| {
                 Ok(SpeakerAnalytics {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -5685,9 +5612,8 @@ impl Database {
                     avg_turn_length_ms: row.get(6)?,
                     longest_monologue_ms: row.get(7)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn save_sentiment_segments(
@@ -5713,11 +5639,11 @@ impl Database {
 
     pub fn get_sentiment_segments(&self, meeting_id: &str) -> Result<Vec<SentimentSegment>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
-            "SELECT id, meeting_id, start_ms, end_ms, sentiment, score FROM sentiment_segments WHERE meeting_id = ?1 ORDER BY start_ms"
-        )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| {
+        query_vec(
+            &conn,
+            "SELECT id, meeting_id, start_ms, end_ms, sentiment, score FROM sentiment_segments WHERE meeting_id = ?1 ORDER BY start_ms",
+            params![meeting_id],
+            |row| {
                 Ok(SentimentSegment {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -5726,9 +5652,8 @@ impl Database {
                     sentiment: row.get(4)?,
                     score: row.get(5)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+            },
+        )
     }
 
     pub fn save_engagement(&self, engagement: &MeetingEngagement) -> Result<()> {
@@ -5755,11 +5680,7 @@ impl Database {
                 back_and_forth_ratio: row.get(5)?,
             })
         });
-        match result {
-            Ok(e) => Ok(Some(e)),
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            Err(e) => Err(e.into()),
-        }
+        Ok(result.optional()?)
     }
 
     pub fn create_integration(
@@ -5804,25 +5725,19 @@ impl Database {
                     created_at: row.get(4)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Integration not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Integration not found: {}", id))?;
 
         Ok(integration)
     }
 
     pub fn list_integrations(&self) -> Result<Vec<Integration>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations ORDER BY created_at DESC",
-        )?;
-
-        let integrations = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(Integration {
                     id: row.get(0)?,
                     integration_type: row.get(1)?,
@@ -5830,10 +5745,8 @@ impl Database {
                     credentials_json: row.get(3)?,
                     created_at: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(integrations)
+            },
+        )
     }
 
     pub fn list_integrations_safe(&self) -> Result<Vec<Integration>> {
@@ -5871,12 +5784,7 @@ impl Database {
                     created_at: row.get(4)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Integration not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Integration not found: {}", id))?;
 
         Ok(integration)
     }
@@ -5985,25 +5893,19 @@ impl Database {
                     created_at: row.get(8)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Workflow not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Workflow not found: {}", id))?;
 
         Ok(workflow)
     }
 
     pub fn list_workflows(&self) -> Result<Vec<Workflow>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows ORDER BY created_at DESC",
-        )?;
-
-        let workflows = stmt
-            .query_map([], |row| {
+            [],
+            |row| {
                 Ok(Workflow {
                     id: row.get(0)?,
                     name: row.get(1)?,
@@ -6015,10 +5917,8 @@ impl Database {
                     is_enabled: row.get::<_, i32>(7)? != 0,
                     created_at: row.get(8)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(workflows)
+            },
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -6067,12 +5967,7 @@ impl Database {
                     created_at: row.get(8)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("Workflow not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("Workflow not found: {}", id))?;
 
         Ok(workflow)
     }
@@ -6132,12 +6027,7 @@ impl Database {
                     workflow_icon: row.get(9)?,
                 })
             })
-            .map_err(|e| match e {
-                rusqlite::Error::QueryReturnedNoRows => {
-                    NootleError::Other(format!("WorkflowRun not found: {}", id))
-                }
-                other => NootleError::Database(other),
-            })?;
+            .or_not_found(|| format!("WorkflowRun not found: {}", id))?;
 
         Ok(run)
     }
@@ -6166,16 +6056,15 @@ impl Database {
 
     pub fn list_workflow_runs_for_meeting(&self, meeting_id: &str) -> Result<Vec<WorkflowRun>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT wr.id, wr.meeting_id, wr.workflow_id, wr.status, wr.result_json, wr.error, wr.started_at, wr.completed_at, w.name, w.icon
              FROM workflow_runs wr
              LEFT JOIN workflows w ON w.id = wr.workflow_id
              WHERE wr.meeting_id = ?1
              ORDER BY wr.started_at DESC",
-        )?;
-
-        let runs = stmt
-            .query_map(params![meeting_id], |row| {
+            params![meeting_id],
+            |row| {
                 Ok(WorkflowRun {
                     id: row.get(0)?,
                     meeting_id: row.get(1)?,
@@ -6188,10 +6077,8 @@ impl Database {
                     workflow_name: row.get(8)?,
                     workflow_icon: row.get(9)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(runs)
+            },
+        )
     }
 }
 
