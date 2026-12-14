@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.70.1] - 2026-12-14
+
+### Refactoring
+
+- **core:** Share db query and command error helpers (#320) ([542e396](https://github.com/michellemayes/nootle/commit/542e396af5658c1b17b19dc74a81434dd56b4eab))
+
 ## [0.70.0] - 2026-12-14
 
 ### Features
