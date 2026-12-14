@@ -22,3 +22,26 @@ pub trait LlmProvider: Send + Sync {
     fn available_models(&self) -> Vec<ModelInfo>;
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String>;
 }
+
+impl ModelInfo {
+    /// `provider`'s models, from (id, name) pairs.
+    pub(super) fn list(provider: &str, models: &[(&str, &str)]) -> Vec<Self> {
+        models
+            .iter()
+            .map(|&(id, name)| Self {
+                id: id.into(),
+                name: name.into(),
+                provider: provider.into(),
+            })
+            .collect()
+    }
+}
+
+/// A client for a hosted provider: 10 s to connect, `timeout_secs` a request.
+pub(super) fn client(timeout_secs: u64) -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(10))
+        .timeout(std::time::Duration::from_secs(timeout_secs))
+        .build()
+        .expect("Failed to build HTTP client")
+}

@@ -1,5 +1,4 @@
 use super::types::{ChatMessage, LlmProvider, ModelInfo};
-use std::time::Duration;
 
 pub struct CodexProvider {
     api_key: String,
@@ -8,12 +7,10 @@ pub struct CodexProvider {
 
 impl CodexProvider {
     pub fn new(api_key: String) -> Self {
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
-            .build()
-            .expect("Failed to build HTTP client");
-        Self { api_key, client }
+        Self {
+            api_key,
+            client: super::types::client(120),
+        }
     }
 }
 
@@ -24,18 +21,10 @@ impl LlmProvider for CodexProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "gpt-6.2-sol".into(),
-                name: "GPT-6.2 Sol".into(),
-                provider: "codex".into(),
-            },
-            ModelInfo {
-                id: "gpt-6-luna".into(),
-                name: "GPT-6 Luna".into(),
-                provider: "codex".into(),
-            },
-        ]
+        ModelInfo::list(
+            "codex",
+            &[("gpt-6.2-sol", "GPT-6.2 Sol"), ("gpt-6-luna", "GPT-6 Luna")],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

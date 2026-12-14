@@ -8,7 +8,6 @@
 //! works unchanged. If no region prefix is present we default to `us-east-1`.
 
 use super::types::{ChatMessage, LlmProvider, ModelInfo};
-use std::time::Duration;
 
 pub struct BedrockProvider {
     region: String,
@@ -19,11 +18,7 @@ pub struct BedrockProvider {
 impl BedrockProvider {
     pub fn new(api_key_with_region: String) -> Self {
         let (region, api_key) = parse_region_key(&api_key_with_region);
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(300))
-            .build()
-            .expect("Failed to build HTTP client");
+        let client = super::types::client(300);
         Self {
             region,
             api_key,
@@ -48,23 +43,14 @@ impl LlmProvider for BedrockProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "anthropic.claude-opus-5-5".into(),
-                name: "Claude Opus 5.5 (Bedrock)".into(),
-                provider: "bedrock".into(),
-            },
-            ModelInfo {
-                id: "anthropic.claude-sonnet-5-5".into(),
-                name: "Claude Sonnet 5.5 (Bedrock)".into(),
-                provider: "bedrock".into(),
-            },
-            ModelInfo {
-                id: "anthropic.claude-haiku-5-5".into(),
-                name: "Claude Haiku 5.5 (Bedrock)".into(),
-                provider: "bedrock".into(),
-            },
-        ]
+        ModelInfo::list(
+            "bedrock",
+            &[
+                ("anthropic.claude-opus-5-5", "Claude Opus 5.5 (Bedrock)"),
+                ("anthropic.claude-sonnet-5-5", "Claude Sonnet 5.5 (Bedrock)"),
+                ("anthropic.claude-haiku-5-5", "Claude Haiku 5.5 (Bedrock)"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

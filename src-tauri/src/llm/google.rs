@@ -7,13 +7,10 @@ pub struct GoogleProvider {
 
 impl GoogleProvider {
     pub fn new(api_key: String) -> Self {
-        use std::time::Duration;
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
-            .build()
-            .expect("Failed to build HTTP client");
-        Self { api_key, client }
+        Self {
+            api_key,
+            client: super::types::client(120),
+        }
     }
 }
 
@@ -24,28 +21,15 @@ impl LlmProvider for GoogleProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "gemini-3.8-flash".into(),
-                name: "Gemini 3.8 Flash".into(),
-                provider: "google".into(),
-            },
-            ModelInfo {
-                id: "gemini-4-neon".into(),
-                name: "Gemini 4 Neon".into(),
-                provider: "google".into(),
-            },
-            ModelInfo {
-                id: "gemini-4-carbon".into(),
-                name: "Gemini 4 Carbon".into(),
-                provider: "google".into(),
-            },
-            ModelInfo {
-                id: "gemini-4-argon".into(),
-                name: "Gemini 4 Argon".into(),
-                provider: "google".into(),
-            },
-        ]
+        ModelInfo::list(
+            "google",
+            &[
+                ("gemini-3.8-flash", "Gemini 3.8 Flash"),
+                ("gemini-4-neon", "Gemini 4 Neon"),
+                ("gemini-4-carbon", "Gemini 4 Carbon"),
+                ("gemini-4-argon", "Gemini 4 Argon"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

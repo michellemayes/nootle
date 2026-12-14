@@ -38,25 +38,16 @@ impl LlmProvider for CodexCliProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            // Listed first so auto-extraction picks it. ChatGPT-account Codex
-            // rejects explicit model ids, so let codex use its own default.
-            ModelInfo {
-                id: DEFAULT_MODEL.into(),
-                name: "Codex default (subscription)".into(),
-                provider: "codex-cli".into(),
-            },
-            ModelInfo {
-                id: "gpt-6.2-sol".into(),
-                name: "GPT-6.2 Sol (API key only)".into(),
-                provider: "codex-cli".into(),
-            },
-            ModelInfo {
-                id: "gpt-6-luna".into(),
-                name: "GPT-6 Luna (API key only)".into(),
-                provider: "codex-cli".into(),
-            },
-        ]
+        ModelInfo::list(
+            "codex-cli",
+            &[
+                // Listed first so auto-extraction picks it. ChatGPT-account Codex
+                // rejects explicit model ids, so let codex use its own default.
+                (DEFAULT_MODEL, "Codex default (subscription)"),
+                ("gpt-6.2-sol", "GPT-6.2 Sol (API key only)"),
+                ("gpt-6-luna", "GPT-6 Luna (API key only)"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

@@ -7,13 +7,10 @@ pub struct OpenAiProvider {
 
 impl OpenAiProvider {
     pub fn new(api_key: String) -> Self {
-        use std::time::Duration;
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
-            .build()
-            .expect("Failed to build HTTP client");
-        Self { api_key, client }
+        Self {
+            api_key,
+            client: super::types::client(120),
+        }
     }
 }
 
@@ -24,28 +21,15 @@ impl LlmProvider for OpenAiProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "gpt-6.2-sol".into(),
-                name: "GPT-6.2 Sol".into(),
-                provider: "openai".into(),
-            },
-            ModelInfo {
-                id: "gpt-6.2-astra".into(),
-                name: "GPT-6.2 Astra".into(),
-                provider: "openai".into(),
-            },
-            ModelInfo {
-                id: "gpt-6.1-terra".into(),
-                name: "GPT-6.1 Terra".into(),
-                provider: "openai".into(),
-            },
-            ModelInfo {
-                id: "gpt-6-luna".into(),
-                name: "GPT-6 Luna".into(),
-                provider: "openai".into(),
-            },
-        ]
+        ModelInfo::list(
+            "openai",
+            &[
+                ("gpt-6.2-sol", "GPT-6.2 Sol"),
+                ("gpt-6.2-astra", "GPT-6.2 Astra"),
+                ("gpt-6.1-terra", "GPT-6.1 Terra"),
+                ("gpt-6-luna", "GPT-6 Luna"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {
