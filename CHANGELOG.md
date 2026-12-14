@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.70.3] - 2026-12-14
+
+### Refactoring
+
+- **rust:** Share Linear, workflow and prompt helpers behind CLI and MCP snapshots (#322) ([3b3991a](https://github.com/michellemayes/nootle/commit/3b3991adfa81799b6b52043aaf1a0edc3326d83d))
+
 ## [0.70.2] - 2026-12-14
 
 ### Refactoring
