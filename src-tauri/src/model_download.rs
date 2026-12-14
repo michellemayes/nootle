@@ -53,19 +53,14 @@ pub struct InstalledVariant {
 }
 
 /// Shared download state — holds cancellation token for active download.
+#[derive(Default)]
 pub struct DownloadManager {
     pub(crate) cancel_token: Option<CancellationToken>,
 }
 
-impl Default for DownloadManager {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl DownloadManager {
     pub fn new() -> Self {
-        Self { cancel_token: None }
+        Self::default()
     }
 
     pub fn cancel(&mut self) {
@@ -183,7 +178,6 @@ async fn download_single_file(
     let final_path = model_dir.join(file.local_name);
     let part_path = model_dir.join(format!("{}.part", file.local_name));
 
-    // Check if already downloaded
     if final_path.exists() {
         return Ok(());
     }
@@ -192,14 +186,8 @@ async fn download_single_file(
         std::fs::create_dir_all(parent).map_err(|e| format!("Failed to create model dir: {e}"))?;
     }
 
-    // Resume support: check existing .part file size
-    let existing_bytes = if part_path.exists() {
-        std::fs::metadata(&part_path).map(|m| m.len()).unwrap_or(0)
-    } else {
-        0
-    };
+    let existing_bytes = std::fs::metadata(&part_path).map_or(0, |m| m.len());
 
-    // Build request with optional Range header for resume
     let mut request = client.get(file.url);
     if existing_bytes > 0 {
         request = request.header("Range", format!("bytes={}-", existing_bytes));
@@ -216,7 +204,7 @@ async fn download_single_file(
         .map_err(|e| format!("HTTP request failed: {e}"))?;
     let status_code = response.status().as_u16();
 
-    if !(200..=299).contains(&status_code) && status_code != 206 {
+    if !(200..=299).contains(&status_code) {
         return Err(format!(
             "HTTP {} when downloading {}",
             status_code, file.local_name
@@ -232,7 +220,6 @@ async fn download_single_file(
         );
     }
 
-    // Open file for writing (append if resuming)
     let mut out_file = if existing_bytes > 0 && status_code == 206 {
         tokio::fs::OpenOptions::new()
             .append(true)
@@ -240,7 +227,6 @@ async fn download_single_file(
             .await
             .map_err(|e| format!("Failed to open part file: {e}"))?
     } else {
-        // Start fresh
         tokio::fs::File::create(&part_path)
             .await
             .map_err(|e| format!("Failed to create part file: {e}"))?
@@ -306,7 +292,6 @@ async fn download_single_file(
         ));
     }
 
-    // Atomic rename .part -> final
     std::fs::rename(&part_path, &final_path)
         .map_err(|e| format!("Failed to rename part file: {e}"))?;
 

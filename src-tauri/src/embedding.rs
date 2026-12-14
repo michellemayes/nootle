@@ -167,11 +167,7 @@ fn is_cjk(c: char) -> bool {
 
 impl EmbeddingEngine {
     pub fn model_dir() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Nootle")
-            .join("models")
-            .join(MODEL_DIR_NAME)
+        crate::model_registry::models_root().join(MODEL_DIR_NAME)
     }
 
     pub fn is_available() -> bool {
@@ -230,7 +226,6 @@ impl EmbeddingEngine {
         let n_tokens = dims[1];
         let dim = dims[2];
 
-        // Mean pooling over token dimension
         let data: Vec<f32> = output_data.to_vec();
         let mut pooled = vec![0f32; dim];
         for token_idx in 0..n_tokens {
@@ -243,14 +238,7 @@ impl EmbeddingEngine {
             *p /= n;
         }
 
-        // L2 normalize
-        let norm: f32 = pooled.iter().map(|x| x * x).sum::<f32>().sqrt();
-        if norm > 0.0 {
-            for p in &mut pooled {
-                *p /= norm;
-            }
-        }
-
+        crate::diarization::normalize(&mut pooled);
         Ok(pooled)
     }
 

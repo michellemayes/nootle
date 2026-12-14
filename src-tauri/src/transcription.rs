@@ -239,14 +239,12 @@ impl Parakeet {
             })
             .collect();
 
-        // Find the blank token index ("<blk>" in Parakeet TDT vocab)
         let blank_idx = vocab
             .iter()
             .position(|t| t == "<blk>")
             .ok_or_else(|| anyhow!("Vocab does not contain <blk> blank token"))?;
         let vocab_size = vocab.len();
 
-        // Extract LSTM state dimensions from decoder input metadata
         let state1_dims = extract_state_dims(&decoder, "input_states_1")?;
         let state2_dims = extract_state_dims(&decoder, "input_states_2")?;
 
@@ -299,7 +297,6 @@ impl Parakeet {
             return Array2::zeros((N_MELS, 1));
         };
 
-        // Precompute Hann window
         let hann: Vec<f32> = (0..WIN_LENGTH)
             .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f32 / WIN_LENGTH as f32).cos()))
             .collect();
@@ -322,7 +319,6 @@ impl Parakeet {
                 }
             }
 
-            // 3. FFT
             fft.process(&mut fft_buf);
 
             // 4. Power spectrum: |FFT[k]|^2 / N_FFT
@@ -436,7 +432,6 @@ impl Parakeet {
             }
         }
 
-        // Get encoded length (clamp to actual tensor size)
         let (_, enc_len_data) = encoder_outputs[1]
             .try_extract_tensor::<i64>()
             .context("Failed to extract encoded lengths")?;
@@ -458,7 +453,6 @@ impl Parakeet {
             let frame_data: Vec<f32> = enc_flat[frame_start..frame_start + d_model].to_vec();
             let encoder_frame = Tensor::from_array(([1, d_model, 1], frame_data))?;
 
-            // Previous token (or blank if nothing emitted yet)
             let prev_token = emissions.last().map_or(self.blank_idx, |e| e.token) as i32;
             let targets = Tensor::from_array(([1_usize, 1], vec![prev_token]))?;
             let target_length = Tensor::from_array(([1_usize], vec![1_i32]))?;

@@ -9,17 +9,7 @@ const CHAT_TIMEOUT: Duration = Duration::from_secs(300);
 
 pub struct CodexCliProvider;
 
-impl Default for CodexCliProvider {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl CodexCliProvider {
-    pub fn new() -> Self {
-        Self
-    }
-
     pub fn is_available() -> bool {
         std::process::Command::new(CODEX_BIN)
             .arg("--version")
