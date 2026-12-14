@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Refactoring
+
+- **site:** Share the hero glow and screenshot-harness mocks (#324) ([fb9426f](https://github.com/michellemayes/nootle/commit/fb9426fdb304122acd9274cd196c9ae3935bf490))
+
+## [0.70.4] - 2026-12-14
+
+### Refactoring
+
+- **engine:** Share provider, transcription and model-path helpers; drop dead code (#323) ([20a2d34](https://github.com/michellemayes/nootle/commit/20a2d3486998e6f2414697f7ae7cd56a9b07c3d4))
+
 ## [0.70.3] - 2026-12-14
 
 ### Refactoring
