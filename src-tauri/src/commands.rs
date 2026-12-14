@@ -723,7 +723,6 @@ pub async fn start_recording(
 
     session.start();
 
-    // Spawn audio capture loop on a dedicated thread
     {
         let is_active = session.is_active_flag();
         let is_paused = session.is_paused_flag();
@@ -738,7 +737,6 @@ pub async fn start_recording(
         session.set_capture_handle(handle);
     }
 
-    // Spawn live transcription pipeline if models are available
     if let Some(audio_rx) = session.take_audio_rx() {
         tokio::spawn(run_transcription_pipeline(
             app.clone(),
@@ -827,7 +825,6 @@ async fn auto_title(
     if full_text.trim().is_empty() {
         return;
     }
-    // Take up to ~500 chars of transcript for the LLM to summarize
     let snippet = truncate_at_word_boundary(&full_text, 500, "");
 
     let llm = llm_state.read().await;
@@ -1432,13 +1429,11 @@ pub async fn stop_recording(
         }
     }
 
-    // Finalize meeting with end time and audio path
     let end_time = chrono::Utc::now().to_rfc3339();
     db.finalize_meeting(&meeting_id, &end_time, Some(&audio_path), "transcribing")
         .map_err(|e| e.to_string())?;
     let _ = app.emit(RECORDING_CHANGED, ());
 
-    // Return the updated meeting
     db.get_meeting(&meeting_id).map_err(|e| e.to_string())
 }
 
@@ -1861,7 +1856,6 @@ pub async fn store_api_key(
         return Ok(());
     }
 
-    // Hot-reload: register the provider in the LLM registry
     let mut registry = llm.write().await;
     registry.unregister(&provider);
     if let Some(new_provider) = crate::llm::provider_for_key(&provider, key) {
@@ -1891,7 +1885,6 @@ pub async fn delete_api_key(
         return Ok(());
     }
 
-    // Hot-reload: remove the provider from the LLM registry
     let mut registry = llm.write().await;
     registry.unregister(&provider);
 
@@ -2356,6 +2349,45 @@ pub async fn list_linear_projects(
         .await
 }
 
+/// Asks the model for a ticket's title and description as JSON; whatever the
+/// reply leaves out comes from `fallback`.
+async fn draft_linear_ticket(
+    llm: &LlmState,
+    provider: &str,
+    model: &str,
+    system: &str,
+    user: String,
+    fallback: (&str, &str),
+) -> Result<(String, String)> {
+    let llm_registry = llm.read().await;
+    let llm_provider = llm_registry
+        .get_provider(provider)
+        .ok_or_else(|| format!("Provider '{}' not found", provider))?;
+    let messages = vec![
+        ChatMessage {
+            role: "system".into(),
+            content: system.into(),
+        },
+        ChatMessage {
+            role: "user".into(),
+            content: user,
+        },
+    ];
+    let llm_response = llm_provider.chat(messages, model).await?;
+    let json = serde_json::from_str::<serde_json::Value>(crate::extraction::strip_code_fences_pub(
+        &llm_response,
+    ))
+    .ok();
+    let field = |key: &str, fallback: &str| {
+        json.as_ref()
+            .and_then(|json| json.get(key))
+            .and_then(|v| v.as_str())
+            .unwrap_or(fallback)
+            .to_string()
+    };
+    Ok((field("title", fallback.0), field("description", fallback.1)))
+}
+
 #[tauri::command]
 pub async fn create_linear_ticket(
     db: State<'_, DbState>,
@@ -2366,47 +2398,17 @@ pub async fn create_linear_ticket(
     provider: String,
     model: String,
 ) -> Result<crate::db::LinearTicket> {
-    // Fetch summary from DB
     let summary = db.get_summary(&summary_id)?;
     let meeting = db.get_meeting(&summary.meeting_id)?;
-
-    // Use LLM to generate ticket title and description
-    let llm_registry = llm.read().await;
-    let llm_provider = llm_registry
-        .get_provider(&provider)
-        .ok_or_else(|| format!("Provider '{}' not found", provider))?;
-
-    let messages = vec![
-        crate::llm::ChatMessage {
-            role: "system".into(),
-            content: "You are a helpful assistant that creates Linear tickets from meeting summaries. Return valid JSON with exactly two fields: \"title\" (concise, under 80 characters) and \"description\" (markdown-formatted, structured with sections as appropriate). Return ONLY the JSON object, no other text.".into(),
-        },
-        crate::llm::ChatMessage {
-            role: "user".into(),
-            content: format!("Meeting: {}\n\nSummary:\n{}", meeting.title, summary.content),
-        },
-    ];
-
-    let llm_response = llm_provider.chat(messages, &model).await?;
-
-    // Parse LLM response, fallback to raw content
-    let cleaned = crate::extraction::strip_code_fences_pub(&llm_response);
-    let (title, description) = match serde_json::from_str::<serde_json::Value>(cleaned) {
-        Ok(json) => {
-            let title = json
-                .get("title")
-                .and_then(|v| v.as_str())
-                .unwrap_or(&meeting.title)
-                .to_string();
-            let desc = json
-                .get("description")
-                .and_then(|v| v.as_str())
-                .unwrap_or(&summary.content)
-                .to_string();
-            (title, desc)
-        }
-        Err(_) => (meeting.title.clone(), summary.content.clone()),
-    };
+    let (title, description) = draft_linear_ticket(
+        &llm,
+        &provider,
+        &model,
+        "You are a helpful assistant that creates Linear tickets from meeting summaries. Return valid JSON with exactly two fields: \"title\" (concise, under 80 characters) and \"description\" (markdown-formatted, structured with sections as appropriate). Return ONLY the JSON object, no other text.",
+        format!("Meeting: {}\n\nSummary:\n{}", meeting.title, summary.content),
+        (&meeting.title, &summary.content),
+    )
+    .await?;
 
     crate::llm::ensure_may_send_to_integrations(&db)?;
     let issue = crate::linear::Linear::connected(&db)
@@ -2445,50 +2447,22 @@ pub async fn create_ticket_from_action_item(
     }
 
     let meeting_title = item.meeting_title.as_deref().unwrap_or("Meeting");
-
-    // Use LLM to generate ticket title and description
-    let llm_registry = llm.read().await;
-    let llm_provider = llm_registry
-        .get_provider(&provider)
-        .ok_or_else(|| format!("Provider '{}' not found", provider))?;
-
-    let messages = vec![
-        crate::llm::ChatMessage {
-            role: "system".into(),
-            content: "You are a helpful assistant that creates Linear tickets from meeting action items. Return valid JSON with exactly two fields: \"title\" (concise, under 80 characters) and \"description\" (markdown-formatted with context). Return ONLY the JSON object, no other text.".into(),
-        },
-        crate::llm::ChatMessage {
-            role: "user".into(),
-            content: format!(
-                "Meeting: {}\n\nAction Item: {}\nAssignee: {}\nDue Date: {}\nContext: {}",
-                meeting_title,
-                item.content,
-                item.assignee.as_deref().unwrap_or("Unassigned"),
-                item.due_date.as_deref().unwrap_or("None"),
-                item.context.as_deref().unwrap_or("None"),
-            ),
-        },
-    ];
-
-    let llm_response = llm_provider.chat(messages, &model).await?;
-
-    let cleaned = crate::extraction::strip_code_fences_pub(&llm_response);
-    let (title, description) = match serde_json::from_str::<serde_json::Value>(cleaned) {
-        Ok(json) => {
-            let title = json
-                .get("title")
-                .and_then(|v| v.as_str())
-                .unwrap_or(&item.content)
-                .to_string();
-            let desc = json
-                .get("description")
-                .and_then(|v| v.as_str())
-                .unwrap_or(&item.content)
-                .to_string();
-            (title, desc)
-        }
-        Err(_) => (item.content.clone(), item.content.clone()),
-    };
+    let (title, description) = draft_linear_ticket(
+        &llm,
+        &provider,
+        &model,
+        "You are a helpful assistant that creates Linear tickets from meeting action items. Return valid JSON with exactly two fields: \"title\" (concise, under 80 characters) and \"description\" (markdown-formatted with context). Return ONLY the JSON object, no other text.",
+        format!(
+            "Meeting: {}\n\nAction Item: {}\nAssignee: {}\nDue Date: {}\nContext: {}",
+            meeting_title,
+            item.content,
+            item.assignee.as_deref().unwrap_or("Unassigned"),
+            item.due_date.as_deref().unwrap_or("None"),
+            item.context.as_deref().unwrap_or("None"),
+        ),
+        (&item.content, &item.content),
+    )
+    .await?;
 
     crate::llm::ensure_may_send_to_integrations(&db)?;
     let issue = crate::linear::Linear::connected(&db)
@@ -2502,7 +2476,6 @@ pub async fn create_ticket_from_action_item(
         )
         .await?;
 
-    // Update the action item with the ticket ID
     db.set_action_item_linear_ticket(&action_item_id, &issue.identifier)?;
 
     Ok(serde_json::json!({

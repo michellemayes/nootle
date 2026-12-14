@@ -403,7 +403,6 @@ pub fn run() {
 
             let db_for_detection = app.state::<Arc<db::Database>>().inner().clone();
 
-            // Spawn polling task for meeting detection
             tauri::async_runtime::spawn(async move {
                 let mut detector = MeetingDetector::default();
                 loop {
