@@ -2,16 +2,17 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { ChatComposer, ChatMessage, ChatThinking } from "@/components/ChatMessage";
+import { ChatComposer, ChatMessage, ChatThinking, NewChatButton } from "@/components/ChatMessage";
 import { Select } from "@/components/ui/select";
 import { SuggestedPrompts, LIBRARY_PROMPTS } from "@/components/SuggestedPrompts";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Separator } from "@/components/ui/separator";
 import { useGlobalChat } from "@/hooks/useGlobalChat";
+import { useChatComposer } from "@/hooks/useChatComposer";
 import { useLabels } from "@/hooks/useLabels";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
-import { X, GripHorizontal, RotateCcw } from "lucide-react";
+import { X, GripHorizontal } from "lucide-react";
 import { SourceCitation } from "@/components/SourceCitation";
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { SectionHeading } from "@/components/SectionHeading";
@@ -37,6 +38,7 @@ export function GlobalChatPanel() {
     loading,
     error,
     sendMessage,
+    stop,
     clearMessages,
     setFilters,
     embeddingStatus,
@@ -50,7 +52,6 @@ export function GlobalChatPanel() {
   const onChatPage = location.pathname === "/chat";
   const { isCompact } = useCompactMode();
 
-  const [input, setInput] = useState("");
   const [selectedLabel, setSelectedLabel] = useState(""); // "" = all
   const [selectedDatePreset, setSelectedDatePreset] = useState(3); // "All time"
   const [embedding, setEmbedding] = useState(false);
@@ -89,11 +90,13 @@ export function GlobalChatPanel() {
   const dragStartRef = useRef({ x: 0, y: 0, right: 0, bottom: 0 });
 
 
-  const handleSend = async (msg = input) => {
-    if (!msg.trim() || !selectedProvider || !selectedModel) return;
-    setInput("");
-    await sendMessage(msg, selectedProvider, selectedModel);
-  };
+  const composer = useChatComposer({
+    send: async (text) => {
+      if (!selectedProvider || !selectedModel) return;
+      return sendMessage(text, selectedProvider, selectedModel);
+    },
+    stop,
+  });
 
   const dateFrom = (presetIdx: number) => {
     const preset = DATE_PRESETS[presetIdx];
@@ -104,11 +107,13 @@ export function GlobalChatPanel() {
 
   const handleDatePresetChange = (idx: number) => {
     setSelectedDatePreset(idx);
+    composer.clearQueue();
     setFilters(selectedLabel ? [selectedLabel] : [], dateFrom(idx), null);
   };
 
   const handleLabelChange = (labelId: string) => {
     setSelectedLabel(labelId);
+    composer.clearQueue();
     setFilters(labelId ? [labelId] : [], dateFrom(selectedDatePreset), null);
   };
 
@@ -190,9 +195,12 @@ export function GlobalChatPanel() {
             </div>
             <div className="flex items-center gap-1" onMouseDown={(e) => e.stopPropagation()}>
               {messages.length > 0 && (
-                <Button variant="ghost" size="icon-sm" onClick={clearMessages} title="Clear conversation">
-                  <RotateCcw />
-                </Button>
+                <NewChatButton
+                  onClick={() => {
+                    clearMessages();
+                    composer.clearQueue();
+                  }}
+                />
               )}
               <Button variant="ghost" size="icon-sm" onClick={() => setOpen(false)} title="Close (⌘J)">
                 <X />
@@ -257,8 +265,8 @@ export function GlobalChatPanel() {
                 <SuggestedPrompts
                   intro="Ask a question across all of your meetings."
                   prompts={LIBRARY_PROMPTS}
-                  onPick={(prompt) => handleSend(prompt)}
-                  disabled={loading}
+                  onPick={(prompt) => composer.submit(prompt)}
+                  disabled={composer.busy}
                 />
               )}
 
@@ -302,11 +310,9 @@ export function GlobalChatPanel() {
 
           <ChatComposer
             className="p-3"
+            composer={composer}
             placeholder="Ask about your meetings and documents…"
-            value={input}
-            onChange={setInput}
-            onSend={() => handleSend()}
-            disabled={loading || !!modelNotReady}
+            disabled={!!modelNotReady}
           />
 
         </motion.div>

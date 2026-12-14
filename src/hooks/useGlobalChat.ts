@@ -6,6 +6,7 @@ import type {
   GlobalChatResponse,
   EmbeddingStatus,
 } from "@/types";
+import { chatRun, isStopped, STOPPED } from "@/hooks/useChatComposer";
 
 export function useGlobalChat() {
   const [messages, setMessages] = useState<GlobalChatMessage[]>([]);
@@ -18,6 +19,7 @@ export function useGlobalChat() {
     useState<EmbeddingStatus | null>(null);
   const conversationIdRef = useRef<string | null>(null);
   const pendingConversationRef = useRef<Promise<string> | null>(null);
+  const runRef = useRef<ReturnType<typeof chatRun> | null>(null);
 
   const refreshEmbeddingStatus = useCallback(async () => {
     try {
@@ -37,6 +39,8 @@ export function useGlobalChat() {
       setMessages((prev) => [...prev, userMsg]);
       setLoading(true);
       setError(null);
+      const run = chatRun();
+      runRef.current = run;
 
       try {
         if (!conversationIdRef.current) {
@@ -60,6 +64,7 @@ export function useGlobalChat() {
           labelIds,
           dateFrom,
           dateTo,
+          runId: run.runId,
         });
 
         const assistantMsg: GlobalChatMessage = {
@@ -71,14 +76,21 @@ export function useGlobalChat() {
         setMessages((prev) => [...prev, assistantMsg]);
         return result;
       } catch (err) {
+        if (isStopped(err)) {
+          setMessages((prev) => prev.filter((m) => m !== userMsg));
+          return STOPPED;
+        }
         setError(String(err));
         return null;
       } finally {
+        if (runRef.current === run) runRef.current = null;
         setLoading(false);
       }
     },
     [labelIds, dateFrom, dateTo],
   );
+
+  const stop = useCallback(() => runRef.current?.stop(), []);
 
   const clearMessages = useCallback(() => {
     conversationIdRef.current = null;
@@ -112,6 +124,7 @@ export function useGlobalChat() {
     loading,
     error,
     sendMessage,
+    stop,
     clearMessages,
     setFilters,
     embeddingStatus,

@@ -291,7 +291,7 @@ pub async fn chat(
         .map(ChatTurn::for_model)
         .collect();
     let messages = ops::prompt_with_history(system, history, user_message);
-    let raw = provider.chat(messages, model).await?;
+    let raw = crate::chat_stop::until_stopped(provider.chat(messages, model)).await?;
 
     let (reply, requested) = split_actions(&raw);
     let mut out = MeetingChatReply {

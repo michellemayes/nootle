@@ -7,6 +7,7 @@ pub mod brief;
 pub mod brief_popup;
 pub mod calendar;
 pub mod call_names;
+pub mod chat_stop;
 pub mod chunking;
 pub mod cloud_transcription;
 pub mod coach;
@@ -318,6 +319,7 @@ pub fn run() {
         .manage(embedding_state)
         .manage(SentimentJobsState::default())
         .manage(SummaryJobsState::default())
+        .manage(chat_stop::ChatRuns::default())
         .manage(connectors::SignInState::default())
         .manage(meeting_popup::PopupState::default())
         .manage(menu_bar::MenuBarState::default())
@@ -520,6 +522,7 @@ pub fn run() {
             commands::cancel_summary,
             commands::get_summary_job,
             commands::chat_with_meeting,
+            commands::stop_chat,
             commands::get_meeting_chat,
             commands::clear_meeting_chat,
             commands::restore_meeting_chat,

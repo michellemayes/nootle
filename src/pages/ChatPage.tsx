@@ -10,6 +10,7 @@ import { SuggestedPrompts, LIBRARY_PROMPTS } from "@/components/SuggestedPrompts
 import { EmptyState } from "@/components/EmptyState";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { ChatComposer, ChatMessage, ChatThinking } from "@/components/ChatMessage";
+import { chatRun, isStopped, STOPPED, useChatComposer } from "@/hooks/useChatComposer";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { Toolbar } from "@/components/Toolbar";
 import { useChatConversations, useChatMessages } from "@/hooks/useChatHistory";
@@ -52,7 +53,6 @@ export function ChatPage() {
 
   const [editingTitleId, setEditingTitleId] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState("");
-  const [input, setInput] = useState("");
   // Shown optimistically until the stored copy arrives with the reply.
   const [pending, setPending] = useState<{ conversationId: string; text: string } | null>(null);
   const loading = pending !== null;
@@ -114,11 +114,13 @@ export function ChatPage() {
     setEditingTitleId(null);
   };
 
-  const handleSend = async (text = input, conversationId = activeId) => {
+  const runRef = useRef<ReturnType<typeof chatRun> | null>(null);
+  const handleSend = async (text: string, conversationId = activeId) => {
     if (!text.trim() || !selectedProvider || !selectedModel || !conversationId) return;
-    setInput("");
     setPending({ conversationId, text });
     setSendError(null);
+    const run = chatRun();
+    runRef.current = run;
     try {
       await invoke<GlobalChatResponse>("send_chat_message", {
         conversationId,
@@ -130,17 +132,27 @@ export function ChatPage() {
         dateTo: getDateTo(),
         scope,
         tags: selectedTag ? [selectedTag] : [],
+        runId: run.runId,
       });
       await Promise.all([refreshMessages(), refreshConvos()]);
     } catch (err) {
+      if (isStopped(err)) return STOPPED;
       setSendError(String(err));
       // The backend stores the user message before asking the model, so a
       // refresh picks it up even when the reply failed.
       await refreshMessages();
     } finally {
+      if (runRef.current === run) runRef.current = null;
       setPending(null);
     }
   };
+
+  const composer = useChatComposer({
+    send: handleSend,
+    busy: loading,
+    stop: () => runRef.current?.stop(),
+    scope: activeId,
+  });
 
   // A question handed over from the command palette opens a fresh
   // conversation and asks it straight away (or waits for a model to be picked).
@@ -156,7 +168,7 @@ export function ChatPage() {
     createConversation().then((conv) => {
       setActiveId(conv.id);
       if (selectedProvider && selectedModel) handleSend(prompt, conv.id);
-      else setInput(prompt);
+      else composer.setInput(prompt);
     });
   }, [location.state]);
 
@@ -167,7 +179,7 @@ export function ChatPage() {
       title="Chat"
       actions={
         <Button size="sm" onClick={handleNewConversation}>
-          <Plus /> New conversation
+          <Plus /> New chat
         </Button>
       }
     />
@@ -347,8 +359,8 @@ export function ChatPage() {
                   <SuggestedPrompts
                     intro="Ask a question across your meetings and documents."
                     prompts={LIBRARY_PROMPTS}
-                    onPick={(prompt) => handleSend(prompt)}
-                    disabled={loading || !selectedProvider || !selectedModel}
+                    onPick={(prompt) => composer.submit(prompt)}
+                    disabled={composer.busy || !selectedProvider || !selectedModel}
                   />
                 </div>
               )}
@@ -394,13 +406,7 @@ export function ChatPage() {
                   Choose a model in the sidebar to start chatting. Add API keys in Settings.
                 </p>
               ) : (
-                <ChatComposer
-                  placeholder="Ask about your meetings and documents…"
-                  value={input}
-                  onChange={setInput}
-                  onSend={() => handleSend()}
-                  disabled={loading}
-                />
+                <ChatComposer composer={composer} placeholder="Ask about your meetings and documents…" />
               )}
             </div>
           </>
