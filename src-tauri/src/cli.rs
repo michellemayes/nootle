@@ -38,10 +38,10 @@ enum Commands {
         /// Search query
         query: String,
         /// Only meetings with this label (ID or name); repeatable
-        #[arg(long = "label")]
+        #[arg(long = "label", value_name = "LABEL")]
         labels: Vec<String>,
         /// Leave out meetings with this label (ID or name); repeatable
-        #[arg(long = "exclude-label")]
+        #[arg(long = "exclude-label", value_name = "LABEL")]
         exclude_labels: Vec<String>,
     },
     /// Ask a question answered from all meetings' transcripts (LLM)
@@ -207,10 +207,10 @@ struct LlmArgs {
 #[derive(clap::Args)]
 struct AskFilterArgs {
     /// Only search meetings with this label (ID or name); repeatable
-    #[arg(long = "label")]
+    #[arg(long = "label", value_name = "LABEL")]
     labels: Vec<String>,
     /// Leave out meetings with this label (ID or name); repeatable
-    #[arg(long = "exclude-label")]
+    #[arg(long = "exclude-label", value_name = "LABEL")]
     exclude_labels: Vec<String>,
     /// Only search meetings on or after this date (YYYY-MM-DD)
     #[arg(long)]
@@ -240,10 +240,10 @@ enum MeetingsAction {
         #[arg(long)]
         archived: bool,
         /// Only meetings with this label (ID or name); repeatable
-        #[arg(long = "label")]
+        #[arg(long = "label", value_name = "LABEL")]
         labels: Vec<String>,
         /// Leave out meetings with this label (ID or name); repeatable
-        #[arg(long = "exclude-label")]
+        #[arg(long = "exclude-label", value_name = "LABEL")]
         exclude_labels: Vec<String>,
     },
     /// Get a meeting by ID

@@ -98,10 +98,10 @@ Options:
       --pretty
           Pretty-print output for human readability
 
-      --label <LABELS>
+      --label <LABEL>
           Only meetings with this label (ID or name); repeatable
 
-      --exclude-label <EXCLUDE_LABELS>
+      --exclude-label <LABEL>
           Leave out meetings with this label (ID or name); repeatable
 
   -h, --help
@@ -675,10 +675,10 @@ Arguments:
           Search query
 
 Options:
-      --label <LABELS>
+      --label <LABEL>
           Only meetings with this label (ID or name); repeatable
 
-      --exclude-label <EXCLUDE_LABELS>
+      --exclude-label <LABEL>
           Leave out meetings with this label (ID or name); repeatable
 
       --pretty
@@ -697,10 +697,10 @@ Arguments:
           
 
 Options:
-      --label <LABELS>
+      --label <LABEL>
           Only search meetings with this label (ID or name); repeatable
 
-      --exclude-label <EXCLUDE_LABELS>
+      --exclude-label <LABEL>
           Leave out meetings with this label (ID or name); repeatable
 
       --pretty
@@ -2862,10 +2862,10 @@ Arguments:
           
 
 Options:
-      --label <LABELS>
+      --label <LABEL>
           Only search meetings with this label (ID or name); repeatable
 
-      --exclude-label <EXCLUDE_LABELS>
+      --exclude-label <LABEL>
           Leave out meetings with this label (ID or name); repeatable
 
       --pretty
