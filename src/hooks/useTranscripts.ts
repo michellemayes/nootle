@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { TranscriptSegment } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** Append segments not already in `base`, keeping `base` if nothing is new. */
 export function mergeSegments(
@@ -40,21 +41,19 @@ export function useTranscript(meetingId: string) {
   // Segments still being transcribed stream in live: a recording that just
   // stopped, or an imported file.
   useEffect(() => {
-    const unlisten = listen<TranscriptSegment[]>("transcript-update", (event) => {
+    return unlistenAll(listen<TranscriptSegment[]>("transcript-update", (event) => {
       const incoming = event.payload.filter((seg) => seg.meeting_id === meetingId);
       if (incoming.length === 0) return;
       setSegments((prev) => mergeSegments(prev, incoming));
-    });
-    return () => { unlisten.then((fn) => fn()); };
+    }));
   }, [meetingId]);
 
   // The post-meeting speaker pass relabelled lines, or an interrupted
   // meeting is being transcribed again from its recording.
   useEffect(() => {
-    const unlisten = listen<string>("transcript-replaced", (event) => {
+    return unlistenAll(listen<string>("transcript-replaced", (event) => {
       if (event.payload === meetingId) refresh();
-    });
-    return () => { unlisten.then((fn) => fn()); };
+    }));
   }, [meetingId, refresh]);
 
   /** Rename (or, onto an existing name, merge) a speaker across the meeting. */

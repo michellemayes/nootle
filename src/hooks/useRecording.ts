@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Meeting, RecordingStatus } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export const checkIsRecording = () => invoke<boolean>("is_recording").catch(() => false);
 
@@ -20,7 +21,7 @@ export function useRecording() {
   // Follow pauses and stops made outside this view.
   useEffect(() => {
     if (!isRecording) return;
-    const unlisten = listen("recording-changed", async () => {
+    return unlistenAll(listen("recording-changed", async () => {
       const status = await invoke<RecordingStatus | null>("recording_status").catch(() => null);
       if (status) {
         setIsPaused(status.paused);
@@ -30,10 +31,7 @@ export function useRecording() {
         setIsPaused(false);
         setStoppedElsewhere(true);
       }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [isRecording]);
 
   useEffect(() => {
@@ -136,10 +134,7 @@ export function useIsRecording() {
   }, [pathname]);
   // Recordings also start and stop from the menu bar.
   useEffect(() => {
-    const unlisten = listen("recording-changed", () => checkIsRecording().then(setRecording));
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen("recording-changed", () => checkIsRecording().then(setRecording)));
   }, []);
   return recording;
 }

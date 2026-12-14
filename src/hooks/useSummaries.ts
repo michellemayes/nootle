@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Summary, SummaryJob } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export function useSummaries(meetingId: string) {
   const [summaries, setSummaries] = useState<Summary[]>([]);
@@ -30,12 +31,11 @@ export function useSummaries(meetingId: string) {
   }, [refresh]);
 
   useEffect(() => {
-    const unlisten = listen<string>("summaries-updated", (event) => {
+    return unlistenAll(listen<string>("summaries-updated", (event) => {
       if (event.payload === meetingId) {
         refresh();
       }
-    });
-    return () => { unlisten.then((f) => f()); };
+    }));
   }, [meetingId, refresh]);
 
   useEffect(() => {
@@ -44,12 +44,14 @@ export function useSummaries(meetingId: string) {
     invoke<SummaryJob | null>("get_summary_job", { meetingId })
       .catch(() => null)
       .then((j) => live && setJob(j ?? { running: false, error: null }));
-    const unlisten = listen<SummaryJob>("summary-job", (event) => {
-      if (event.payload.meeting_id === meetingId) setJob(event.payload);
-    });
+    const unlisten = unlistenAll(
+      listen<SummaryJob>("summary-job", (event) => {
+        if (event.payload.meeting_id === meetingId) setJob(event.payload);
+      }),
+    );
     return () => {
       live = false;
-      unlisten.then((f) => f());
+      unlisten();
     };
   }, [meetingId]);
 

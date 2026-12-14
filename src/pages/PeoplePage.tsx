@@ -22,6 +22,7 @@ import { ProGate } from "@/components/ProGate";
 import { usePlan } from "@/hooks/usePlan";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
 import { SectionHeading } from "@/components/SectionHeading";
+import { unlistenAll } from "@/lib/events";
 
 interface Person {
   name: string;
@@ -80,8 +81,7 @@ export function PeoplePage() {
   useEffect(() => {
     refreshPeople();
     // Speaker names change with every analysed or renamed meeting.
-    const unlisteners = [PEOPLE_CHANGED, "analytics-ready"].map((event) => listen(event, refreshPeople));
-    return () => unlisteners.forEach((u) => u.then((fn) => fn()));
+    return unlistenAll(...[PEOPLE_CHANGED, "analytics-ready"].map((event) => listen(event, refreshPeople)));
   }, [refreshPeople]);
 
   useEffect(() => {

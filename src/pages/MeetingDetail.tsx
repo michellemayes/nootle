@@ -125,6 +125,7 @@ import {
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { useWorkflows, useWorkflowRuns } from "@/hooks/useWorkflows";
 import { SectionHeading } from "@/components/SectionHeading";
+import { unlistenAll } from "@/lib/events";
 
 function parseResultMessage(json: string | null): string | null {
   if (!json) return null;
@@ -1232,12 +1233,9 @@ export function MeetingDetail() {
     const load = () => getMeetingLabels(id).then(setMeetingLabels).catch(() => {});
     load();
     // Ask Nootle can tag the meeting.
-    const unlisten = listen<string>("labels-updated", (event) => {
+    return unlistenAll(listen<string>("labels-updated", (event) => {
       if (event.payload === id) load();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [id, getMeetingLabels]);
 
   const handleAddMeetingLabel = useCallback(async (meetingId: string, labelId: string) => {

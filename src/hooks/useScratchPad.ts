@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ScratchNote } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export function useScratchPad(meetingId: string | null) {
   const [notes, setNotes] = useState<ScratchNote[]>([]);
@@ -34,12 +35,9 @@ export function useScratchPad(meetingId: string | null) {
 
   // Notes can also be added from the menu bar.
   useEffect(() => {
-    const unlisten = listen<string>("scratch-notes-changed", (event) => {
+    return unlistenAll(listen<string>("scratch-notes-changed", (event) => {
       if (event.payload === meetingId) refresh();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [meetingId, refresh]);
 
   const addNote = useCallback(

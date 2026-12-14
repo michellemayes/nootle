@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { unlistenAll } from "@/lib/events";
 
 export interface ModelFile {
   local_name: string;
@@ -96,18 +97,15 @@ export function useModelDownload() {
   }, [refresh]);
 
   useEffect(() => {
-    const unlistenPromise = listen<DownloadProgress>("model-download-progress", (event) => {
-      setProgress(event.payload);
-
-      if (event.payload.state === "complete") {
-        refresh();
-        setTimeout(() => setProgress(null), 1500);
-      }
-    });
-
-    return () => {
-      unlistenPromise.then((fn) => fn());
-    };
+    return unlistenAll(
+      listen<DownloadProgress>("model-download-progress", (event) => {
+        setProgress(event.payload);
+        if (event.payload.state === "complete") {
+          refresh();
+          setTimeout(() => setProgress(null), 1500);
+        }
+      }),
+    );
   }, [refresh]);
 
   const downloadModel = useCallback(

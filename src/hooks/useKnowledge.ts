@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { KnowledgeSource } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** The knowledge base's sources and tags, kept current as indexing runs. */
 export function useKnowledge() {
@@ -23,10 +24,7 @@ export function useKnowledge() {
 
   useEffect(() => {
     refresh();
-    const unlisten = listen("knowledge-updated", () => refresh());
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen("knowledge-updated", () => refresh()));
   }, [refresh]);
 
   const addSource = useCallback(

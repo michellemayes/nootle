@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { unlistenAll } from "@/lib/events";
 
 interface SpeakerAnalytics {
   id: string;
@@ -71,14 +72,11 @@ export function useAnalytics(meetingId: string) {
   }, [fetchAnalytics]);
 
   useEffect(() => {
-    const unlisten = listen<string>("analytics-ready", (event) => {
+    return unlistenAll(listen<string>("analytics-ready", (event) => {
       if (event.payload === meetingId) {
         fetchAnalytics(true);
       }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [meetingId, fetchAnalytics]);
 
   const computeAnalytics = useCallback(async () => {

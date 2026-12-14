@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { announceProvidersChanged } from "@/hooks/useLLM";
+import { unlistenAll } from "@/lib/events";
 
 /** An OpenAI-compatible endpoint: `chat` for summaries and Ask, `transcription` for transcripts. */
 export type EndpointKind = "chat" | "transcription";
@@ -70,12 +71,9 @@ export function useCloudTranscriptionFailures(onFail: (meetingId: string, error:
   const handler = useRef(onFail);
   handler.current = onFail;
   useEffect(() => {
-    const unlisten = listen<{ meeting_id: string; error: string }>(
+    return unlistenAll(listen<{ meeting_id: string; error: string }>(
       "cloud-transcription-failed",
       (e) => handler.current(e.payload.meeting_id, e.payload.error),
-    );
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    ));
   }, []);
 }

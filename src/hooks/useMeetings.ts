@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Meeting } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 // Last result per query, so returning to the library paints instantly while
 // a fresh copy loads in the background.
@@ -45,32 +46,30 @@ export function useMeetings(search?: string, includeArchived?: boolean) {
   // The payload is the updated row, so patch it in; a search can change
   // which rows match, so only then refetch.
   useEffect(() => {
-    const unlisten = listen<Meeting>("meeting-updated", (event) => {
-      const updated = event.payload;
-      if (search) {
-        refresh();
-        return;
-      }
-      setMeetings((prev) => {
-        if (!prev.some((m) => m.id === updated.id)) return prev;
-        const next = prev.map((m) => (m.id === updated.id ? updated : m));
-        meetingsCache.set(cacheKey, next);
-        return next;
-      });
-    });
-    // A failed import removes the meeting it had created.
-    const unlistenDeleted = listen<string>("meeting-deleted", (event) => {
-      setMeetings((prev) => {
-        if (!prev.some((m) => m.id === event.payload)) return prev;
-        const next = prev.filter((m) => m.id !== event.payload);
-        meetingsCache.set(cacheKey, next);
-        return next;
-      });
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-      unlistenDeleted.then((fn) => fn());
-    };
+    return unlistenAll(
+      listen<Meeting>("meeting-updated", (event) => {
+        const updated = event.payload;
+        if (search) {
+          refresh();
+          return;
+        }
+        setMeetings((prev) => {
+          if (!prev.some((m) => m.id === updated.id)) return prev;
+          const next = prev.map((m) => (m.id === updated.id ? updated : m));
+          meetingsCache.set(cacheKey, next);
+          return next;
+        });
+      }),
+      // A failed import removes the meeting it had created.
+      listen<string>("meeting-deleted", (event) => {
+        setMeetings((prev) => {
+          if (!prev.some((m) => m.id === event.payload)) return prev;
+          const next = prev.filter((m) => m.id !== event.payload);
+          meetingsCache.set(cacheKey, next);
+          return next;
+        });
+      }),
+    );
   }, [refresh, search, cacheKey]);
 
   return { meetings, loading, error, refresh };
@@ -101,16 +100,14 @@ export function useMeeting(id: string) {
   // The backend sends the whole updated meeting (new title, status), so
   // apply it directly instead of refetching.
   useEffect(() => {
-    const unlisten = listen<Meeting>("meeting-updated", (event) => {
-      if (event.payload.id === id) setMeeting(event.payload);
-    });
-    const unlistenDeleted = listen<string>("meeting-deleted", (event) => {
-      if (event.payload === id) setMeeting(null);
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-      unlistenDeleted.then((fn) => fn());
-    };
+    return unlistenAll(
+      listen<Meeting>("meeting-updated", (event) => {
+        if (event.payload.id === id) setMeeting(event.payload);
+      }),
+      listen<string>("meeting-deleted", (event) => {
+        if (event.payload === id) setMeeting(null);
+      }),
+    );
   }, [id]);
 
   return { meeting, loading, error, refresh };

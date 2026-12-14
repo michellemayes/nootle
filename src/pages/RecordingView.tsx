@@ -34,6 +34,7 @@ import { Markdown } from "@/components/Markdown";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, History, Loader2, MicOff, Pause, Play, ScanLine, Sparkles } from "lucide-react";
 import { Toolbar } from "@/components/Toolbar";
+import { unlistenAll } from "@/lib/events";
 
 /** One live line, with its highlight button. Memoized so a new line doesn't re-render the rest. */
 const LiveSegment = memo(function LiveSegment({
@@ -274,12 +275,9 @@ export function RecordingView() {
   // Listening from mount: the status can arrive before start_recording returns.
   const [latestStatus, setLatestStatus] = useState<TranscriptionStatus | null>(null);
   useEffect(() => {
-    const unlisten = listen<TranscriptionStatus>("transcription-status", (event) =>
+    return unlistenAll(listen<TranscriptionStatus>("transcription-status", (event) =>
       setLatestStatus(event.payload),
-    );
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    ));
   }, []);
   const transcriptionStatus =
     latestStatus && latestStatus.meeting_id === currentMeeting?.id ? latestStatus : null;

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Label, MeetingLabelEntry } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export function useLabels() {
   const [labels, setLabels] = useState<Label[]>([]);
@@ -44,13 +45,10 @@ export function useLabels() {
 
   // Ask Nootle can create labels and tag meetings.
   useEffect(() => {
-    const unlisten = listen("labels-updated", () => {
+    return unlistenAll(listen("labels-updated", () => {
       refresh();
       refreshMeetingLabels();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [refresh, refreshMeetingLabels]);
 
   const createLabel = useCallback(

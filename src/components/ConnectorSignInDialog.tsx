@@ -14,6 +14,7 @@ import {
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { useBusyAction } from "@/hooks/useBusyAction";
 import type { ConnectorAccess, ConnectorSignIn } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** Mounted once: asks before an AI app that's signing in at nootle.ai gets the connector key. */
 export function ConnectorSignInDialog() {
@@ -23,16 +24,13 @@ export function ConnectorSignInDialog() {
   const { busy, error, setError, run } = useBusyAction();
 
   useEffect(() => {
-    const unlisten = listen<ConnectorSignIn>("connector-sign-in", ({ payload }) => {
+    return unlistenAll(listen<ConnectorSignIn>("connector-sign-in", ({ payload }) => {
       setError(null);
       setSignIn(payload);
       invoke<ConnectorAccess | null>("get_ai_connector")
         .then((access) => setHasKey(Boolean(access)))
         .catch(() => setHasKey(false));
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, []);
 
   const locked = !hasKey && !pro;

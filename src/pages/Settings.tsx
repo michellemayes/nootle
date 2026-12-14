@@ -51,6 +51,7 @@ import { COACH_SETTING } from "@/hooks/useCoach";
 import { NOTE_SUGGESTIONS_SETTING } from "@/hooks/useNoteSuggestions";
 import { DAILY_DIGEST_SETTING } from "@/lib/digest";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
+import { unlistenAll } from "@/lib/events";
 
 const PROVIDERS = ["openai", "anthropic", "google", "groq", "openrouter", "bedrock", "codex"];
 
@@ -796,10 +797,7 @@ function RememberedVoices() {
   }, []);
   useEffect(() => {
     refresh();
-    const unlisten = listen(PEOPLE_CHANGED, refresh);
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen(PEOPLE_CHANGED, refresh));
   }, [refresh]);
 
   return (

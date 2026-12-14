@@ -11,6 +11,7 @@ import { Markdown } from "@/components/Markdown";
 import { NootleLogo } from "@/components/NootleLogo";
 import { cn, formatClockTime, formatDuration, plural } from "@/lib/utils";
 import type { CalendarEvent, MenuBarStatus, UpcomingEvents } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** How often the timer and Live Assist card refresh while the popover is open. */
 const POLL_MS = 1000;
@@ -36,10 +37,10 @@ function useMenuBarStatus() {
     const timer = setInterval(() => {
       if (document.hasFocus()) refresh();
     }, POLL_MS);
-    const unlisten = [listen("recording-changed", refresh), listen("menu-bar-shown", refresh)];
+    const unlisten = unlistenAll(listen("recording-changed", refresh), listen("menu-bar-shown", refresh));
     return () => {
       clearInterval(timer);
-      unlisten.forEach((u) => u.then((fn) => fn()));
+      unlisten();
     };
   }, [refresh]);
   return [status, refresh] as const;
@@ -78,10 +79,7 @@ function useNextEvent() {
         .then((upcoming) => setEvent(upcoming.events[0] ?? null))
         .catch(() => setEvent(null));
     load();
-    const unlisten = listen("menu-bar-shown", load);
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen("menu-bar-shown", load));
   }, []);
   return event;
 }

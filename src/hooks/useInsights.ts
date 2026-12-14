@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "@/components/Toaster";
 import type { InsightWithActionItem, InsightType } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 function groupInsightsByType(
   insights: InsightWithActionItem[],
@@ -50,12 +51,11 @@ export function useInsights(meetingId: string) {
   }, [refresh]);
 
   useEffect(() => {
-    const unlisten = listen<string>("insights-updated", (event) => {
+    return unlistenAll(listen<string>("insights-updated", (event) => {
       if (event.payload === meetingId) {
         fetchInsights(true);
       }
-    });
-    return () => { unlisten.then((fn) => fn()); };
+    }));
   }, [meetingId, fetchInsights]);
 
   const groupedByType = useMemo(
