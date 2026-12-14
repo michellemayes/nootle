@@ -186,7 +186,11 @@ pub fn list_meetings(
     search: Option<String>,
     include_archived: Option<bool>,
 ) -> Result<Vec<Meeting>> {
-    Ok(db.list_meetings(search.as_deref(), include_archived.unwrap_or(false), &Default::default())?)
+    Ok(db.list_meetings(
+        search.as_deref(),
+        include_archived.unwrap_or(false),
+        &Default::default(),
+    )?)
 }
 
 #[tauri::command(async)]

@@ -223,11 +223,13 @@ fn journey_meeting_library_browse_search_filter() {
     db.add_meeting_label(&m2, &eng_label.id).unwrap(); // meeting can have multiple labels
 
     // Browse all meetings
-    let all = db.list_meetings(None, false, None).unwrap();
+    let all = db.list_meetings(None, false, &Default::default()).unwrap();
     assert_eq!(all.len(), 3);
 
     // Search by title
-    let results = db.list_meetings(Some("Design"), false, None).unwrap();
+    let results = db
+        .list_meetings(Some("Design"), false, &Default::default())
+        .unwrap();
     assert_eq!(results.len(), 1);
     assert_eq!(results[0].title, "Design Review");
 
@@ -241,15 +243,17 @@ fn journey_meeting_library_browse_search_filter() {
 
     // Archive a meeting — should hide from default listing
     db.update_meeting_status(&m3, "archived").unwrap();
-    let visible = db.list_meetings(None, false, None).unwrap();
+    let visible = db.list_meetings(None, false, &Default::default()).unwrap();
     assert_eq!(visible.len(), 2);
 
     // But visible when explicitly including archived
-    let with_archived = db.list_meetings(None, true, None).unwrap();
+    let with_archived = db.list_meetings(None, true, &Default::default()).unwrap();
     assert_eq!(with_archived.len(), 3);
 
     // Search within transcripts (searches all meetings regardless of archive status)
-    let transcript_results = db.search_transcripts("authentication", &Default::default()).unwrap();
+    let transcript_results = db
+        .search_transcripts("authentication", &Default::default())
+        .unwrap();
     assert_eq!(transcript_results.len(), 3); // all meetings have this text via helper
 
     // Update meeting title (user renames)
@@ -1156,7 +1160,12 @@ fn journey_empty_states() {
     let db = fresh_db();
 
     // All listing operations return empty gracefully
-    assert_eq!(db.list_meetings(None, false, None).unwrap().len(), 0);
+    assert_eq!(
+        db.list_meetings(None, false, &Default::default())
+            .unwrap()
+            .len(),
+        0
+    );
     assert_eq!(db.list_labels().unwrap().len(), 0);
     assert_eq!(db.list_chat_conversations().unwrap().len(), 0);
     assert_eq!(db.list_integrations().unwrap().len(), 0);
@@ -1173,7 +1182,12 @@ fn journey_empty_states() {
     assert!(!db.list_insight_types().unwrap().is_empty());
 
     // Search on empty data returns empty
-    assert_eq!(db.search_transcripts("anything", &Default::default()).unwrap().len(), 0);
+    assert_eq!(
+        db.search_transcripts("anything", &Default::default())
+            .unwrap()
+            .len(),
+        0
+    );
 
     // Settings default to None
     assert_eq!(db.get_setting("nonexistent").unwrap(), None);

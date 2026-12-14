@@ -4127,9 +4127,8 @@ impl Database {
         params.push(Box::new(f32_slice_to_bytes(query_embedding)));
         // Over-fetch 4x when filters are active so post-filter still yields enough results.
         // With strict filters on a small dataset, the caller may receive fewer than `limit` rows.
-        let filtered = !filters.labels.is_empty()
-            || filters.date_from.is_some()
-            || filters.date_to.is_some();
+        let filtered =
+            !filters.labels.is_empty() || filters.date_from.is_some() || filters.date_to.is_some();
         let k = if filtered { limit * 4 } else { limit };
         params.push(Box::new(k as i64));
 

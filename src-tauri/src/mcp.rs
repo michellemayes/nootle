@@ -2218,9 +2218,12 @@ impl ServerHandler for NootleMcpServer {
                 .map_err(|_| McpError::invalid_params("Invalid cursor", None))?,
             None => 0,
         };
-        let meetings = self.db.list_meetings(None, false, &Default::default()).map_err(|e| {
-            McpError::internal_error(format!("Failed to list meetings: {}", e), None)
-        })?;
+        let meetings = self
+            .db
+            .list_meetings(None, false, &Default::default())
+            .map_err(|e| {
+                McpError::internal_error(format!("Failed to list meetings: {}", e), None)
+            })?;
         let next = offset.saturating_add(PAGE_SIZE);
         let next_cursor = (next < meetings.len()).then(|| next.to_string());
 
@@ -2484,7 +2487,9 @@ mod tests {
     }
 
     fn meeting_id(db: &Database) -> String {
-        db.list_meetings(None, true, &Default::default()).unwrap()[0].id.clone()
+        db.list_meetings(None, true, &Default::default()).unwrap()[0]
+            .id
+            .clone()
     }
 
     /// Adds an insight to the test meeting, returning its ID.
@@ -2604,8 +2609,8 @@ mod tests {
         let (err, _) = output(list(json!({ "exclude_labels": ["Typo"] })).await);
         assert!(err, "an unknown label must not silently filter nothing");
         let search = |args: serde_json::Value| {
-            output(server.search_transcripts(Parameters(serde_json::from_value(args).unwrap())))
-                .1["total"]
+            output(server.search_transcripts(Parameters(serde_json::from_value(args).unwrap()))).1
+                ["total"]
                 .clone()
         };
         assert_eq!(search(json!({ "query": "project updates" })), 1);

@@ -869,7 +869,9 @@ mod tests {
         share("Offsite", true);
         share("1:1", false);
         let label = crate::ops::create_label(&db, "Private", "#aa0000", None).unwrap();
-        let standup_id = db.list_meetings(None, true, &Default::default()).unwrap()
+        let standup_id = db
+            .list_meetings(None, true, &Default::default())
+            .unwrap()
             .into_iter()
             .find(|m| m.title == "Standup")
             .unwrap()
