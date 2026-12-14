@@ -1,41 +1,30 @@
+/// RMS threshold for mic activity.
+const DUCK_THRESHOLD: f32 = 0.01;
+/// System audio is reduced to 30% while the mic is active.
+const DUCK_RATIO: f32 = 0.3;
+
 /// Mix system audio and mic audio with RMS-based ducking.
 /// When mic RMS exceeds threshold, reduce system audio volume.
-pub struct AudioMixer {
-    duck_threshold: f32,
-    duck_ratio: f32,
-}
-
-impl Default for AudioMixer {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+#[derive(Default)]
+pub struct AudioMixer;
 
 impl AudioMixer {
     pub fn new() -> Self {
-        Self {
-            duck_threshold: 0.01, // RMS threshold for mic activity
-            duck_ratio: 0.3,      // reduce system audio to 30% when ducking
-        }
+        Self
     }
 
     /// Mix system and mic samples. Both buffers should be the same length.
     /// Returns mixed output.
     pub fn mix(&self, system: &[f32], mic: &[f32]) -> Vec<f32> {
-        let mic_rms = rms(mic);
-        let duck = if mic_rms > self.duck_threshold {
-            self.duck_ratio
+        let duck = if rms(mic) > DUCK_THRESHOLD {
+            DUCK_RATIO
         } else {
             1.0
         };
-
         system
             .iter()
-            .zip(mic.iter())
-            .map(|(&s, &m)| {
-                let mixed = s * duck + m;
-                mixed.clamp(-1.0, 1.0) // prevent clipping
-            })
+            .zip(mic)
+            .map(|(&s, &m)| (s * duck + m).clamp(-1.0, 1.0))
             .collect()
     }
 }
