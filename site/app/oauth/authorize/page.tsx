@@ -21,7 +21,7 @@ export default async function AuthorizePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const params = await searchParams;
-  const request = parseAuthorizeRequest(params);
+  const request = await parseAuthorizeRequest(params);
   const sealed = typeof request === "string" ? "" : sealAuthorizeRequest(request);
   const badKey = params.error === "key";
 
@@ -36,7 +36,8 @@ export default async function AuthorizePage({
         ) : (
           <>
             <p className="text-[var(--color-text-secondary)] leading-relaxed">
-              <strong className="text-[var(--color-text)]">{request.client_name || "An AI app"}</strong> wants to read the meetings your
+              <strong className="text-[var(--color-text)]">{request.client_name || "An AI app"}</strong>{" "}
+              <span className="font-mono text-sm">({new URL(request.redirect_uri).host})</span> wants to read the meetings your
               Nootle AI connector shares. It can&apos;t change anything.
             </p>
             <a href={`nootle://connector/authorize?request=${encodeURIComponent(sealed)}`} className={primary}>
