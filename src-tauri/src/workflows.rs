@@ -261,15 +261,51 @@ async fn render_issue_description(
     parts.join("\n\n")
 }
 
+pub(crate) fn parse_creds(
+    integration: &crate::db::Integration,
+) -> std::result::Result<serde_json::Value, String> {
+    serde_json::from_str(&integration.credentials_json)
+        .map_err(|e| format!("Invalid credentials: {e}"))
+}
+
+fn parse_config(workflow: &crate::db::Workflow) -> std::result::Result<serde_json::Value, String> {
+    serde_json::from_str(&workflow.config_json).map_err(|e| format!("Invalid config: {e}"))
+}
+
 fn parse_creds_and_config(
     integration: &crate::db::Integration,
     workflow: &crate::db::Workflow,
 ) -> std::result::Result<(serde_json::Value, serde_json::Value), String> {
-    let creds = serde_json::from_str(&integration.credentials_json)
-        .map_err(|e| format!("Invalid credentials: {e}"))?;
-    let config =
-        serde_json::from_str(&workflow.config_json).map_err(|e| format!("Invalid config: {e}"))?;
-    Ok((creds, config))
+    Ok((parse_creds(integration)?, parse_config(workflow)?))
+}
+
+/// A string field of `json`, trimmed, when it isn't blank.
+fn text_field(json: &serde_json::Value, key: &str) -> Option<String> {
+    json[key]
+        .as_str()
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(String::from)
+}
+
+/// A required credential, trimmed, or an error naming it by `label`.
+fn required_cred(
+    creds: &serde_json::Value,
+    key: &str,
+    label: &str,
+    service: &str,
+) -> std::result::Result<String, String> {
+    text_field(creds, key).ok_or(format!("Missing {label} in {service} credentials"))
+}
+
+/// A site's URL, given with or without its scheme, without a trailing slash.
+fn site_url(site: String) -> String {
+    let url = if site.contains("://") {
+        site
+    } else {
+        format!("https://{site}")
+    };
+    url.trim_end_matches('/').to_string()
 }
 
 fn no_action_items_error() -> String {
@@ -432,8 +468,7 @@ fn execute_email(
     workflow: &crate::db::Workflow,
     context: &WorkflowContext,
 ) -> std::result::Result<WorkflowResult, String> {
-    let config: serde_json::Value =
-        serde_json::from_str(&workflow.config_json).map_err(|e| format!("Invalid config: {e}"))?;
+    let config = parse_config(workflow)?;
 
     let subject_template = config["subject"]
         .as_str()
@@ -557,20 +592,14 @@ impl Wiki {
     }
 
     fn location(self, config: &serde_json::Value) -> Option<String> {
-        config[self.location_key()]
-            .as_str()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(String::from)
+        text_field(config, self.location_key())
     }
 
     fn workflow_location(
         self,
         workflow: &crate::db::Workflow,
     ) -> std::result::Result<String, String> {
-        let config: serde_json::Value = serde_json::from_str(&workflow.config_json)
-            .map_err(|e| format!("Invalid config: {e}"))?;
-        self.location(&config)
+        self.location(&parse_config(workflow)?)
             .ok_or_else(|| format!("Missing {} in workflow config", self.location_key()))
     }
 
@@ -580,8 +609,7 @@ impl Wiki {
         workflows_for(db, self.integration_type())
             .into_iter()
             .find_map(|(integration, w)| {
-                let config: serde_json::Value = serde_json::from_str(&w.config_json).ok()?;
-                let location = self.location(&config)?;
+                let location = self.location(&parse_config(&w).ok()?)?;
                 Some((integration, location))
             })
     }
@@ -608,15 +636,11 @@ impl Wiki {
 /// names a team.
 pub fn linear_workflow_target(db: &crate::db::Database) -> Option<(String, Option<String>)> {
     workflows_for(db, "linear").into_iter().find_map(|(_, w)| {
-        let config: serde_json::Value = serde_json::from_str(&w.config_json).ok()?;
-        let text = |key: &str| {
-            config[key]
-                .as_str()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(String::from)
-        };
-        Some((text("team_id")?, text("project_id")))
+        let config = parse_config(&w).ok()?;
+        Some((
+            text_field(&config, "team_id")?,
+            text_field(&config, "project_id"),
+        ))
     })
 }
 
@@ -649,8 +673,7 @@ async fn create_notion_page(
     title: &str,
     content: &str,
 ) -> std::result::Result<WorkflowResult, String> {
-    let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
-        .map_err(|e| format!("Invalid credentials: {e}"))?;
+    let creds = parse_creds(integration)?;
     if crate::connectors::is_mcp(&creds) {
         return notion_mcp_create_page(db, integration, database_id, title, content).await;
     }
@@ -672,23 +695,16 @@ async fn notion_rest_create_page(
     content: &str,
 ) -> std::result::Result<WorkflowResult, String> {
     let client = &*crate::http::CLIENT;
-    let send = |request: reqwest::RequestBuilder, body: serde_json::Value| async move {
-        let resp = request
-            .bearer_auth(token)
-            .header("Notion-Version", "2022-06-28")
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("Notion API error: {e}"))?;
-        if !resp.status().is_success() {
-            return Err(format!(
-                "Notion error: {}",
-                resp.text().await.unwrap_or_default()
-            ));
-        }
-        resp.json::<serde_json::Value>()
-            .await
-            .map_err(|e| format!("Failed to parse Notion response: {e}"))
+    let send = |request: reqwest::RequestBuilder, body: serde_json::Value| {
+        send_api(
+            request
+                .bearer_auth(token)
+                .header("Notion-Version", "2022-06-28")
+                .json(&body),
+            "Notion",
+            "Notion error",
+            None,
+        )
     };
 
     let blocks = notion_blocks(content);
@@ -834,8 +850,7 @@ async fn create_confluence_page(
     title: &str,
     markdown: &str,
 ) -> std::result::Result<WorkflowResult, String> {
-    let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
-        .map_err(|e| format!("Invalid credentials: {e}"))?;
+    let creds = parse_creds(integration)?;
 
     if crate::connectors::is_mcp(&creds) {
         // Atlassian's MCP tools take Markdown and accept a space key directly,
@@ -868,41 +883,31 @@ async fn create_confluence_page(
     let api = ConfluenceApi::from_creds(&creds)?;
     let space_id = api.space_id(space_key).await?;
 
-    let resp = api
-        .request(reqwest::Method::POST, "/wiki/api/v2/pages")
-        .json(&serde_json::json!({
-            "spaceId": space_id,
-            "status": "current",
-            "title": title,
-            "body": {
-                "representation": "storage",
-                "value": storage_format(markdown)
-            }
-        }))
-        .send()
-        .await
-        .map_err(|e| format!("Confluence API error: {e}"))?;
-
-    if resp.status().is_success() {
-        let body: serde_json::Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("Failed to parse Confluence response: {e}"))?;
-        let links = &body["_links"];
-        let base = links["base"]
-            .as_str()
-            .map(String::from)
-            .unwrap_or_else(|| format!("{}/wiki", api.base));
-        Ok(WorkflowResult {
-            message: "Page created in Confluence".to_string(),
-            output: links["webui"].as_str().map(|path| format!("{base}{path}")),
-        })
-    } else {
-        Err(format!(
-            "Confluence error: {}",
-            resp.text().await.unwrap_or_default()
-        ))
-    }
+    let body = send_api(
+        api.request(reqwest::Method::POST, "/wiki/api/v2/pages")
+            .json(&serde_json::json!({
+                "spaceId": space_id,
+                "status": "current",
+                "title": title,
+                "body": {
+                    "representation": "storage",
+                    "value": storage_format(markdown)
+                }
+            })),
+        "Confluence",
+        "Confluence error",
+        None,
+    )
+    .await?;
+    let links = &body["_links"];
+    let base = links["base"]
+        .as_str()
+        .map(String::from)
+        .unwrap_or_else(|| format!("{}/wiki", api.base));
+    Ok(WorkflowResult {
+        message: "Page created in Confluence".to_string(),
+        output: links["webui"].as_str().map(|path| format!("{base}{path}")),
+    })
 }
 
 /// Markdown as Confluence storage format (XHTML): headings, bullet lists and
@@ -956,30 +961,23 @@ async fn execute_github(
         let body =
             render_issue_description(&config, context, item, llm, llm_provider, llm_model).await;
 
-        let resp = client
-            .post(format!("https://api.github.com/repos/{repo}/issues"))
-            .bearer_auth(token)
-            .header("User-Agent", "Nootle")
-            .header("Accept", "application/vnd.github+json")
-            .json(&serde_json::json!({
-                "title": item.content,
-                "body": body,
-            }))
-            .send()
-            .await
-            .map_err(|e| format!("GitHub API error: {e}"))?;
-
-        if resp.status().is_success() {
-            let issue: serde_json::Value = resp
-                .json()
-                .await
-                .map_err(|e| format!("Failed to parse GitHub response: {e}"))?;
-            if let Some(url) = issue["html_url"].as_str() {
-                created.push(url.to_string());
-            }
-        } else {
-            let err = resp.text().await.unwrap_or_default();
-            return Err(format!("GitHub error creating issue: {err}"));
+        let issue = send_api(
+            client
+                .post(format!("https://api.github.com/repos/{repo}/issues"))
+                .bearer_auth(token)
+                .header("User-Agent", "Nootle")
+                .header("Accept", "application/vnd.github+json")
+                .json(&serde_json::json!({
+                    "title": item.content,
+                    "body": body,
+                })),
+            "GitHub",
+            "GitHub error creating issue",
+            None,
+        )
+        .await?;
+        if let Some(url) = issue["html_url"].as_str() {
+            created.push(url.to_string());
         }
     }
 
@@ -1072,25 +1070,18 @@ async fn execute_asana(
             task_data["due_on"] = serde_json::json!(due);
         }
 
-        let resp = client
-            .post("https://app.asana.com/api/1.0/tasks")
-            .bearer_auth(token)
-            .json(&serde_json::json!({ "data": task_data }))
-            .send()
-            .await
-            .map_err(|e| format!("Asana API error: {e}"))?;
-
-        if resp.status().is_success() {
-            let body: serde_json::Value = resp
-                .json()
-                .await
-                .map_err(|e| format!("Failed to parse Asana response: {e}"))?;
-            if let Some(gid) = body["data"]["gid"].as_str() {
-                created.push(format!("https://app.asana.com/0/0/{gid}"));
-            }
-        } else {
-            let err = resp.text().await.unwrap_or_default();
-            return Err(format!("Asana error: {err}"));
+        let body = send_api(
+            client
+                .post("https://app.asana.com/api/1.0/tasks")
+                .bearer_auth(token)
+                .json(&serde_json::json!({ "data": task_data })),
+            "Asana",
+            "Asana error",
+            None,
+        )
+        .await?;
+        if let Some(gid) = body["data"]["gid"].as_str() {
+            created.push(format!("https://app.asana.com/0/0/{gid}"));
         }
     }
 
@@ -1127,27 +1118,26 @@ fn adf_doc(markdown: &str) -> serde_json::Value {
             );
         }
     };
-    for line in markdown.lines().map(str::trim).filter(|l| !l.is_empty()) {
-        if let Some(item) = line.strip_prefix("- ").or_else(|| line.strip_prefix("* ")) {
-            bullets.push(serde_json::json!({
-                "type": "listItem",
-                "content": [{ "type": "paragraph", "content": text(item.trim()) }],
-            }));
-            continue;
-        }
-        flush(&mut bullets, &mut content);
-        let hashes = line.chars().take_while(|&c| c == '#').count();
-        let heading = line[hashes..]
-            .strip_prefix(' ')
-            .filter(|_| (1..=6).contains(&hashes));
-        content.push(match heading {
-            Some(title) => serde_json::json!({
+    for line in markdown_lines(markdown) {
+        let block = match line {
+            MarkdownLine::Bullet(item) => {
+                bullets.push(serde_json::json!({
+                    "type": "listItem",
+                    "content": [{ "type": "paragraph", "content": text(item.trim()) }],
+                }));
+                continue;
+            }
+            MarkdownLine::Heading(level, title) => serde_json::json!({
                 "type": "heading",
-                "attrs": { "level": hashes },
+                "attrs": { "level": level },
                 "content": text(title.trim()),
             }),
-            None => serde_json::json!({ "type": "paragraph", "content": text(line) }),
-        });
+            MarkdownLine::Text(line) => {
+                serde_json::json!({ "type": "paragraph", "content": text(line) })
+            }
+        };
+        flush(&mut bullets, &mut content);
+        content.push(block);
     }
     flush(&mut bullets, &mut content);
     serde_json::json!({ "type": "doc", "version": 1, "content": content })
@@ -1155,22 +1145,9 @@ fn adf_doc(markdown: &str) -> serde_json::Value {
 
 impl JiraApi {
     fn from_creds(creds: &serde_json::Value) -> std::result::Result<Self, String> {
-        let field = |key: &str, label: &str| {
-            creds[key]
-                .as_str()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(String::from)
-                .ok_or(format!("Missing {label} in Jira credentials"))
-        };
-        let site = field("base_url", "site URL")?;
-        let base = if site.contains("://") {
-            site
-        } else {
-            format!("https://{site}")
-        };
+        let field = |key: &str, label: &str| required_cred(creds, key, label, "Jira");
         Ok(Self {
-            base: base.trim_end_matches('/').to_string(),
+            base: site_url(field("base_url", "site URL")?),
             email: field("email", "email")?,
             api_token: field("api_token", "API token")?,
         })
@@ -1200,7 +1177,8 @@ impl JiraApi {
                     .basic_auth(&self.email, Some(&self.api_token))
                     .json(&serde_json::json!({ "fields": fields })),
                 "Jira",
-                "Jira turned down the email and API token. Check both, and that this account can create issues in the project.",
+                "Jira error",
+                Some("Jira turned down the email and API token. Check both, and that this account can create issues in the project."),
             )
             .await?;
             if let Some(key) = created["key"].as_str() {
@@ -1214,16 +1192,9 @@ impl JiraApi {
 /// The project a Jira workflow files in and the issue type, a Task unless
 /// it names another.
 fn jira_project(config: &serde_json::Value) -> Option<(String, String)> {
-    let text = |key: &str| {
-        config[key]
-            .as_str()
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(String::from)
-    };
     Some((
-        text("project_key")?,
-        text("issue_type").unwrap_or_else(|| "Task".into()),
+        text_field(config, "project_key")?,
+        text_field(config, "issue_type").unwrap_or_else(|| "Task".into()),
     ))
 }
 
@@ -1369,25 +1340,37 @@ fn meeting_start(date: &str) -> chrono::DateTime<chrono::Local> {
         .unwrap_or_else(|_| chrono::Local::now())
 }
 
-/// Sends a request to another tool and reads its JSON reply, explaining a refusal with
-/// `refused`.
+/// Sends a request to another tool and reads its JSON reply. A failure is
+/// reported as `failed` with the reply's text, or, when given, as `refused`
+/// if the tool turned down the credentials.
 async fn send_api(
     request: reqwest::RequestBuilder,
-    crm: &str,
-    refused: &str,
+    api: &str,
+    failed: &str,
+    refused: Option<&str>,
 ) -> std::result::Result<serde_json::Value, String> {
     let resp = request
         .send()
         .await
-        .map_err(|e| format!("{crm} API error: {e}"))?;
-    match resp.status() {
-        s if s.is_success() => resp
+        .map_err(|e| format!("{api} API error: {e}"))?;
+    let status = resp.status();
+    if status.is_success() {
+        return resp
             .json()
             .await
-            .map_err(|e| format!("Failed to parse {crm} response: {e}")),
-        reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN => Err(refused.into()),
+            .map_err(|e| format!("Failed to parse {api} response: {e}"));
+    }
+    match refused {
+        Some(refused)
+            if matches!(
+                status,
+                reqwest::StatusCode::UNAUTHORIZED | reqwest::StatusCode::FORBIDDEN
+            ) =>
+        {
+            Err(refused.into())
+        }
         _ => Err(format!(
-            "{crm} error: {}",
+            "{failed}: {}",
             resp.text().await.unwrap_or_default()
         )),
     }
@@ -1401,8 +1384,7 @@ struct HubSpotApi {
 
 impl HubSpotApi {
     fn from_integration(integration: &crate::db::Integration) -> std::result::Result<Self, String> {
-        let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
-            .map_err(|e| format!("Invalid credentials: {e}"))?;
+        let creds = parse_creds(integration)?;
         let token = creds["token"]
             .as_str()
             .ok_or("Missing token in HubSpot credentials")?;
@@ -1423,7 +1405,8 @@ impl HubSpotApi {
                 .bearer_auth(&self.token)
                 .json(&body),
             "HubSpot",
-            "HubSpot turned down the token. Check that the private app has the contacts read and write scopes.",
+            "HubSpot error",
+            Some("HubSpot turned down the token. Check that the private app has the contacts read and write scopes."),
         )
         .await
     }
@@ -1618,24 +1601,10 @@ impl SalesforceApi {
     const VERSION: &'static str = "v62.0";
 
     fn from_integration(integration: &crate::db::Integration) -> std::result::Result<Self, String> {
-        let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
-            .map_err(|e| format!("Invalid credentials: {e}"))?;
-        let field = |key: &str, label: &str| {
-            creds[key]
-                .as_str()
-                .map(str::trim)
-                .filter(|v| !v.is_empty())
-                .map(String::from)
-                .ok_or(format!("Missing {label} in Salesforce credentials"))
-        };
-        let domain = field("domain", "My Domain URL")?;
-        let base = if domain.contains("://") {
-            domain
-        } else {
-            format!("https://{domain}")
-        };
+        let creds = parse_creds(integration)?;
+        let field = |key: &str, label: &str| required_cred(&creds, key, label, "Salesforce");
         Ok(Self {
-            base: base.trim_end_matches('/').to_string(),
+            base: site_url(field("domain", "My Domain URL")?),
             client_id: field("client_id", "consumer key")?,
             client_secret: field("client_secret", "consumer secret")?,
         })
@@ -1682,7 +1651,8 @@ impl SalesforceApi {
         send_api(
             request,
             "Salesforce",
-            "Salesforce turned down the request. Check that the run-as user can read contacts and leads and create tasks.",
+            "Salesforce error",
+            Some("Salesforce turned down the request. Check that the run-as user can read contacts and leads and create tasks."),
         )
         .await
     }
