@@ -43,37 +43,23 @@
     if (mockPlan === "trial-ended") {
       return { ...signedOut, pro: false, paidPro: false, source: null, trialEndsAt: trialEnds(-3), trialDays: 14, trialDaysLeft: 0 };
     }
-    if (mockPlan === "pro-lifetime") {
-      return {
-        signedIn: true,
-        email: "sam@example.com",
-        pro: true,
-        paidPro: true,
-        source: "plan",
-        plan: { tier: "pro", interval: "lifetime", status: "active", renewsAt: null },
-        trialEndsAt: trialEnds(-55),
-        trialDays: 14,
-        trialDaysLeft: 0,
-        proUntil: null,
-        referral: null,
-        offline: false,
-      };
-    }
+    const paid = (interval, renewsAt, referral) => ({
+      signedIn: true,
+      email: "sam@example.com",
+      pro: true,
+      paidPro: true,
+      source: "plan",
+      plan: { tier: "pro", interval, status: "active", renewsAt },
+      trialEndsAt: trialEnds(-55),
+      trialDays: 14,
+      trialDaysLeft: 0,
+      proUntil: null,
+      referral,
+      offline: false,
+    });
+    if (mockPlan === "pro-lifetime") return paid("lifetime", null, null);
     if (mockPlan === "pro-yearly") {
-      return {
-        signedIn: true,
-        email: "sam@example.com",
-        pro: true,
-        paidPro: true,
-        source: "plan",
-        plan: { tier: "pro", interval: "yearly", status: "active", renewsAt: trialEnds(296) },
-        trialEndsAt: trialEnds(-55),
-        trialDays: 14,
-        trialDaysLeft: 0,
-        proUntil: null,
-        referral: { code: "K7MPQ4RX", url: "https://nootle.ai/r/K7MPQ4RX", joined: 5, paid: 2, monthsEarned: 2 },
-        offline: false,
-      };
+      return paid("yearly", trialEnds(296), { code: "K7MPQ4RX", url: "https://nootle.ai/r/K7MPQ4RX", joined: 5, paid: 2, monthsEarned: 2 });
     }
     const trial = { ...signedOut, pro: true, paidPro: false, source: "trial", trialEndsAt: trialEnds(9), trialDays: 14, trialDaysLeft: 9 };
     if (mockPlan === "trial-signed-in") {

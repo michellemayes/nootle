@@ -77,6 +77,21 @@ function installedChromium() {
     .find((candidate) => existsSync(candidate));
 }
 
+/** Runs in the page: moves "now" to `target`, a date string or epoch milliseconds. */
+function shiftDate(target) {
+  const Base = Date;
+  const offset = new Base(target).getTime() - Base.now();
+  class ShiftedDate extends Base {
+    constructor(...args) {
+      super(...(args.length ? args : [ShiftedDate.now()]));
+    }
+    static now() {
+      return Base.now() + offset;
+    }
+  }
+  globalThis.Date = ShiftedDate;
+}
+
 /** A browser context in which the app renders the demo library. */
 export async function newDemoContext(browser, { theme, viewport, scale }) {
   const context = await browser.newContext({
@@ -101,21 +116,7 @@ export async function newDemoContext(browser, { theme, viewport, scale }) {
   // Only Date is shifted: any of Playwright's clock APIs also swap in fake
   // timers and requestAnimationFrame, under which framer-motion entrance
   // animations never finish and pages capture blank.
-  await context.addInitScript(
-    `(() => {
-       const RealDate = Date;
-       const offset = ${DEMO_NOW.getTime()} - RealDate.now();
-       class DemoDate extends RealDate {
-         constructor(...args) {
-           super(...(args.length ? args : [DemoDate.now()]));
-         }
-         static now() {
-           return RealDate.now() + offset;
-         }
-       }
-       globalThis.Date = DemoDate;
-     })();`,
-  );
+  await context.addInitScript(shiftDate, DEMO_NOW.getTime());
   await context.addInitScript({ path: path.join(here, "mock-tauri.js") });
   // The demo audio is a one-second placeholder; report the meeting's real
   // length so the player reads like a finished recording.
@@ -145,19 +146,7 @@ export async function openPage(context, route, ready) {
 
 /** Reloads `page` with "now" moved to `iso`, for views that depend on the date. */
 export async function reloadAt(page, iso, ready) {
-  await page.addInitScript((target) => {
-    const Base = Date;
-    const offset = new Base(target).getTime() - Base.now();
-    class ShiftedDate extends Base {
-      constructor(...args) {
-        super(...(args.length ? args : [ShiftedDate.now()]));
-      }
-      static now() {
-        return Base.now() + offset;
-      }
-    }
-    globalThis.Date = ShiftedDate;
-  }, iso);
+  await page.addInitScript(shiftDate, iso);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForSelector(ready, { timeout: 15_000 });
   await page.waitForTimeout(1200);
