@@ -121,20 +121,13 @@ pub(crate) async fn condense_for(
     let parts = split_transcript(&transcript, budget / 2);
     let total = parts.len();
     let condense = |i: usize, part: String| {
-        let messages = vec![
-            ChatMessage {
-                role: "system".into(),
-                content: "You condense one part of a long meeting transcript into detailed \
-                          notes for a later summary. Keep every decision, action item (with \
-                          owner and due date), number, name and open question, with its \
-                          [mm:ss] timestamp and who said it. Write bullet points only."
-                    .into(),
-            },
-            ChatMessage {
-                role: "user".into(),
-                content: format!("Part {} of {total}:\n\n{part}", i + 1),
-            },
-        ];
+        let messages = crate::ops::prompt(
+            "You condense one part of a long meeting transcript into detailed \
+             notes for a later summary. Keep every decision, action item (with \
+             owner and due date), number, name and open question, with its \
+             [mm:ss] timestamp and who said it. Write bullet points only.",
+            format!("Part {} of {total}:\n\n{part}", i + 1),
+        );
         provider.chat(messages, model)
     };
     // A local model serves one request at a time, so parts go one by one;
@@ -206,19 +199,13 @@ pub async fn summarize_meeting(
         crate::slides::CITE_INSTRUCTIONS
     };
 
-    let messages = vec![
-        ChatMessage {
-            role: "system".into(),
-            content: format!("{}{cite}{}", template.prompt, glossary),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: format!(
-                "Here is the meeting transcript:\n\n{}{}",
-                transcript_text, notes_section
-            ),
-        },
-    ];
+    let messages = crate::ops::prompt(
+        format!("{}{cite}{}", template.prompt, glossary),
+        format!(
+            "Here is the meeting transcript:\n\n{}{}",
+            transcript_text, notes_section
+        ),
+    );
 
     let content = provider.chat(messages, model).await?;
 
@@ -309,17 +296,11 @@ pub async fn chat_with_transcript(
     provider_name: &str,
     model: &str,
 ) -> anyhow::Result<String> {
-    let mut messages = vec![ChatMessage {
-        role: "system".into(),
-        content: transcript_chat_prompt(db, meeting_id, &db.get_transcript(meeting_id)?),
-    }];
-
-    messages.extend(conversation_history);
-
-    messages.push(ChatMessage {
-        role: "user".into(),
-        content: user_message.to_string(),
-    });
+    let messages = crate::ops::prompt_with_history(
+        transcript_chat_prompt(db, meeting_id, &db.get_transcript(meeting_id)?),
+        conversation_history,
+        user_message,
+    );
 
     let provider = llm
         .get_provider(provider_name)
@@ -356,19 +337,13 @@ pub async fn run_recipe(
         .ok_or_else(|| anyhow::anyhow!("Provider '{}' not found", provider_name))?;
     provider
         .chat(
-            vec![
-                ChatMessage {
-                    role: "system".into(),
-                    content: format!(
-                        "You are a meeting assistant. Produce the requested output based on the meeting data provided.{}",
-                        dictionary::glossary(db)
-                    ),
-                },
-                ChatMessage {
-                    role: "user".into(),
-                    content: prompt,
-                },
-            ],
+            crate::ops::prompt(
+                format!(
+                    "You are a meeting assistant. Produce the requested output based on the meeting data provided.{}",
+                    dictionary::glossary(db)
+                ),
+                prompt,
+            ),
             model,
         )
         .await

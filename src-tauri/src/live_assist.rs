@@ -4,7 +4,7 @@
 //! meeting.
 
 use crate::db::{AskFilters, Database};
-use crate::llm::{ChatMessage, LlmRegistry};
+use crate::llm::LlmRegistry;
 use anyhow::Result;
 use serde::Serialize;
 use serde_json::Value;
@@ -189,16 +189,7 @@ pub async fn answer(
     }
 
     let system = system_prompt(db, meeting_id, &transcript, &slides, &excerpts);
-    let messages = vec![
-        ChatMessage {
-            role: "system".into(),
-            content: system,
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: question.to_string(),
-        },
-    ];
+    let messages = crate::ops::prompt(system, question);
     let reply = crate::ops::chat(llm, provider, model, messages).await?;
     let reply = reply.trim();
     if reply.is_empty() || reply.contains(NO_ANSWER) {

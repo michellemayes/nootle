@@ -223,18 +223,9 @@ async fn render_issue_description(
                 summary = summary,
                 content = item.content,
             );
-            let messages = vec![
-                crate::llm::ChatMessage {
-                    role: "system".into(),
-                    content: format!(
+            let messages = crate::ops::prompt(format!(
                         "You compose issue descriptions for tickets created from meeting action items. Follow the user's instructions and stay grounded in the supplied context — do not invent facts. Output the description as Markdown, no preamble.\n\nUser instructions:\n{user_prompt}"
-                    ),
-                },
-                crate::llm::ChatMessage {
-                    role: "user".into(),
-                    content: user_message,
-                },
-            ];
+                    ), user_message);
             if let Ok(response) = provider_impl.chat(messages, model).await {
                 let trimmed = response.trim();
                 if !trimmed.is_empty() {

@@ -895,6 +895,36 @@ pub fn detect_llm(
     Ok((llm, provider, model))
 }
 
+/// A chat of one user message.
+pub(crate) fn user_prompt(content: String) -> Vec<ChatMessage> {
+    vec![ChatMessage {
+        role: "user".into(),
+        content,
+    }]
+}
+
+/// A chat of a system prompt and one user message.
+pub(crate) fn prompt(system: impl Into<String>, user: impl Into<String>) -> Vec<ChatMessage> {
+    prompt_with_history(system, Vec::new(), user)
+}
+
+/// A chat of a system prompt, the conversation so far, and the user's new
+/// message.
+pub(crate) fn prompt_with_history(
+    system: impl Into<String>,
+    history: Vec<ChatMessage>,
+    user: impl Into<String>,
+) -> Vec<ChatMessage> {
+    let message = |role: &str, content: String| ChatMessage {
+        role: role.into(),
+        content,
+    };
+    let mut messages = vec![message("system", system.into())];
+    messages.extend(history);
+    messages.push(message("user", user.into()));
+    messages
+}
+
 pub(crate) async fn chat(
     llm: &LlmRegistry,
     provider: &str,
@@ -920,16 +950,7 @@ pub(crate) async fn auto_reply(
     let Some(model) = pick_auto_model(db, llm) else {
         return Ok(None);
     };
-    let messages = vec![
-        ChatMessage {
-            role: "system".into(),
-            content: system.into(),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: user,
-        },
-    ];
+    let messages = prompt(system, user);
     let reply = chat(llm, &model.provider, &model.id, messages).await?;
     Ok(Some(reply.trim().to_string()).filter(|r| !r.is_empty()))
 }
@@ -963,22 +984,16 @@ pub async fn catch_up(
     crate::llm::sync_local_only(db);
     let model = pick_auto_model(db, llm)
         .ok_or_else(|| anyhow!("Add an AI provider in Settings to catch up on a meeting"))?;
-    let messages = vec![
-        ChatMessage {
-            role: "system".into(),
-            content: format!(
-                "You help someone who stepped away from a live meeting catch up. In 3–5 short \
+    let messages = prompt(
+        format!(
+            "You help someone who stepped away from a live meeting catch up. In 3–5 short \
                  bullets, say what was discussed in the last {minutes} minutes. Then, if \
                  anyone asked \"You\" a question, assigned \"You\" something, or is waiting \
                  on \"You\", add a line starting \"For you:\". Be brief; no preamble.{}",
-                crate::dictionary::glossary(db)
-            ),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: catch_up_context(db, meeting_id, &recent)?,
-        },
-    ];
+            crate::dictionary::glossary(db)
+        ),
+        catch_up_context(db, meeting_id, &recent)?,
+    );
     chat(llm, &model.provider, &model.id, messages).await
 }
 
@@ -1089,16 +1104,7 @@ pub async fn enrich_notes(
         notes,
         crate::dictionary::glossary(db)
     );
-    let messages = vec![
-        ChatMessage {
-            role: "system".into(),
-            content: system_prompt,
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: "Enrich my notes into a single merged markdown document. Highlight my original notes with [[highlight]]...[[/highlight]] markers and weave in transcript details around them.".into(),
-        },
-    ];
+    let messages = prompt(system_prompt, "Enrich my notes into a single merged markdown document. Highlight my original notes with [[highlight]]...[[/highlight]] markers and weave in transcript details around them.");
 
     let enriched = chat(llm, provider, model, messages).await?;
     db.update_meeting_enriched_notes(meeting_id, &enriched)?;
@@ -1291,16 +1297,7 @@ pub async fn rag_chat(
         guide.map(|g| format!("\n\n{g}")).unwrap_or_default()
     );
 
-    let mut messages = vec![ChatMessage {
-        role: "system".into(),
-        content: system_prompt,
-    }];
-    messages.extend(history);
-    messages.push(ChatMessage {
-        role: "user".into(),
-        content: message.to_string(),
-    });
-
+    let messages = prompt_with_history(system_prompt, history, message);
     Ok((chat(llm, provider, model, messages).await?, sources))
 }
 
@@ -1386,10 +1383,7 @@ pub async fn send_chat_message(
             "Generate a short title (max 6 words) for a conversation that starts with this message. \
              Return ONLY the title, nothing else. No quotes, no punctuation at the end.\n\n{message}"
         );
-        let title_messages = vec![ChatMessage {
-            role: "user".into(),
-            content: prompt,
-        }];
+        let title_messages = user_prompt(prompt);
         let title = match chat(llm, provider, model, title_messages).await {
             Ok(resp) => {
                 let t = resp.trim().trim_matches('"').trim().to_string();

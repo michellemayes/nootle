@@ -263,10 +263,7 @@ pub fn script_messages(
     transcript: &str,
     glossary: &str,
 ) -> Vec<ChatMessage> {
-    vec![
-        ChatMessage {
-            role: "system".into(),
-            content: format!(
+    crate::ops::prompt(format!(
                 "You write the script for a short spoken audio recap of a meeting, like a \
                  two-to-four-minute podcast someone listens to on a walk (about 300 to 550 \
                  words in all). It is read aloud by text-to-speech, one voice per person.\n\n\
@@ -284,13 +281,7 @@ pub fn script_messages(
                  {{\"speaker\": \"{NARRATOR}\", \"text\": \"Here's your recap of the weekly sync.\"}}\n\
                  {{\"speaker\": \"Alice\", \"text\": \"I proposed moving the launch to May.\"}}{glossary}",
                 speakers.join(", ")
-            ),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: format!("Meeting: {title}\n\nTranscript:\n\n{transcript}"),
-        },
-    ]
+            ), format!("Meeting: {title}\n\nTranscript:\n\n{transcript}"))
 }
 
 /// What to append to a question put to the room, so the answer comes back

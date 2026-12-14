@@ -315,20 +315,14 @@ fn prompt(check: &Check) -> Vec<ChatMessage> {
          \"quote\": \"the words that show it\"}]}\n\
          timestamp_ms is about when the words that show it were said. quote is at most 25 \
          words copied from the excerpt. Leave out commitments that stay open.";
-    vec![
-        ChatMessage {
-            role: "system".into(),
-            content: system.into(),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: format!(
-                "COMMITMENTS:\n{}\n\nEXCERPTS FROM THE NEW MEETING:\n{}",
-                commitments.join("\n"),
-                excerpts.join("\n\n")
-            ),
-        },
-    ]
+    crate::ops::prompt(
+        system,
+        format!(
+            "COMMITMENTS:\n{}\n\nEXCERPTS FROM THE NEW MEETING:\n{}",
+            commitments.join("\n"),
+            excerpts.join("\n\n")
+        ),
+    )
 }
 
 /// Reads the model's reply: verdicts for known commitments only, done or

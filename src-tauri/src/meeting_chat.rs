@@ -253,19 +253,11 @@ pub async fn chat(
         meeting_state(db, meeting_id, &transcript)?,
         actions_guide(db)
     );
-    let mut messages = vec![ChatMessage {
-        role: "system".into(),
-        content: system,
-    }];
-    messages.extend(
-        conversation(db, meeting_id)?
-            .iter()
-            .map(ChatTurn::for_model),
-    );
-    messages.push(ChatMessage {
-        role: "user".into(),
-        content: user_message.to_string(),
-    });
+    let history = conversation(db, meeting_id)?
+        .iter()
+        .map(ChatTurn::for_model)
+        .collect();
+    let messages = ops::prompt_with_history(system, history, user_message);
     let raw = provider.chat(messages, model).await?;
 
     let (reply, requested) = split_actions(&raw);
