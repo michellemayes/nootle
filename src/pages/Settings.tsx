@@ -761,27 +761,19 @@ interface VoiceProfile {
   updated_at: string;
 }
 
-/** "Stop when the meeting ends": on by default, with a countdown to keep going. */
-function AutoStopSetting() {
-  const [enabled, setEnabled] = useBooleanSetting(AUTO_STOP_SETTING, true);
+/** A switch for a boolean setting, labelled with the row's label. */
+function BooleanSettingRow({ setting, defaultValue, label, description }: {
+  setting: string;
+  defaultValue: boolean;
+  label: string;
+  description?: string;
+}) {
+  const [enabled, setEnabled] = useBooleanSetting(setting, defaultValue);
   return (
     <SettingRow
-      label="Stop when the meeting ends"
-      description="When the call or calendar event ends, or after 10 silent minutes"
-      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Stop when the meeting ends" />}
-    />
-  );
-}
-
-/** "Names from the call": reads names off the call window's video tiles to
- * name speakers. On by default; only runs with Screen Recording allowed. */
-function CallNames() {
-  const [enabled, setEnabled] = useBooleanSetting("call_names_enabled", true);
-  return (
-    <SettingRow
-      label="Names from the call"
-      description="Name speakers from the call's video tiles. Needs Screen Recording"
-      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Names from the call" />}
+      label={label}
+      description={description}
+      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label={label} />}
     />
   );
 }
@@ -847,18 +839,6 @@ function RememberedVoices() {
         </div>
       )}
     </div>
-  );
-}
-
-/** Inline suggestions in a meeting's notes, from the sidebar's model. */
-function NoteSuggestionsSetting() {
-  const [enabled, setEnabled] = useBooleanSetting(NOTE_SUGGESTIONS_SETTING, true);
-  return (
-    <SettingRow
-      label="Note suggestions"
-      description="Suggest how each line goes on from what was said. Tab accepts"
-      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Note suggestions" />}
-    />
   );
 }
 
@@ -961,17 +941,6 @@ function MeetingCoachSetting() {
     <ProSwitch label="Meeting Coach" setting={useProSetting(COACH_SETTING, "coach")}>
       A private card after each call on talk share, interruptions and pace
     </ProSwitch>
-  );
-}
-
-/** The daily digest card at the top of the Meetings page. */
-function DailyDigestSetting() {
-  const [enabled, setEnabled] = useBooleanSetting(DAILY_DIGEST_SETTING, true);
-  return (
-    <SettingRow
-      label="Daily digest"
-      control={<Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Daily digest" />}
-    />
   );
 }
 
@@ -1206,7 +1175,7 @@ export function SettingsPage() {
                 />
                 <BackgroundThemePicker />
                 <AccentColorPicker />
-                <DailyDigestSetting />
+                <BooleanSettingRow setting={DAILY_DIGEST_SETTING} defaultValue label="Daily digest" />
                 <MenuBarSetting />
               </CardContent>
             </Card>
@@ -1226,7 +1195,12 @@ export function SettingsPage() {
                     />
                   }
                 />
-                <AutoStopSetting />
+                <BooleanSettingRow
+                  setting={AUTO_STOP_SETTING}
+                  defaultValue
+                  label="Stop when the meeting ends"
+                  description="When the call or calendar event ends, or after 10 silent minutes"
+                />
                 <SettingRow
                   label="Snapshots"
                   description="Capture shared slides and screens into your notes. Read on this Mac"
@@ -1238,7 +1212,12 @@ export function SettingsPage() {
                     />
                   }
                 />
-                <NoteSuggestionsSetting />
+                <BooleanSettingRow
+                  setting={NOTE_SUGGESTIONS_SETTING}
+                  defaultValue
+                  label="Note suggestions"
+                  description="Suggest how each line goes on from what was said. Tab accepts"
+                />
                 <LiveAssistSetting />
                 <PreMeetingBriefSetting />
                 <MeetingCoachSetting />
@@ -1254,7 +1233,12 @@ export function SettingsPage() {
                   }
                 />
                 {remoteControlEnabled && <UrlControlLink />}
-                <CallNames />
+                <BooleanSettingRow
+                  setting="call_names_enabled"
+                  defaultValue
+                  label="Names from the call"
+                  description="Name speakers from the call's video tiles. Needs Screen Recording"
+                />
                 <RememberedVoices />
               </CardContent>
             </Card>
