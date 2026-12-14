@@ -1174,6 +1174,15 @@ impl Database {
             .map_err(|e| NootleError::Other(format!("Database lock poisoned: {e}")))
     }
 
+    fn query_vec<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        map: impl FnMut(&rusqlite::Row) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        query_vec(&*self.lock_conn()?, sql, params, map)
+    }
+
     fn exec(&self, sql: &str, params: impl rusqlite::Params) -> Result<()> {
         self.lock_conn()?.execute(sql, params)?;
         Ok(())
@@ -2204,9 +2213,7 @@ impl Database {
     }
 
     pub fn list_tables(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '%_content%' AND name NOT LIKE '%_docsize%' AND name NOT LIKE '%_data%' AND name NOT LIKE '%_idx%' AND name NOT LIKE '%_config%'",
             [],
             |row| row.get::<_,
@@ -2555,9 +2562,7 @@ impl Database {
     /// The shares the AI connector lists, newest meeting first: its own copy
     /// of every meeting when `all_meetings`, else the shares ticked for it.
     pub fn list_connector_meetings(&self, all_meetings: bool) -> Result<Vec<ConnectorMeeting>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             if all_meetings {
                 "SELECT s.share_id, s.key, m.title, m.start_time
              FROM connector_shares s JOIN meetings m ON m.id = s.meeting_id
@@ -2581,9 +2586,7 @@ impl Database {
 
     /// Meetings that are no longer recording or transcribing.
     pub fn list_finished_meeting_ids(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id FROM meetings WHERE status NOT IN ('recording', 'transcribing')",
             [],
             |row| row.get(0),
@@ -2601,9 +2604,7 @@ impl Database {
     }
 
     pub fn list_connector_shares(&self) -> Result<Vec<ConnectorShare>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT meeting_id, share_id, key, token, content_hash FROM connector_shares",
             [],
             Self::connector_share_row,
@@ -2671,9 +2672,7 @@ impl Database {
     }
 
     pub fn list_labels(&self) -> Result<Vec<Label>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, color, icon, created_at FROM labels ORDER BY name ASC",
             [],
             label_from_row,
@@ -2740,9 +2739,7 @@ impl Database {
     }
 
     pub fn get_meeting_labels(&self, meeting_id: &str) -> Result<Vec<Label>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT l.id, l.name, l.color, l.icon, l.created_at
              FROM labels l
              INNER JOIN meeting_labels ml ON ml.label_id = l.id
@@ -2754,9 +2751,7 @@ impl Database {
     }
 
     pub fn get_all_meeting_labels(&self) -> Result<Vec<(String, Label)>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT l.id, l.name, l.color, l.icon, l.created_at, ml.meeting_id
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
@@ -2812,9 +2807,7 @@ impl Database {
     }
 
     pub fn get_scratch_notes(&self, meeting_id: &str) -> Result<Vec<ScratchNote>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, meeting_id, content, timestamp_ms, created_at
              FROM scratch_notes
              WHERE meeting_id = ?1
@@ -2861,9 +2854,7 @@ impl Database {
 
     /// A meeting's annotations in timeline order.
     pub fn get_meeting_annotations(&self, meeting_id: &str) -> Result<Vec<MeetingAnnotation>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, meeting_id, start_ms, end_ms, kind, body, author, created_at, resolved_at, by_user
              FROM meeting_annotations
              WHERE meeting_id = ?1
@@ -2941,9 +2932,7 @@ impl Database {
     }
 
     pub fn get_snapshots(&self, meeting_id: &str) -> Result<Vec<Snapshot>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, meeting_id, image_path, text, offset_ms, created_at, recap
              FROM snapshots WHERE meeting_id = ?1 ORDER BY offset_ms ASC",
             params![meeting_id],
@@ -3053,9 +3042,7 @@ impl Database {
     }
 
     pub fn list_recipes(&self) -> Result<Vec<Recipe>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes ORDER BY is_builtin DESC, name ASC",
             [],
@@ -3203,9 +3190,7 @@ impl Database {
     }
 
     pub fn get_transcript(&self, meeting_id: &str) -> Result<Vec<TranscriptSegment>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             &format!(
             "SELECT {SEGMENT_COLUMNS} FROM transcripts WHERE meeting_id = ?1 ORDER BY start_ms ASC"
         ),
@@ -3358,9 +3343,7 @@ impl Database {
 
     /// Each meeting's speakers, one pair per meeting and speaker.
     pub fn meeting_speakers(&self) -> Result<Vec<(String, String)>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             &format!(
                 "SELECT meeting_id, speaker_label
              FROM (SELECT DISTINCT meeting_id, speaker_label FROM transcripts) t
@@ -3373,9 +3356,7 @@ impl Database {
 
     /// Meetings someone spoke in, newest first.
     pub fn meetings_with(&self, name: &str) -> Result<Vec<Meeting>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             &format!(
                 "SELECT {MEETING_COLUMNS} FROM meetings m
              WHERE m.status != 'archived'
@@ -3541,9 +3522,7 @@ impl Database {
 
     /// Every stored speaker fingerprint in a meeting, by speaker label.
     pub fn get_meeting_voices(&self, meeting_id: &str) -> Result<Vec<(String, Vec<f32>)>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT speaker_label, embedding FROM meeting_voices WHERE meeting_id = ?1",
             params![meeting_id],
             |row| Ok((row.get(0)?, bytes_to_f32s(&row.get::<_, Vec<u8>>(1)?))),
@@ -3579,9 +3558,7 @@ impl Database {
     }
 
     pub fn list_voice_profiles(&self) -> Result<Vec<VoiceProfile>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, embedding, samples, updated_at FROM voice_profiles ORDER BY name COLLATE NOCASE",
             [],
             |row| {
@@ -3618,9 +3595,7 @@ impl Database {
     // --- Dictionary ---
 
     pub fn list_dictionary_entries(&self) -> Result<Vec<DictionaryEntry>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             &format!(
                 "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries ORDER BY term COLLATE NOCASE"
             ),
@@ -3817,9 +3792,7 @@ impl Database {
     }
 
     pub fn list_templates(&self) -> Result<Vec<Template>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates ORDER BY is_builtin DESC, created_at DESC",
             [],
@@ -3839,9 +3812,7 @@ impl Database {
     }
 
     pub fn get_auto_run_templates(&self) -> Result<Vec<Template>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE is_auto_run = 1 ORDER BY created_at DESC",
             [],
@@ -3935,9 +3906,7 @@ impl Database {
     }
 
     pub fn get_summaries_for_meeting(&self, meeting_id: &str) -> Result<Vec<Summary>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, meeting_id, prompt_id, provider, model, content, created_at
              FROM summaries WHERE meeting_id = ?1 ORDER BY created_at DESC",
             params![meeting_id],
@@ -3971,9 +3940,7 @@ impl Database {
     }
 
     pub fn get_linear_tickets(&self, meeting_id: &str) -> Result<Vec<LinearTicket>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, summary_id, meeting_id, linear_issue_id, linear_issue_url, linear_identifier, title, team_id, project_id, created_at
              FROM linear_tickets WHERE meeting_id = ?1 ORDER BY created_at DESC",
             params![meeting_id],
@@ -4031,9 +3998,7 @@ impl Database {
     }
 
     pub fn list_api_key_providers(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT provider FROM api_keys ORDER BY provider ASC",
             [],
             |row| row.get::<_, String>(0),
@@ -4265,9 +4230,7 @@ impl Database {
     }
 
     pub fn list_knowledge_sources(&self) -> Result<Vec<KnowledgeSource>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             &format!(
             "SELECT {KNOWLEDGE_SOURCE_COLUMNS} FROM knowledge_sources s ORDER BY s.name COLLATE NOCASE"
         ),
@@ -4338,9 +4301,7 @@ impl Database {
     }
 
     pub fn list_knowledge_documents(&self, source_id: &str) -> Result<Vec<KnowledgeDocument>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT d.id, d.source_id, d.location, d.title, d.kind, d.signature, d.content_hash,
                     d.indexed_at,
                     (SELECT COUNT(*) FROM knowledge_chunks kc WHERE kc.document_id = d.id)
@@ -4480,9 +4441,7 @@ impl Database {
 
     /// Every tag used on a knowledge source, alphabetically.
     pub fn list_knowledge_tags(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT DISTINCT json_each.value FROM knowledge_sources, json_each(knowledge_sources.tags)
              ORDER BY json_each.value COLLATE NOCASE",
             [],
@@ -4633,9 +4592,7 @@ impl Database {
     }
 
     pub fn get_insights_for_meeting(&self, meeting_id: &str) -> Result<Vec<InsightWithActionItem>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             &format!(
                 "SELECT {INSIGHT_COLUMNS}
              FROM insights i
@@ -5059,9 +5016,7 @@ impl Database {
     // --- Insight Types ---
 
     pub fn list_insight_types(&self) -> Result<Vec<InsightType>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types ORDER BY sort_order ASC, created_at ASC",
             [],
@@ -5227,9 +5182,7 @@ impl Database {
     }
 
     pub fn list_chat_conversations(&self) -> Result<Vec<ChatConversation>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, title, created_at, updated_at FROM chat_conversations ORDER BY updated_at DESC",
             [],
             chat_conversation_from_row,
@@ -5292,9 +5245,7 @@ impl Database {
     }
 
     pub fn list_chat_messages(&self, conversation_id: &str) -> Result<Vec<ChatMessage>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, conversation_id, role, content, sources_json, actions_json, created_at FROM chat_messages WHERE conversation_id = ?1 ORDER BY created_at ASC",
             params![conversation_id],
             |row| {
@@ -5330,9 +5281,7 @@ impl Database {
 
     /// A meeting's Ask Nootle conversation, oldest first.
     pub fn list_meeting_chat(&self, meeting_id: &str) -> Result<Vec<MeetingChatRow>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT role, content, actions_json FROM meeting_chat_messages WHERE meeting_id = ?1 ORDER BY id",
             params![meeting_id],
             |row| {
@@ -5376,9 +5325,7 @@ impl Database {
     }
 
     pub fn get_speaker_analytics(&self, meeting_id: &str) -> Result<Vec<SpeakerAnalytics>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, meeting_id, speaker_label, talk_time_ms, turn_count, interruption_count, avg_turn_length_ms, longest_monologue_ms FROM meeting_analytics WHERE meeting_id = ?1",
             params![meeting_id],
             |row| {
@@ -5418,9 +5365,7 @@ impl Database {
     }
 
     pub fn get_sentiment_segments(&self, meeting_id: &str) -> Result<Vec<SentimentSegment>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, meeting_id, start_ms, end_ms, sentiment, score FROM sentiment_segments WHERE meeting_id = ?1 ORDER BY start_ms",
             params![meeting_id],
             |row| {
@@ -5498,9 +5443,7 @@ impl Database {
     }
 
     pub fn list_integrations(&self) -> Result<Vec<Integration>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations ORDER BY created_at DESC",
             [],
@@ -5624,9 +5567,7 @@ impl Database {
     }
 
     pub fn list_workflows(&self) -> Result<Vec<Workflow>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows ORDER BY created_at DESC",
             [],
@@ -5735,9 +5676,7 @@ impl Database {
     }
 
     pub fn list_workflow_runs_for_meeting(&self, meeting_id: &str) -> Result<Vec<WorkflowRun>> {
-        let conn = self.lock_conn()?;
-        query_vec(
-            &conn,
+        self.query_vec(
             "SELECT wr.id, wr.meeting_id, wr.workflow_id, wr.status, wr.result_json, wr.error, wr.started_at, wr.completed_at, w.name, w.icon
              FROM workflow_runs wr
              LEFT JOIN workflows w ON w.id = wr.workflow_id
