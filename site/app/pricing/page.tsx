@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Check, ChevronDown, Minus } from "lucide-react";
 import { AppleLogo } from "@/components/AppleLogo";
+import { HeroGlow } from "@/components/HeroGlow";
 import { landingMetadata } from "@/components/LandingPage";
 import { Navbar } from "@/components/Navbar";
 import { PageMotion } from "@/components/PageMotion";
@@ -115,15 +116,7 @@ export default function PricingPage() {
       <Navbar />
       <PageMotion id="main-content" className="relative overflow-hidden">
         <section aria-labelledby="pricing-heading" className="relative px-6 pt-36 pb-10">
-          <div
-            aria-hidden="true"
-            data-parallax
-            className="absolute inset-x-0 top-0 -z-10 h-[560px]"
-            style={{
-              background:
-                "radial-gradient(55% 50% at 50% 0%, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 70%)",
-            }}
-          />
+          <HeroGlow height="h-[560px]" parallax />
           <div className="mx-auto max-w-3xl text-center">
             <h1
               id="pricing-heading"

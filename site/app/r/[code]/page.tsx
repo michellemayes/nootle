@@ -3,6 +3,7 @@ import { ArrowRight, Gift } from "lucide-react";
 import Link from "next/link";
 import { Doodles, Squiggle } from "@/components/Doodles";
 import { DownloadButton } from "@/components/DownloadButton";
+import { HeroGlow } from "@/components/HeroGlow";
 import { landingMetadata } from "@/components/LandingPage";
 import { Navbar } from "@/components/Navbar";
 import { PageMotion } from "@/components/PageMotion";
@@ -64,15 +65,7 @@ export default async function ReferralPage({ params }: Props) {
       <Navbar />
       <PageMotion id="main-content" className="relative overflow-hidden">
         <section aria-labelledby="invite-heading" className="relative px-6 pt-36 pb-20">
-          <div
-            aria-hidden="true"
-            data-parallax
-            className="absolute inset-x-0 top-0 -z-10 h-[620px]"
-            style={{
-              background:
-                "radial-gradient(55% 50% at 50% 0%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 70%)",
-            }}
-          />
+          <HeroGlow height="h-[620px]" strength={22} parallax />
           <Doodles />
           <div className="mx-auto max-w-3xl text-center">
             {valid && (

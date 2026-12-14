@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { SiteFooter } from "@/components/SiteFooter";
 import { DownloadButton } from "@/components/DownloadButton";
+import { HeroGlow } from "@/components/HeroGlow";
 import { landingMetadata } from "@/components/LandingPage";
 import { linkClass, outfit } from "@/components/site-config";
 import { TOOLS } from "@/lib/mcp";
@@ -87,14 +88,7 @@ export default function AiConnectorPage() {
     <>
       <Navbar />
       <main id="main-content" className="relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="absolute inset-x-0 top-0 -z-10 h-[480px]"
-          style={{
-            background:
-              "radial-gradient(55% 50% at 50% 0%, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 70%)",
-          }}
-        />
+        <HeroGlow height="h-[480px]" />
         <section aria-label="Introduction" className="pt-36 pb-14 px-6">
           <div className="max-w-2xl mx-auto text-center">
             <h1 className={`${outfit} text-4xl md:text-5xl font-extrabold tracking-tight mb-5 text-[var(--color-text)]`}>
