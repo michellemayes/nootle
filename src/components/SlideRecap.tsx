@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Play, Presentation, RefreshCw, Sparkles } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -16,11 +15,9 @@ function slideWindow(slide: Slide) {
 export function SlideCitation({
   slide,
   onOpen,
-  children,
 }: {
   slide: Slide;
   onOpen: (slide: Slide) => void;
-  children?: ReactNode;
 }) {
   return (
     <button
@@ -34,7 +31,7 @@ export function SlideCitation({
         alt=""
         className="h-4 w-7 rounded-sm object-cover"
       />
-      {children ?? `slide ${slide.number}`}
+      {`slide ${slide.number}`}
     </button>
   );
 }
