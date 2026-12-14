@@ -1,27 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { ChatConversation, ChatMessageRecord } from "@/types";
 
 export function useChatConversations() {
-  const [conversations, setConversations] = useState<ChatConversation[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<ChatConversation[]>("list_chat_conversations");
-      setConversations(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: conversations, loading, refresh } = useInvokeList<ChatConversation>("list_chat_conversations");
 
   const createConversation = useCallback(async () => {
     const conv = await invoke<ChatConversation>("create_chat_conversation");
@@ -45,36 +28,23 @@ export function useChatConversations() {
     [refresh],
   );
 
-  return { conversations, loading, error, refresh, createConversation, deleteConversation, updateTitle };
+  return { conversations, loading, refresh, createConversation, deleteConversation, updateTitle };
 }
 
 export function useChatMessages(conversationId: string | null) {
   const [messages, setMessages] = useState<ChatMessageRecord[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!conversationId) {
       setMessages([]);
       return;
     }
-    try {
-      setLoading(true);
-      setError(null);
-      const result = await invoke<ChatMessageRecord[]>("list_chat_messages", {
-        conversationId,
-      });
-      setMessages(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<ChatMessageRecord[]>("list_chat_messages", { conversationId }).then(setMessages, () => {});
   }, [conversationId]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  return { messages, loading, error, refresh };
+  return { messages, refresh };
 }

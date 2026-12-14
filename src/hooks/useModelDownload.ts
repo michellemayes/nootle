@@ -75,7 +75,6 @@ export function useModelDownload() {
   const [registry, setRegistry] = useState<ModelDefinition[]>([]);
   const [diskStatus, setDiskStatus] = useState<ModelOnDiskStatus[]>([]);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
@@ -87,8 +86,6 @@ export function useModelDownload() {
       setDiskStatus(status);
     } catch (e) {
       console.error("Failed to load model info:", e);
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -144,7 +141,6 @@ export function useModelDownload() {
     registry,
     diskStatus,
     progress,
-    loading,
     refresh,
     downloadModel,
     cancelDownload,

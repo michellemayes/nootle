@@ -12,7 +12,6 @@ export function useMeetings(search?: string, includeArchived?: boolean) {
   const cacheKey = `${includeArchived ? 1 : 0}|${search ?? ""}`;
   const [meetings, setMeetings] = useState<Meeting[]>(() => meetingsCache.get(cacheKey) ?? []);
   const [loading, setLoading] = useState(() => !meetingsCache.has(cacheKey));
-  const [error, setError] = useState<string | null>(null);
 
   // Only the latest request may update state: a slow broad search ("pla")
   // must not overwrite the results of the narrower one typed after it.
@@ -20,21 +19,13 @@ export function useMeetings(search?: string, includeArchived?: boolean) {
 
   const refresh = useCallback(async () => {
     const request = ++requestRef.current;
-    setError(null);
-    let result: Meeting[] | null = null;
-    let failure: string | null = null;
-    try {
-      result = await invoke<Meeting[]>("list_meetings", {
-        search: search ?? null,
-        includeArchived: includeArchived ?? false,
-      });
-      meetingsCache.set(cacheKey, result);
-    } catch (err) {
-      failure = String(err);
-    }
+    const result = await invoke<Meeting[]>("list_meetings", {
+      search: search ?? null,
+      includeArchived: includeArchived ?? false,
+    }).catch(() => null);
+    if (result) meetingsCache.set(cacheKey, result);
     if (request !== requestRef.current) return;
     if (result) setMeetings(result);
-    else setError(failure);
     setLoading(false);
   }, [search, includeArchived, cacheKey]);
 
@@ -72,24 +63,17 @@ export function useMeetings(search?: string, includeArchived?: boolean) {
     );
   }, [refresh, search, cacheKey]);
 
-  return { meetings, loading, error, refresh };
+  return { meetings, loading, refresh };
 }
 
 export function useMeeting(id: string) {
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Meeting>("get_meeting", { id });
-      setMeeting(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<Meeting>("get_meeting", { id })
+      .then(setMeeting, () => {})
+      .finally(() => setLoading(false));
   }, [id]);
 
   useEffect(() => {
@@ -110,7 +94,7 @@ export function useMeeting(id: string) {
     );
   }, [id]);
 
-  return { meeting, loading, error, refresh };
+  return { meeting, loading, refresh };
 }
 
 export async function deleteMeeting(id: string): Promise<void> {

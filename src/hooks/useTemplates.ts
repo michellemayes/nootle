@@ -1,27 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Template } from "@/types";
 
 export function useTemplates() {
-  const [templates, setTemplates] = useState<Template[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Template[]>("list_templates");
-      setTemplates(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: templates, loading, refresh } = useInvokeList<Template>("list_templates");
 
   const createTemplate = useCallback(
     async (
@@ -85,5 +68,5 @@ export function useTemplates() {
     [refresh],
   );
 
-  return { templates, loading, error, refresh, createTemplate, updateTemplate, deleteTemplate };
+  return { templates, loading, refresh, createTemplate, updateTemplate, deleteTemplate };
 }

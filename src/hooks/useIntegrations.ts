@@ -1,29 +1,15 @@
-import { useState, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Integration } from "@/types";
 
 export function useIntegrations() {
-  const [integrations, setIntegrations] = useState<Integration[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { items: integrations, loading, refresh } = useInvokeList<Integration>("list_integrations");
   const [githubCliAvailable, setGithubCliAvailable] = useState(false);
 
-  const refresh = useCallback(async () => {
-    try {
-      const result = await invoke<Integration[]>("list_integrations");
-      setIntegrations(result);
-      setError(null);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    refresh();
     invoke<boolean>("github_cli_available").then(setGithubCliAvailable).catch(() => {});
-  }, [refresh]);
+  }, []);
 
   /**
    * Opens the provider's sign-in page and resolves once the user finishes,
@@ -88,7 +74,6 @@ export function useIntegrations() {
   return {
     integrations,
     loading,
-    error,
     refresh,
     signIn,
     cancelSignIn,

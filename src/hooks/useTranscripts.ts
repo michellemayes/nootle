@@ -17,20 +17,11 @@ export function mergeSegments(
 export function useTranscript(meetingId: string) {
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<TranscriptSegment[]>("get_transcript", {
-        meetingId,
-      });
-      setSegments(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<TranscriptSegment[]>("get_transcript", { meetingId })
+      .then(setSegments, () => {})
+      .finally(() => setLoading(false));
   }, [meetingId]);
 
   useEffect(() => {
@@ -69,5 +60,5 @@ export function useTranscript(meetingId: string) {
     [meetingId],
   );
 
-  return { segments, loading, error, refresh, renameSpeaker };
+  return { segments, loading, refresh, renameSpeaker };
 }

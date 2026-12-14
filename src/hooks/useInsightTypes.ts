@@ -1,27 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { InsightType } from "@/types";
 
 export function useInsightTypes() {
-  const [types, setTypes] = useState<InsightType[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<InsightType[]>("list_insight_types");
-      setTypes(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: types, loading, refresh } = useInvokeList<InsightType>("list_insight_types");
 
   const createInsightType = useCallback(
     async (
@@ -77,5 +60,5 @@ export function useInsightTypes() {
     [refresh],
   );
 
-  return { types, loading, error, refresh, createInsightType, updateInsightType, deleteInsightType };
+  return { types, loading, refresh, createInsightType, updateInsightType, deleteInsightType };
 }

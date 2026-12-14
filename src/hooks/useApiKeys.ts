@@ -1,27 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import { announceProvidersChanged } from "@/hooks/useLLM";
 
 export function useApiKeys() {
-  const [storedProviders, setStoredProviders] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<string[]>("list_stored_providers");
-      setStoredProviders(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: storedProviders, loading, refresh } = useInvokeList<string>("list_stored_providers");
 
   const storeKey = useCallback(
     async (provider: string, key: string) => {
@@ -45,5 +28,5 @@ export function useApiKeys() {
     return invoke<boolean>("has_api_key", { provider });
   }, []);
 
-  return { storedProviders, loading, error, refresh, storeKey, deleteKey, hasKey };
+  return { storedProviders, loading, refresh, storeKey, deleteKey, hasKey };
 }

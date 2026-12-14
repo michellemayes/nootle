@@ -4,22 +4,9 @@ import type { LinearTicket, LinearTeam, LinearProject } from "@/types";
 
 export function useLinearTickets(meetingId: string) {
   const [tickets, setTickets] = useState<LinearTicket[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const result = await invoke<LinearTicket[]>("get_linear_tickets", {
-        meetingId,
-      });
-      setTickets(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<LinearTicket[]>("get_linear_tickets", { meetingId }).then(setTickets, () => {});
   }, [meetingId]);
 
   useEffect(() => {
@@ -47,115 +34,49 @@ export function useLinearTickets(meetingId: string) {
     [refresh],
   );
 
-  return { tickets, loading, error, refresh, createTicket };
+  return { tickets, createTicket };
 }
 
 export function useLinearTeams() {
   const [teams, setTeams] = useState<LinearTeam[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const fetchTeams = useCallback(async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const result = await invoke<LinearTeam[]>("list_linear_teams");
-      setTeams(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<LinearTeam[]>("list_linear_teams").then(setTeams, () => {});
   }, []);
 
-  return { teams, loading, error, fetchTeams };
+  return { teams, fetchTeams };
 }
 
 export function useLinearProjects(teamId: string | null) {
   const [projects, setProjects] = useState<LinearProject[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!teamId) {
       setProjects([]);
       return;
     }
-    (async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        const result = await invoke<LinearProject[]>("list_linear_projects", {
-          teamId,
-        });
-        setProjects(result);
-      } catch (err) {
-        setError(String(err));
-      } finally {
-        setLoading(false);
-      }
-    })();
+    invoke<LinearProject[]>("list_linear_projects", { teamId }).then(setProjects, () => {});
   }, [teamId]);
 
-  return { projects, loading, error };
+  return { projects };
 }
 
 export function useLinearSettings() {
   const [defaultTeamId, setDefaultTeamId] = useState<string | null>(null);
   const [defaultProjectId, setDefaultProjectId] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     (async () => {
-      try {
-        const teamId = await invoke<string | null>("get_linear_setting", {
-          key: "default_team_id",
-        });
-        const projectId = await invoke<string | null>("get_linear_setting", {
-          key: "default_project_id",
-        });
-        setDefaultTeamId(teamId);
-        setDefaultProjectId(projectId);
-      } finally {
-        setLoading(false);
-      }
+      const teamId = await invoke<string | null>("get_linear_setting", {
+        key: "default_team_id",
+      });
+      const projectId = await invoke<string | null>("get_linear_setting", {
+        key: "default_project_id",
+      });
+      setDefaultTeamId(teamId);
+      setDefaultProjectId(projectId);
     })();
   }, []);
 
-  const [error, setError] = useState<string | null>(null);
-
-  const saveDefaultTeam = useCallback(async (teamId: string) => {
-    try {
-      setError(null);
-      await invoke("set_linear_setting", {
-        key: "default_team_id",
-        value: teamId,
-      });
-      setDefaultTeamId(teamId);
-    } catch (err) {
-      setError(String(err));
-    }
-  }, []);
-
-  const saveDefaultProject = useCallback(async (projectId: string) => {
-    try {
-      setError(null);
-      await invoke("set_linear_setting", {
-        key: "default_project_id",
-        value: projectId,
-      });
-      setDefaultProjectId(projectId);
-    } catch (err) {
-      setError(String(err));
-    }
-  }, []);
-
-  return {
-    defaultTeamId,
-    defaultProjectId,
-    loading,
-    error,
-    saveDefaultTeam,
-    saveDefaultProject,
-  };
+  return { defaultTeamId, defaultProjectId };
 }

@@ -1,27 +1,10 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Recipe } from "@/types";
 
 export function useRecipes() {
-  const [recipes, setRecipes] = useState<Recipe[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Recipe[]>("list_recipes");
-      setRecipes(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: recipes, loading, refresh } = useInvokeList<Recipe>("list_recipes");
 
   const createRecipe = useCallback(
     async (
@@ -95,7 +78,6 @@ export function useRecipes() {
   return {
     recipes,
     loading,
-    error,
     refresh,
     createRecipe,
     updateRecipe,
