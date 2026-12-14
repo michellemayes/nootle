@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.70.0] - 2026-12-14
+
+### Features
+
+- **site:** Support MCP 2026-07-28 alongside older revisions (#319) ([3334de4](https://github.com/michellemayes/nootle/commit/3334de4ffc889503476489479d8138be19ace033))
+
 ## [0.69.2] - 2026-12-13
 
 ### Bug Fixes
