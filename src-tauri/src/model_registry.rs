@@ -43,11 +43,27 @@ pub struct ModelDefinition {
 // ── Parakeet TDT 0.6B v3 (Transcription) ──────────────────────────────
 // SHA-256 hashes sourced from HuggingFace LFS oid metadata.
 
+// Silero VAD (MIT): splits audio at pauses so whole sentences are
+// transcribed together. Part of transcription, not a separate download.
 const SILERO_VAD: ModelFile = ModelFile {
     local_name: crate::vad::MODEL_FILE,
     url: "https://huggingface.co/onnx-community/silero-vad/resolve/main/onnx/model.onnx",
     size_bytes: 2_243_022,
     sha256: "a4a068cd6cf1ea8355b84327595838ca748ec29a25bc91fc82e6c299ccdc5808",
+};
+
+const PARAKEET_VOCAB: ModelFile = ModelFile {
+    local_name: "vocab.txt",
+    url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/vocab.txt",
+    size_bytes: 94_000,
+    sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+};
+
+const PARAKEET_PREPROCESSOR: ModelFile = ModelFile {
+    local_name: "nemo128.onnx",
+    url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/nemo128.onnx",
+    size_bytes: 140_000,
+    sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
 };
 
 const PARAKEET_INT8_FILES: &[ModelFile] = &[
@@ -63,20 +79,8 @@ const PARAKEET_INT8_FILES: &[ModelFile] = &[
         size_bytes: 18_200_000,
         sha256: "eea7483ee3d1a30375daedc8ed83e3960c91b098812127a0d99d1c8977667a70",
     },
-    ModelFile {
-        local_name: "vocab.txt",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/vocab.txt",
-        size_bytes: 94_000,
-        sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
-    },
-    ModelFile {
-        local_name: "nemo128.onnx",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/nemo128.onnx",
-        size_bytes: 140_000,
-        sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
-    },
-    // Silero VAD (MIT): splits audio at pauses so whole sentences are
-    // transcribed together. Part of transcription, not a separate download.
+    PARAKEET_VOCAB,
+    PARAKEET_PREPROCESSOR,
     SILERO_VAD,
 ];
 
@@ -101,20 +105,8 @@ const PARAKEET_FULL_FILES: &[ModelFile] = &[
         size_bytes: 72_500_000,
         sha256: "e978ddf6688527182c10fde2eb4b83068421648985ef23f7a86be732be8706c1",
     },
-    ModelFile {
-        local_name: "vocab.txt",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/vocab.txt",
-        size_bytes: 94_000,
-        sha256: "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
-    },
-    ModelFile {
-        local_name: "nemo128.onnx",
-        url: "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/nemo128.onnx",
-        size_bytes: 140_000,
-        sha256: "a9fde1486ebfcc08f328d75ad4610c67835fea58c73ba57e3209a6f6cf019e9f",
-    },
-    // Silero VAD (MIT): splits audio at pauses so whole sentences are
-    // transcribed together. Part of transcription, not a separate download.
+    PARAKEET_VOCAB,
+    PARAKEET_PREPROCESSOR,
     SILERO_VAD,
 ];
 
@@ -474,17 +466,11 @@ fn migrate_legacy_files_in(dir: &std::path::Path) {
     }
 }
 
-/// The variant in use, if any.
-pub fn downloaded_variant(model: &ModelDefinition) -> Option<&'static ModelVariant> {
-    let dir = model_dir(model);
-    in_use(&dir, &installed_variants_in(&dir, model))
-}
-
 /// The file in a model's folder naming the variant picked to run.
 pub const CHOSEN_FILE: &str = "chosen-variant";
 
 /// The variant picked to run in `dir`, if one was.
-pub fn chosen_variant(dir: &std::path::Path) -> Option<String> {
+fn chosen_variant(dir: &std::path::Path) -> Option<String> {
     let id = std::fs::read_to_string(dir.join(CHOSEN_FILE)).ok()?;
     Some(id.trim().to_string()).filter(|id| !id.is_empty())
 }
@@ -518,11 +504,6 @@ pub fn in_use(
         })
         .or(installed.first())
         .copied()
-}
-
-/// Every variant on disk.
-pub fn installed_variants(model: &ModelDefinition) -> Vec<&'static ModelVariant> {
-    installed_variants_in(&model_dir(model), model)
 }
 
 /// Variants can share file names (Parakeet's quantized files are a subset of

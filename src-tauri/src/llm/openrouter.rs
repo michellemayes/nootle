@@ -7,13 +7,10 @@ pub struct OpenRouterProvider {
 
 impl OpenRouterProvider {
     pub fn new(api_key: String) -> Self {
-        use std::time::Duration;
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(120))
-            .build()
-            .expect("Failed to build HTTP client");
-        Self { api_key, client }
+        Self {
+            api_key,
+            client: super::types::client(120),
+        }
     }
 }
 
@@ -24,38 +21,17 @@ impl LlmProvider for OpenRouterProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "anthropic/claude-sonnet-5.5".into(),
-                name: "Claude Sonnet 5.5".into(),
-                provider: "openrouter".into(),
-            },
-            ModelInfo {
-                id: "anthropic/claude-opus-5.5".into(),
-                name: "Claude Opus 5.5".into(),
-                provider: "openrouter".into(),
-            },
-            ModelInfo {
-                id: "openai/gpt-6.2-sol".into(),
-                name: "GPT-6.2 Sol".into(),
-                provider: "openrouter".into(),
-            },
-            ModelInfo {
-                id: "google/gemini-4-neon".into(),
-                name: "Gemini 4 Neon".into(),
-                provider: "openrouter".into(),
-            },
-            ModelInfo {
-                id: "qwen/qwen3.8-flash".into(),
-                name: "Qwen 3.8 Flash".into(),
-                provider: "openrouter".into(),
-            },
-            ModelInfo {
-                id: "meta-llama/llama-3.3-70b-instruct".into(),
-                name: "Llama 3.3 70B".into(),
-                provider: "openrouter".into(),
-            },
-        ]
+        ModelInfo::list(
+            "openrouter",
+            &[
+                ("anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5"),
+                ("anthropic/claude-opus-5.5", "Claude Opus 5.5"),
+                ("openai/gpt-6.2-sol", "GPT-6.2 Sol"),
+                ("google/gemini-4-neon", "Gemini 4 Neon"),
+                ("qwen/qwen3.8-flash", "Qwen 3.8 Flash"),
+                ("meta-llama/llama-3.3-70b-instruct", "Llama 3.3 70B"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

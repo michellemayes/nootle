@@ -7,13 +7,10 @@ pub struct AnthropicProvider {
 
 impl AnthropicProvider {
     pub fn new(api_key: String) -> Self {
-        use std::time::Duration;
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(300))
-            .build()
-            .expect("Failed to build HTTP client");
-        Self { api_key, client }
+        Self {
+            api_key,
+            client: super::types::client(300),
+        }
     }
 }
 
@@ -24,28 +21,15 @@ impl LlmProvider for AnthropicProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "claude-opus-5-5".into(),
-                name: "Claude Opus 5.5".into(),
-                provider: "anthropic".into(),
-            },
-            ModelInfo {
-                id: "claude-sonnet-5-5".into(),
-                name: "Claude Sonnet 5.5".into(),
-                provider: "anthropic".into(),
-            },
-            ModelInfo {
-                id: "claude-haiku-5-5".into(),
-                name: "Claude Haiku 5.5".into(),
-                provider: "anthropic".into(),
-            },
-            ModelInfo {
-                id: "claude-fable-5-2".into(),
-                name: "Claude Fable 5.2".into(),
-                provider: "anthropic".into(),
-            },
-        ]
+        ModelInfo::list(
+            "anthropic",
+            &[
+                ("claude-opus-5-5", "Claude Opus 5.5"),
+                ("claude-sonnet-5-5", "Claude Sonnet 5.5"),
+                ("claude-haiku-5-5", "Claude Haiku 5.5"),
+                ("claude-fable-5-2", "Claude Fable 5.2"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

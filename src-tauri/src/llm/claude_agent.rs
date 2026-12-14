@@ -44,23 +44,14 @@ impl LlmProvider for ClaudeAgentProvider {
     }
 
     fn available_models(&self) -> Vec<ModelInfo> {
-        vec![
-            ModelInfo {
-                id: "sonnet".into(),
-                name: "Claude Sonnet (subscription)".into(),
-                provider: "claude-agent".into(),
-            },
-            ModelInfo {
-                id: "opus".into(),
-                name: "Claude Opus (subscription)".into(),
-                provider: "claude-agent".into(),
-            },
-            ModelInfo {
-                id: "haiku".into(),
-                name: "Claude Haiku (subscription)".into(),
-                provider: "claude-agent".into(),
-            },
-        ]
+        ModelInfo::list(
+            "claude-agent",
+            &[
+                ("sonnet", "Claude Sonnet (subscription)"),
+                ("opus", "Claude Opus (subscription)"),
+                ("haiku", "Claude Haiku (subscription)"),
+            ],
+        )
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {

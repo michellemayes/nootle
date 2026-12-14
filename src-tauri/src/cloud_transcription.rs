@@ -160,28 +160,12 @@ impl Reply {
                 })
                 .collect();
         }
-        let sentences = split_sentences(&self.text);
-        let total = sentences
-            .iter()
-            .map(|s| s.chars().count())
-            .sum::<usize>()
-            .max(1) as u64;
-        let mut at = 0;
-        sentences
-            .into_iter()
-            .map(|text| {
-                let len = text.chars().count();
-                let start = offset_ms + duration_ms * at as u64 / total;
-                at += len;
-                let end = offset_ms + duration_ms * at as u64 / total;
-                TranscriptionSegment {
-                    text,
-                    start_ms: start,
-                    end_ms: end,
-                    confidence: 1.0,
-                }
-            })
-            .collect()
+        crate::transcription::spread_by_length(
+            split_sentences(&self.text),
+            1.0,
+            offset_ms,
+            offset_ms + duration_ms,
+        )
     }
 }
 

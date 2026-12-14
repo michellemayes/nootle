@@ -25,8 +25,6 @@ use rustfft::num_complex::Complex;
 use rustfft::FftPlanner;
 use std::f32::consts::PI;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use tokio::sync::Mutex;
 
 const SAMPLE_RATE: u32 = 16000;
 const MODEL_DIR_NAME: &str = "parakeet-tdt-0.6b-v3";
@@ -60,13 +58,11 @@ struct Emission {
     prob: f32,
 }
 
-/// Status of model download/preparation.
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+/// Whether a transcription model is on disk.
+#[derive(Debug)]
 pub enum ModelStatus {
     NotDownloaded,
-    Downloading { progress: f32 },
     Ready,
-    Error(String),
 }
 
 /// Transcription engine for whichever speech model is downloaded.
@@ -87,8 +83,6 @@ struct Parakeet {
     preprocessor: Option<Session>,
     encoder: Session,
     decoder: Session,
-    #[allow(dead_code)]
-    model_dir: PathBuf,
     vocab: Vec<String>,
     mel_filterbank: Array2<f32>,
     blank_idx: usize,
@@ -123,11 +117,7 @@ pub(crate) fn build_session(path: &Path, label: &str, try_coreml: bool) -> anyho
 impl TranscriptionEngine {
     /// Get the directory where models are stored.
     pub fn model_dir() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Nootle")
-            .join("models")
-            .join(MODEL_DIR_NAME)
+        crate::model_registry::models_root().join(MODEL_DIR_NAME)
     }
 
     /// Check if models are downloaded and ready in a given directory.
@@ -169,13 +159,10 @@ impl TranscriptionEngine {
                 ))
             }
             Some(BARK_VARIANT) => Model::Bark(Box::new(bark::Bark::load(&model_dir)?)),
-            Some(COHERE_VARIANT) => Model::Cohere(Box::new(cohere::Cohere::load(
-                &model_dir.join(COHERE_VARIANT),
-            )?)),
-            Some(COHERE_NANO_VARIANT) => Model::Cohere(Box::new(cohere::Cohere::load(
-                &model_dir.join(COHERE_NANO_VARIANT),
-            )?)),
-            Some(_) => Model::Parakeet(Box::new(Parakeet::load(model_dir)?)),
+            Some(v @ (COHERE_VARIANT | COHERE_NANO_VARIANT)) => {
+                Model::Cohere(Box::new(cohere::Cohere::load(&model_dir.join(v))?))
+            }
+            Some(_) => Model::Parakeet(Box::new(Parakeet::load(&model_dir)?)),
         };
         Ok(Self { model })
     }
@@ -208,7 +195,7 @@ pub const COHERE_NANO_VARIANT: &str = "cohere-nano";
 pub use bark::is_supported as bark_supported;
 
 impl Parakeet {
-    fn load(model_dir: PathBuf) -> anyhow::Result<Self> {
+    fn load(model_dir: &Path) -> anyhow::Result<Self> {
         let preprocessor_path = model_dir.join("nemo128.onnx");
         let encoder_path = model_dir.join("encoder.onnx");
         let decoder_path = model_dir.join("decoder.onnx");
@@ -252,40 +239,25 @@ impl Parakeet {
             })
             .collect();
 
-        // Find the blank token index ("<blk>" in Parakeet TDT vocab)
         let blank_idx = vocab
             .iter()
             .position(|t| t == "<blk>")
             .ok_or_else(|| anyhow!("Vocab does not contain <blk> blank token"))?;
         let vocab_size = vocab.len();
 
-        // Extract LSTM state dimensions from decoder input metadata
         let state1_dims = extract_state_dims(&decoder, "input_states_1")?;
         let state2_dims = extract_state_dims(&decoder, "input_states_2")?;
 
         let mel_filterbank = create_mel_filterbank(N_FFT, N_MELS, SAMPLE_RATE, F_MIN, F_MAX);
 
-        // Log model input/output names for debugging
-        let encoder_inputs: Vec<_> = encoder
-            .inputs()
-            .iter()
-            .map(|i| i.name().to_string())
-            .collect();
-        let encoder_outputs: Vec<_> = encoder
-            .outputs()
-            .iter()
-            .map(|o| o.name().to_string())
-            .collect();
-        let decoder_inputs: Vec<_> = decoder
-            .inputs()
-            .iter()
-            .map(|i| i.name().to_string())
-            .collect();
-        let decoder_outputs: Vec<_> = decoder
-            .outputs()
-            .iter()
-            .map(|o| o.name().to_string())
-            .collect();
+        let names = |s: &Session| -> (Vec<String>, Vec<String>) {
+            (
+                s.inputs().iter().map(|i| i.name().to_string()).collect(),
+                s.outputs().iter().map(|o| o.name().to_string()).collect(),
+            )
+        };
+        let (encoder_inputs, encoder_outputs) = names(&encoder);
+        let (decoder_inputs, decoder_outputs) = names(&decoder);
         tracing::info!(
             vocab_size,
             blank_idx,
@@ -302,7 +274,6 @@ impl Parakeet {
             preprocessor,
             encoder,
             decoder,
-            model_dir,
             vocab,
             mel_filterbank,
             blank_idx,
@@ -326,7 +297,6 @@ impl Parakeet {
             return Array2::zeros((N_MELS, 1));
         };
 
-        // Precompute Hann window
         let hann: Vec<f32> = (0..WIN_LENGTH)
             .map(|i| 0.5 * (1.0 - (2.0 * PI * i as f32 / WIN_LENGTH as f32).cos()))
             .collect();
@@ -349,7 +319,6 @@ impl Parakeet {
                 }
             }
 
-            // 3. FFT
             fft.process(&mut fft_buf);
 
             // 4. Power spectrum: |FFT[k]|^2 / N_FFT
@@ -463,7 +432,6 @@ impl Parakeet {
             }
         }
 
-        // Get encoded length (clamp to actual tensor size)
         let (_, enc_len_data) = encoder_outputs[1]
             .try_extract_tensor::<i64>()
             .context("Failed to extract encoded lengths")?;
@@ -485,7 +453,6 @@ impl Parakeet {
             let frame_data: Vec<f32> = enc_flat[frame_start..frame_start + d_model].to_vec();
             let encoder_frame = Tensor::from_array(([1, d_model, 1], frame_data))?;
 
-            // Previous token (or blank if nothing emitted yet)
             let prev_token = emissions.last().map_or(self.blank_idx, |e| e.token) as i32;
             let targets = Tensor::from_array(([1_usize, 1], vec![prev_token]))?;
             let target_length = Tensor::from_array(([1_usize], vec![1_i32]))?;
@@ -640,6 +607,36 @@ fn sentences(
         .collect()
 }
 
+/// Times each sentence by its share of the characters between `start_ms` and
+/// `end_ms`, for models that give no timings.
+pub(crate) fn spread_by_length(
+    sentences: Vec<String>,
+    confidence: f32,
+    start_ms: u64,
+    end_ms: u64,
+) -> Vec<TranscriptionSegment> {
+    let total = sentences
+        .iter()
+        .map(|s| s.chars().count())
+        .sum::<usize>()
+        .max(1) as u64;
+    let span = end_ms.saturating_sub(start_ms);
+    let mut chars = 0;
+    sentences
+        .into_iter()
+        .map(|s| {
+            let from = start_ms + span * chars / total;
+            chars += s.chars().count() as u64;
+            TranscriptionSegment {
+                text: s.trim().to_string(),
+                start_ms: from,
+                end_ms: start_ms + span * chars / total,
+                confidence,
+            }
+        })
+        .collect()
+}
+
 // ── Decoder state helpers ────────────────────────────────────────────────────
 
 /// Extract LSTM state dimensions [layers, 1, hidden] from a decoder input by name.
@@ -682,15 +679,12 @@ fn extract_state_dims(session: &Session, name: &str) -> anyhow::Result<[usize; 3
 
 /// Apply preemphasis filter: y[n] = x[n] - coeff * x[n-1]
 fn apply_preemphasis(audio: &[f32], coeff: f32) -> Vec<f32> {
-    if audio.is_empty() {
-        return vec![];
-    }
-    let mut out = Vec::with_capacity(audio.len());
-    out.push(audio[0]);
-    for i in 1..audio.len() {
-        out.push(audio[i] - coeff * audio[i - 1]);
-    }
-    out
+    audio
+        .first()
+        .copied()
+        .into_iter()
+        .chain(audio.windows(2).map(|w| w[1] - coeff * w[0]))
+        .collect()
 }
 
 /// Convert frequency in Hz to mel scale.
@@ -748,38 +742,6 @@ fn create_mel_filterbank(
     filterbank
 }
 
-// ── Shared engine ────────────────────────────────────────────────────────────
-
-/// Thread-safe handle to the transcription engine for use across async tasks.
-pub type SharedTranscriptionEngine = Arc<Mutex<Option<TranscriptionEngine>>>;
-
-/// Initialize the shared transcription engine (lazy - only loads when models exist).
-pub fn create_shared_engine() -> SharedTranscriptionEngine {
-    Arc::new(Mutex::new(None))
-}
-
-/// Try to load the engine if models are available.
-pub async fn try_load_engine(engine: &SharedTranscriptionEngine) -> anyhow::Result<()> {
-    let mut guard = engine.lock().await;
-    if guard.is_some() {
-        return Ok(());
-    }
-
-    match TranscriptionEngine::check_status() {
-        ModelStatus::Ready => {
-            let loaded = TranscriptionEngine::load()?;
-            *guard = Some(loaded);
-            Ok(())
-        }
-        ModelStatus::NotDownloaded => Err(anyhow!("Models not downloaded yet")),
-        ModelStatus::Error(e) => Err(anyhow!("Model error: {}", e)),
-        ModelStatus::Downloading { progress } => Err(anyhow!(
-            "Models still downloading: {:.0}%",
-            progress * 100.0
-        )),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -810,16 +772,6 @@ mod tests {
         let dir = TranscriptionEngine::model_dir();
         assert!(dir.to_str().unwrap().contains("Nootle"));
         assert!(dir.to_str().unwrap().contains(MODEL_DIR_NAME));
-    }
-
-    #[test]
-    fn test_shared_engine_creation() {
-        let engine = create_shared_engine();
-        let rt = tokio::runtime::Runtime::new().unwrap();
-        rt.block_on(async {
-            let guard = engine.lock().await;
-            assert!(guard.is_none());
-        });
     }
 
     #[test]

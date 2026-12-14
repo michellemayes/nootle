@@ -9,13 +9,10 @@ pub struct CustomProvider {
 
 impl CustomProvider {
     pub fn new(endpoint: Endpoint) -> Self {
-        use std::time::Duration;
-        let client = reqwest::Client::builder()
-            .connect_timeout(Duration::from_secs(10))
-            .timeout(Duration::from_secs(300))
-            .build()
-            .expect("Failed to build HTTP client");
-        Self { endpoint, client }
+        Self {
+            endpoint,
+            client: super::types::client(300),
+        }
     }
 }
 

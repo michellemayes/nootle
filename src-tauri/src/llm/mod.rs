@@ -52,14 +52,9 @@ pub fn provider_for_key(name: &str, key: String) -> Option<Box<dyn LlmProvider>>
     })
 }
 
+#[derive(Default)]
 pub struct LlmRegistry {
     providers: Vec<Box<dyn LlmProvider>>,
-}
-
-impl Default for LlmRegistry {
-    fn default() -> Self {
-        Self::new()
-    }
 }
 
 /// Setting for local-only mode: meeting content may only go to AI that runs
@@ -124,7 +119,7 @@ pub fn concurrent_requests(provider: &str) -> usize {
 
 impl LlmRegistry {
     pub fn new() -> Self {
-        Self { providers: vec![] }
+        Self::default()
     }
 
     /// Registers every provider usable on this machine: local ones that are
@@ -139,7 +134,7 @@ impl LlmRegistry {
 
         // Register Codex CLI (ChatGPT subscription) only if the `codex` binary is installed
         if CodexCliProvider::is_available() {
-            registry.register(Box::new(CodexCliProvider::new()));
+            registry.register(Box::new(CodexCliProvider));
         }
 
         // Auth is delegated to the user's existing Claude subscription, so no API key.
