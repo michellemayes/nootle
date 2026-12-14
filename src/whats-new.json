@@ -6,7 +6,7 @@
       "date": "2026-12-14",
       "title": "Leave labeled meetings out of AI searches",
       "body": "AI apps connected through Nootle's MCP can now list and search meetings by label, or skip every meeting with a label, like Personal.",
-      "prs": []
+      "prs": [334]
     },
     {
       "id": "meeting-days",
