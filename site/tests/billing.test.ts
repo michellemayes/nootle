@@ -5,7 +5,7 @@ import { PRICES, productIdFor } from "@/lib/account/plans";
 import { accountStore, type AccountStore } from "@/lib/account/store";
 import { summarize } from "@/lib/account/summary";
 import { REFERRAL_CODE } from "@/lib/account/types";
-import { verifyWebhook } from "@/lib/billing/polar";
+import { POLAR_API_VERSION, createCheckout, createCustomerSession, extendSubscription, verifyWebhook } from "@/lib/billing/polar";
 import { applyEvent, productsFromEnv, type PolarOrder, type PolarSubscription, type WebhookDeps } from "@/lib/billing/webhook";
 import { memoryKV } from "@/lib/kv";
 import { sealer } from "@/lib/seal";
@@ -265,6 +265,53 @@ describe("webhook signatures", () => {
     const old = ts - 6 * 60;
     assert.equal(verifyWebhook(body, headers(sign(key, "msg_1", old), old), secret, now), false);
     assert.equal(verifyWebhook(body, new Headers(), secret, now), false);
+  });
+});
+
+describe("Polar requests", () => {
+  async function capture(run: () => Promise<unknown>, respond: (init: RequestInit) => unknown) {
+    const sent: { url: string; init: RequestInit }[] = [];
+    const realFetch = globalThis.fetch;
+    const token = process.env.POLAR_ACCESS_TOKEN;
+    process.env.POLAR_ACCESS_TOKEN = "test-token";
+    globalThis.fetch = (async (url: string, init: RequestInit) => {
+      sent.push({ url, init });
+      return Response.json(respond(init));
+    }) as typeof fetch;
+    try {
+      await run();
+    } finally {
+      globalThis.fetch = realFetch;
+      if (token === undefined) delete process.env.POLAR_ACCESS_TOKEN;
+      else process.env.POLAR_ACCESS_TOKEN = token;
+    }
+    return sent;
+  }
+  const versionOf = (init: RequestInit) => new Headers(init.headers).get("Polar-Version");
+
+  it("pins every call to 2027-01", async () => {
+    assert.equal(POLAR_API_VERSION, "2027-01");
+    const sent = await capture(
+      async () => {
+        await createCheckout({ productId: "prod", customer: { externalCustomerId: "acct" }, successUrl: "https://nootle.ai/ok" });
+        await createCustomerSession({ customerId: "cus" });
+        await extendSubscription("sub", 7);
+      },
+      () => ({ url: "https://polar.test/c", customer_portal_url: "https://polar.test/p", current_period_end: "2027-02-01T00:00:00Z" }),
+    );
+    assert.equal(sent.length, 4);
+    for (const { init } of sent) assert.equal(versionOf(init), "2027-01");
+  });
+
+  it("creates checkouts with the products array 2027-01 requires", async () => {
+    const [{ init }] = await capture(
+      () => createCheckout({ productId: "prod", email: "a@b.c", successUrl: "https://nootle.ai/ok" }),
+      () => ({ url: "https://polar.test/c" }),
+    );
+    const body = JSON.parse(String(init.body));
+    assert.deepEqual(body.products, ["prod"]);
+    assert.equal("product_id" in body, false);
+    assert.equal("product_price_id" in body, false);
   });
 });
 

@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Account } from "@/lib/account/types";
 
-// Pinned so payloads don't shift under us.
-const API_VERSION = "2026-10";
+// Pinned so payloads don't shift under us. The webhook endpoint's api_version in Polar must match.
+export const POLAR_API_VERSION = "2027-01";
 const SERVERS = { sandbox: "https://sandbox-api.polar.sh", production: "https://api.polar.sh" } as const;
 /** So a captured webhook can't be replayed. */
 const WEBHOOK_TOLERANCE_SECONDS = 5 * 60;
@@ -16,7 +16,7 @@ async function polar<T>(method: string, path: string, body?: unknown): Promise<T
     method,
     headers: {
       Authorization: `Bearer ${process.env.POLAR_ACCESS_TOKEN}`,
-      "Polar-Version": API_VERSION,
+      "Polar-Version": POLAR_API_VERSION,
       Accept: "application/json",
       ...(body === undefined ? {} : { "Content-Type": "application/json" }),
     },
