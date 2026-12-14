@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.70.2] - 2026-12-14
+
+### Refactoring
+
+- **frontend:** Share hooks, form fields and event cleanup; drop dead code (#321) ([61d0e62](https://github.com/michellemayes/nootle/commit/61d0e6266850abf2176ebe4c5ebc057dbad8bedd))
+
 ## [0.70.1] - 2026-12-14
 
 ### Refactoring
