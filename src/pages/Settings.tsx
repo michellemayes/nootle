@@ -1,4 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
+import type { ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
@@ -35,6 +36,7 @@ import { useBooleanSetting, useSetting } from "@/hooks/useBooleanSetting";
 import { AUTO_STOP_SETTING } from "@/components/AutoStopBanner";
 import { plural } from "@/lib/utils";
 import { SettingRow } from "@/components/SettingRow";
+import { LinearTeamSetting } from "@/components/LinearTeamSetting";
 
 import { useInsightTypes } from "@/hooks/useInsightTypes";
 import { useAppVersion } from "@/hooks/useAppVersion";
@@ -98,7 +100,7 @@ const AUTO_DETECTED_HINTS: Record<string, { detected: string; notDetected: strin
   },
 };
 
-function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnect, onConnect, onSignIn, onCancelSignIn, onDisconnect }: {
+function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnect, onConnect, onSignIn, onCancelSignIn, onDisconnect, children }: {
   intType: typeof INTEGRATION_TYPES[number];
   connectedIntegration: { id: string; name: string } | undefined;
   canSignIn: boolean;
@@ -108,6 +110,8 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
   onSignIn: (type: string) => Promise<unknown>;
   onCancelSignIn: () => Promise<unknown>;
   onDisconnect: (id: string) => Promise<void>;
+  /** Settings for the integration, shown under its row. */
+  children?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -248,6 +252,7 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
           </Button>
         )}
       </div>
+      {children}
       {!isConnected && signInError && (
         <p className="mt-2 text-xs text-destructive">{signInError}</p>
       )}
@@ -388,7 +393,11 @@ function IntegrationsManager() {
                 onSignIn={signIn}
                 onCancelSignIn={cancelSignIn}
                 onDisconnect={handleDisconnect}
-              />
+              >
+                {intType.type === "linear" && (
+                  <LinearTeamSetting key={integrations.find((i) => i.integration_type === "linear")?.id ?? "key"} />
+                )}
+              </IntegrationCard>
             ))}
           </div>
         )}

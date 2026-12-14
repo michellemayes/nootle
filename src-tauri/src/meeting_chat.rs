@@ -80,6 +80,7 @@ pub enum ChatAction {
     CreateLinearIssue {
         title: String,
         description: Option<String>,
+        team: Option<String>,
     },
     CreateJiraIssue {
         title: String,
@@ -110,6 +111,34 @@ pub struct ActionOutcome {
     /// Where the change can be seen outside Nootle, such as a new issue.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
+    /// The in-app page where a failure can be fixed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fix: Option<String>,
+}
+
+const INTEGRATION_SETTINGS: &str = "/settings?tab=integrations";
+
+/// A failure the user fixes on an in-app page, such as Settings > Integrations.
+#[derive(Debug)]
+struct FixOn {
+    message: String,
+    page: &'static str,
+}
+
+impl std::fmt::Display for FixOn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for FixOn {}
+
+fn fix_in_integrations(message: impl std::fmt::Display) -> anyhow::Error {
+    FixOn {
+        message: message.to_string(),
+        page: INTEGRATION_SETTINGS,
+    }
+    .into()
 }
 
 /// A change made: what to tell the user, a link to it outside Nootle, and the
@@ -127,13 +156,17 @@ impl From<Done> for ActionOutcome {
             ok: true,
             summary: done.summary,
             url: done.url,
+            fix: None,
         }
     }
 }
 
 /// Linear, opened on the first issue a reply files and reused for the rest,
-/// with the team and project issues go to.
-type LinearTarget = (crate::linear::Linear, String, Option<String>);
+/// with the default team and project once they're known.
+struct LinearTarget {
+    client: crate::linear::Linear,
+    defaults: Option<(String, Option<String>)>,
+}
 
 #[derive(Debug, Default, Serialize)]
 pub struct MeetingChatReply {
@@ -304,6 +337,7 @@ fn outcome(result: Result<Done>) -> ActionOutcome {
             ok: false,
             summary: e.to_string(),
             url: None,
+            fix: e.downcast_ref::<FixOn>().map(|f| f.page.to_string()),
         },
     }
 }
@@ -356,9 +390,9 @@ const LINEAR_GUIDE: &str = r###"## Filing in Linear
 
 Linear is connected. When the user asks for an issue or ticket ("file that in Linear", "make a ticket for the explainer copy"), add this to the block, one per issue:
 
-  {"action": "create_linear_issue", "title": "under 80 characters, what needs doing", "description": "Markdown: what needs doing, why, and who owns it, from what was discussed"}
+  {"action": "create_linear_issue", "title": "under 80 characters, what needs doing", "description": "Markdown: what needs doing, why, and who owns it, from what was discussed", "team": "only when the user names a team: its name or key"}
 
-Nootle files it in their default Linear team and links it under your reply."###;
+Nootle files it in their default Linear team unless the user names one, and links it under your reply. If Nootle asked which team to use, ask the user and wait; don't file again until they name one."###;
 
 const JIRA_GUIDE: &str = r###"## Filing in Jira
 
@@ -745,8 +779,17 @@ async fn send(
     note: &str,
 ) -> Result<Done> {
     match action {
-        ChatAction::CreateLinearIssue { title, description } => {
-            create_linear_issue(db, linear, note, &title, description.as_deref()).await
+        ChatAction::CreateLinearIssue {
+            title,
+            description,
+            team,
+        } => {
+            let issue = NewIssue {
+                title: &title,
+                description: description.as_deref(),
+                team: team.as_deref(),
+            };
+            create_linear_issue(db, linear, note, issue).await
         }
         ChatAction::CreateJiraIssue { title, description } => {
             create_jira_issue(db, note, &title, description.as_deref()).await
@@ -764,36 +807,71 @@ async fn send(
     }
 }
 
-/// Files an issue in the default Linear team (see `Linear::defaults`),
-/// signed with `note`.
+/// A Linear issue the model asked for.
+struct NewIssue<'a> {
+    title: &'a str,
+    description: Option<&'a str>,
+    /// The team the user named, if any.
+    team: Option<&'a str>,
+}
+
+/// Files an issue in the team the user named, else the default team (see
+/// `Linear::defaults`), signed with `note`. A named team becomes the default
+/// when there isn't one yet, so the next issue needs no name.
 async fn create_linear_issue(
     db: &Database,
     linear: &mut Option<LinearTarget>,
     note: &str,
-    title: &str,
-    description: Option<&str>,
+    issue: NewIssue<'_>,
 ) -> Result<Done> {
-    let title = title.trim();
+    let title = issue.title.trim();
     if title.is_empty() {
         bail!("Skipped a Linear issue with no title");
     }
     ensure_may_act(db).map_err(|e| anyhow!(e))?;
-    let description = signed(description, note);
-    let (client, team, project) = match linear.take() {
+    let description = signed(issue.description, note);
+    let target = match linear {
         Some(target) => target,
-        None => {
-            let client = crate::linear::Linear::connected(db)
+        None => linear.insert(LinearTarget {
+            client: crate::linear::Linear::connected(db)
                 .await
-                .map_err(|e| anyhow!(e))?;
-            let (team, project) = client.defaults(db).await.map_err(|e| anyhow!(e))?;
-            (client, team, project)
-        }
+                .map_err(fix_in_integrations)?,
+            defaults: None,
+        }),
     };
-    let issue = client
+    let (team, project) = match issue.team.map(str::trim).filter(|t| !t.is_empty()) {
+        Some(named) => {
+            let team = target.client.team_id(named).await.map_err(|e| anyhow!(e))?;
+            let default = crate::linear::default_setting(db, "default_team_id")?;
+            if default.is_none() {
+                db.set_linear_setting("default_team_id", &team)?;
+                db.set_linear_setting("default_project_id", "")?;
+            }
+            let project = if default.as_deref() == Some(team.as_str()) {
+                crate::linear::default_setting(db, "default_project_id")?
+            } else {
+                None
+            };
+            (team, project)
+        }
+        None => match &target.defaults {
+            Some(defaults) => defaults.clone(),
+            None => {
+                let defaults = target.client.defaults(db).await.map_err(|e| {
+                    match e.downcast::<crate::linear::NoTeam>() {
+                        Ok(no_team) => fix_in_integrations(no_team),
+                        Err(e) => e,
+                    }
+                })?;
+                target.defaults.insert(defaults).clone()
+            }
+        },
+    };
+    let issue = target
+        .client
         .create_issue(&team, project.as_deref(), title, &description, None)
-        .await;
-    *linear = Some((client, team, project));
-    let issue = issue.map_err(|e| anyhow!(e))?;
+        .await
+        .map_err(|e| anyhow!(e))?;
     let name = if issue.identifier.is_empty() {
         "a Linear issue".to_string()
     } else {
@@ -1103,17 +1181,57 @@ mod tests {
             &ChatAction::CreateLinearIssue {
                 title: "Write the explainer copy".into(),
                 description: Some("Two variants".into()),
+                team: None,
             }
         );
+        let (_, named) = split_actions(
+            "```nootle-actions\n[{\"action\": \"create_linear_issue\", \"title\": \"x\", \"team\": \"ENG\"}]\n```",
+        );
+        assert!(matches!(
+            named[0].as_ref().unwrap(),
+            ChatAction::CreateLinearIssue { team: Some(t), .. } if t == "ENG"
+        ));
 
         let db = Database::new_in_memory().unwrap();
-        let empty = create_linear_issue(&db, &mut None, "", "  ", None).await;
+        let issue = |title| NewIssue {
+            title,
+            description: None,
+            team: None,
+        };
+        let empty = create_linear_issue(&db, &mut None, "", issue("  ")).await;
         assert!(empty.unwrap_err().to_string().contains("no title"));
         db.set_setting(crate::llm::LOCAL_ONLY_SETTING, "true")
             .unwrap();
         let blocked =
-            create_linear_issue(&db, &mut None, "", "Write the explainer copy", None).await;
+            create_linear_issue(&db, &mut None, "", issue("Write the explainer copy")).await;
         assert!(blocked.unwrap_err().to_string().contains("Local-only"));
+    }
+
+    #[tokio::test]
+    async fn linear_failures_link_to_where_theyre_fixed() {
+        let db = Database::new_in_memory().unwrap();
+        let issue = NewIssue {
+            title: "Write the explainer copy",
+            description: None,
+            team: None,
+        };
+        let failed = outcome(create_linear_issue(&db, &mut None, "", issue).await);
+        assert!(!failed.ok);
+        assert_eq!(failed.fix.as_deref(), Some(INTEGRATION_SETTINGS));
+
+        let team = |name: &str| crate::linear::LinearTeam {
+            id: name.to_lowercase(),
+            name: name.into(),
+            key: name[..3].to_uppercase(),
+        };
+        let choose = crate::linear::NoTeam(vec![team("Engineering"), team("Design")]);
+        assert_eq!(
+            choose.to_string(),
+            "Choose a Linear team: Engineering, Design"
+        );
+        let wrapped = outcome(Err(fix_in_integrations(choose)));
+        assert_eq!(wrapped.fix.as_deref(), Some(INTEGRATION_SETTINGS));
+        assert_eq!(outcome(Err(anyhow!("Linear is down"))).fix, None);
     }
 
     #[tokio::test]

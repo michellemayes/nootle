@@ -216,6 +216,8 @@ export interface ChatActionOutcome {
   summary: string;
   /** Where the change can be seen outside Nootle, such as a new Linear issue. */
   url?: string;
+  /** The in-app page where a failure can be fixed. */
+  fix?: string;
 }
 
 /** Ask Nootle's answer in a meeting, with the changes it made. */

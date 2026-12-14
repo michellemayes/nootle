@@ -25,6 +25,27 @@ pub struct LinearTeam {
     pub key: String,
 }
 
+/// A Linear setting, if it's set to something.
+pub fn default_setting(db: &crate::db::Database, key: &str) -> anyhow::Result<Option<String>> {
+    Ok(db.get_linear_setting(key)?.filter(|v| !v.is_empty()))
+}
+
+/// No default team, and more than one team (or none) to choose from.
+#[derive(Debug)]
+pub struct NoTeam(pub Vec<LinearTeam>);
+
+impl std::fmt::Display for NoTeam {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.0.is_empty() {
+            return f.write_str("Nootle can't see any Linear teams. Reconnect Linear.");
+        }
+        let names: Vec<&str> = self.0.iter().map(|t| t.name.as_str()).collect();
+        write!(f, "Choose a Linear team: {}", names.join(", "))
+    }
+}
+
+impl std::error::Error for NoTeam {}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LinearProject {
     pub id: String,
@@ -102,27 +123,26 @@ impl Linear {
 
     /// Where new issues go: the default team and project from Settings,
     /// else the team and project of the newest Linear workflow, else the
-    /// only team there is.
+    /// only team there is. Fails with [`NoTeam`] when none of those decide.
     pub async fn defaults(
         &self,
         db: &crate::db::Database,
-    ) -> Result<(String, Option<String>), String> {
-        let setting = |key| {
-            db.get_linear_setting(key)
-                .map(|v| v.filter(|v| !v.is_empty()))
-                .map_err(|e| e.to_string())
-        };
-        let project = setting("default_project_id")?;
-        if let Some(team) = setting("default_team_id")? {
+    ) -> anyhow::Result<(String, Option<String>)> {
+        let project = default_setting(db, "default_project_id")?;
+        if let Some(team) = default_setting(db, "default_team_id")? {
             return Ok((team, project));
         }
         if let Some((team, project)) = crate::workflows::linear_workflow_target(db) {
-            return Ok((self.team_id(&team).await?, project));
+            return Ok((
+                self.team_id(&team).await.map_err(anyhow::Error::msg)?,
+                project,
+            ));
         }
-        match self.list_teams().await?.as_slice() {
-            [team] => Ok((team.id.clone(), project)),
-            _ => Err("Pick a default Linear team in Settings > Integrations first".into()),
+        let mut teams = self.list_teams().await.map_err(anyhow::Error::msg)?;
+        if teams.len() == 1 {
+            return Ok((teams.remove(0).id, project));
         }
+        Err(NoTeam(teams).into())
     }
 
     pub async fn for_integration(
