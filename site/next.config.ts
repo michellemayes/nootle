@@ -16,6 +16,10 @@ const nextConfig: NextConfig = {
     ];
     return ["/mcp/:path*", "/api/oauth/:path*", "/.well-known/:path*"].map((source) => ({ source, headers: cors }));
   },
+  async redirects() {
+    // Share links always carry an id; the bare /s/ is a 404 Google lifted from example link text.
+    return [{ source: "/s", destination: "/privacy#share-links", permanent: true }];
+  },
   async rewrites() {
     // Link previews scraped before the image moved to app/opengraph-image.png still point here.
     return [{ source: "/og-image.png", destination: "/opengraph-image.png" }];
