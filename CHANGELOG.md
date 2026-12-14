@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.72.0] - 2026-12-14
+
+### Features
+
+- Choose where Ask Nootle files Linear issues (#326) ([c672b2a](https://github.com/michellemayes/nootle/commit/c672b2ada56700af810500b967515f204adba17c))
+
 ## [0.71.0] - 2026-12-14
 
 ### Features
