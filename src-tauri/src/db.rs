@@ -2555,33 +2555,38 @@ impl Database {
     /// of every meeting when `all_meetings`, else the shares ticked for it.
     pub fn list_connector_meetings(&self, all_meetings: bool) -> Result<Vec<ConnectorMeeting>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(if all_meetings {
-            "SELECT s.share_id, s.key, m.title, m.start_time
+        query_vec(
+            &conn,
+            if all_meetings {
+                "SELECT s.share_id, s.key, m.title, m.start_time
              FROM connector_shares s JOIN meetings m ON m.id = s.meeting_id
              ORDER BY m.start_time DESC"
-        } else {
-            "SELECT s.share_id, s.key, m.title, m.start_time
+            } else {
+                "SELECT s.share_id, s.key, m.title, m.start_time
              FROM meeting_shares s JOIN meetings m ON m.id = s.meeting_id
              WHERE s.ai_access = 1 ORDER BY m.start_time DESC"
-        })?;
-        let rows = stmt.query_map([], |row| {
-            Ok(ConnectorMeeting {
-                id: row.get(0)?,
-                key: row.get(1)?,
-                title: row.get(2)?,
-                date: row.get(3)?,
-            })
-        })?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            },
+            [],
+            |row| {
+                Ok(ConnectorMeeting {
+                    id: row.get(0)?,
+                    key: row.get(1)?,
+                    title: row.get(2)?,
+                    date: row.get(3)?,
+                })
+            },
+        )
     }
 
     /// Meetings that are no longer recording or transcribing.
     pub fn list_finished_meeting_ids(&self) -> Result<Vec<String>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn
-            .prepare("SELECT id FROM meetings WHERE status NOT IN ('recording', 'transcribing')")?;
-        let rows = stmt.query_map([], |row| row.get(0))?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        query_vec(
+            &conn,
+            "SELECT id FROM meetings WHERE status NOT IN ('recording', 'transcribing')",
+            [],
+            |row| row.get(0),
+        )
     }
 
     fn connector_share_row(row: &rusqlite::Row) -> rusqlite::Result<ConnectorShare> {
@@ -2596,11 +2601,12 @@ impl Database {
 
     pub fn list_connector_shares(&self) -> Result<Vec<ConnectorShare>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        query_vec(
+            &conn,
             "SELECT meeting_id, share_id, key, token, content_hash FROM connector_shares",
-        )?;
-        let rows = stmt.query_map([], Self::connector_share_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+            [],
+            Self::connector_share_row,
+        )
     }
 
     pub fn get_connector_share(&self, meeting_id: &str) -> Result<Option<ConnectorShare>> {
@@ -2668,14 +2674,12 @@ impl Database {
 
     pub fn list_labels(&self) -> Result<Vec<Label>> {
         let conn = self.lock_conn()?;
-        let mut stmt =
-            conn.prepare("SELECT id, name, color, icon, created_at FROM labels ORDER BY name ASC")?;
-
-        let labels = stmt
-            .query_map([], label_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(labels)
+        query_vec(
+            &conn,
+            "SELECT id, name, color, icon, created_at FROM labels ORDER BY name ASC",
+            [],
+            label_from_row,
+        )
     }
 
     pub fn get_label(&self, id: &str) -> Result<Label> {
@@ -2701,12 +2705,12 @@ impl Database {
             params![name, color, icon, id],
         )
         .map_err(|e| duplicate_label_error(e, name))?;
-        let mut stmt =
-            conn.prepare("SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1")?;
-        let label = stmt
-            .query_row(params![id], label_from_row)
-            .or_not_found(|| format!("Label not found: {}", id))?;
-        Ok(label)
+        conn.query_row(
+            "SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1",
+            params![id],
+            label_from_row,
+        )
+        .or_not_found(|| format!("Label not found: {}", id))
     }
 
     pub fn delete_label(&self, id: &str) -> Result<()> {
@@ -3554,14 +3558,12 @@ impl Database {
     /// Every stored speaker fingerprint in a meeting, by speaker label.
     pub fn get_meeting_voices(&self, meeting_id: &str) -> Result<Vec<(String, Vec<f32>)>> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn
-            .prepare("SELECT speaker_label, embedding FROM meeting_voices WHERE meeting_id = ?1")?;
-        let voices = stmt
-            .query_map(params![meeting_id], |row| {
-                Ok((row.get(0)?, bytes_to_f32s(&row.get::<_, Vec<u8>>(1)?)))
-            })?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(voices)
+        query_vec(
+            &conn,
+            "SELECT speaker_label, embedding FROM meeting_voices WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| Ok((row.get(0)?, bytes_to_f32s(&row.get::<_, Vec<u8>>(1)?))),
+        )
     }
 
     /// `name`'s remembered voice and how many meetings it was learned from.
