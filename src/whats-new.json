@@ -10,6 +10,13 @@
       "prs": []
     },
     {
+      "id": "workflow-shortcuts",
+      "date": "2026-12-14",
+      "title": "Run workflows from the meeting",
+      "body": "A meeting's Workflows tab now lists your workflows with a Run button and when each last ran, with this meeting's run history below.",
+      "prs": [329]
+    },
+    {
       "id": "auto-updates",
       "date": "2026-12-14",
       "title": "Updates install themselves",

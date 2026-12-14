@@ -34,11 +34,7 @@ import { ContinueInMenuItem } from "@/components/ContinueInMenuItem";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { useMeeting, updateMeetingTitle } from "@/hooks/useMeetings";
@@ -81,10 +77,9 @@ import {
 } from "@/components/AudioPlayerControls";
 import { VerdictIcon, commitmentAge } from "@/components/CommitmentRow";
 import { useFollowups } from "@/hooks/useCommitments";
-import type { Commitment, LinearTicket, LinearTeam, LinearProject, InsightWithActionItem, Label, SegmentEditResult, Slide, TranscriptSegment, Workflow, WorkflowRun } from "@/types";
+import type { Commitment, LinearTicket, LinearTeam, LinearProject, InsightWithActionItem, Label, SegmentEditResult, Slide, TranscriptSegment } from "@/types";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { LabelEditor } from "@/components/LabelEditor";
@@ -97,7 +92,6 @@ import {
   MoreHorizontal,
   BarChart3,
   BookA,
-  Check,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -125,36 +119,9 @@ import {
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { useWorkflows, useWorkflowRuns } from "@/hooks/useWorkflows";
 import { SectionHeading } from "@/components/SectionHeading";
+import { WorkflowsSubmenu, WorkflowsTab, useWorkflowLauncher } from "@/components/MeetingWorkflows";
+import { openMailDraft, parseEmailDraft } from "@/lib/emailDraft";
 import { unlistenAll } from "@/lib/events";
-
-function parseResultMessage(json: string | null): string | null {
-  if (!json) return null;
-  try {
-    return (JSON.parse(json) as { message?: string }).message ?? null;
-  } catch {
-    return null;
-  }
-}
-
-function parseResultOutput(json: string | null): string | null {
-  if (!json) return null;
-  try {
-    return (JSON.parse(json) as { output?: string }).output ?? null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Email drafts start with a `Subject: <line>` (execute_email in workflows.rs
- * writes them, and so does the Follow-up Email template, sometimes in bold).
- * Returns null if `output` isn't one.
- */
-function parseEmailDraft(output: string | null): { subject: string; body: string } | null {
-  const match = output?.trimStart().match(/^\**subject:\**\s*(.+?)\**\s*\n+([\s\S]*)$/i);
-  if (!match) return null;
-  return { subject: match[1], body: match[2] };
-}
 
 const speakerColors = [
   "text-chart-1",
@@ -201,13 +168,6 @@ const QUICK_ACTIONS: Record<string, string> = {
   "meeting-minutes": "Meeting minutes",
   "sales-call": "CRM notes",
 };
-
-/** Opens a new message in the default mail app. */
-function openMailDraft(subject: string, body: string, signature: string) {
-  return openUrl(
-    `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + signature)}`,
-  ).catch(() => {});
-}
 
 function pluralLines(n: number): string {
   return `${n} line${n === 1 ? "" : "s"}`;
@@ -956,114 +916,6 @@ function NotesPanel({
         </div>
       </ScrollArea>
     </div>
-  );
-}
-
-/**
- * Starts workflows on this meeting and tracks which are running. It lives in
- * the page rather than the menu, which unmounts each time it closes.
- */
-function useWorkflowLauncher({
-  meetingId,
-  workflows,
-  runs,
-  runWorkflow,
-  refreshRuns,
-  onViewRuns,
-}: {
-  meetingId: string;
-  workflows: Workflow[];
-  runs: WorkflowRun[];
-  runWorkflow: ReturnType<typeof useWorkflows>["runWorkflow"];
-  refreshRuns: () => Promise<void>;
-  onViewRuns: () => void;
-}) {
-  const { selectedProvider, selectedModel } = useGlobalLLMSelection();
-  // Workflows started from the menu. The backend only records a run once
-  // any summary it needs is generated, so the run list alone can't show it.
-  const [startingIds, setStartingIds] = useState<Set<string>>(() => new Set());
-
-  const items = workflows
-    .filter((w) => w.is_enabled)
-    .map((w) => {
-      const recentRun = runs.find((r) => r.workflow_id === w.id);
-      const isRunning =
-        startingIds.has(w.id) || recentRun?.status === "running" || recentRun?.status === "pending";
-      return { workflow: w, status: recentRun?.status, isRunning };
-    });
-
-  const run = async (workflow: Workflow) => {
-    setStartingIds((prev) => new Set(prev).add(workflow.id));
-    toast(`Running "${workflow.name}"…`);
-    let error: string | null = null;
-    try {
-      const result = await runWorkflow(meetingId, workflow.id, {
-        provider: selectedProvider ?? undefined,
-        model: selectedModel ?? undefined,
-      });
-      if (result.status === "failed") error = result.error ?? "";
-    } catch (err) {
-      error = String(err);
-    }
-    toast(
-      error === null
-        ? `"${workflow.name}" finished`
-        : `"${workflow.name}" failed${error ? `: ${error}` : ""}`,
-      { action: { label: "View", onClick: onViewRuns } },
-    );
-    setStartingIds((prev) => {
-      const next = new Set(prev);
-      next.delete(workflow.id);
-      return next;
-    });
-    await refreshRuns();
-  };
-
-  return { items, anyRunning: items.some((i) => i.isRunning), run };
-}
-
-function WorkflowsSubmenu({ launcher }: { launcher: ReturnType<typeof useWorkflowLauncher> }) {
-  const { pro } = usePlan();
-  if (launcher.items.length === 0) return null;
-  if (!pro) return <ProLockedMenuItem feature="workflows" icon={Zap} />;
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        {launcher.anyRunning ? <RotateCw className="animate-spin" /> : <Zap />}
-        Run workflow
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent className="w-72">
-        {launcher.items.map(({ workflow: w, status, isRunning }) => (
-          <DropdownMenuItem
-            key={w.id}
-            disabled={isRunning}
-            onClick={() => launcher.run(w)}
-            title={w.description || w.name}
-            className="items-start"
-          >
-            <span className="flex size-5 shrink-0 items-center justify-center text-base leading-none">
-              {isRunning ? (
-                <RotateCw className="animate-spin text-muted-foreground" />
-              ) : status === "completed" ? (
-                <Check className="text-success-foreground" />
-              ) : status === "failed" ? (
-                <AlertTriangle className="text-destructive" />
-              ) : w.icon ? (
-                <span>{w.icon}</span>
-              ) : (
-                <Zap className="text-muted-foreground" />
-              )}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-medium leading-tight">{w.name}</span>
-              {w.description && (
-                <span className="mt-0.5 line-clamp-2 block text-xs text-muted-foreground">{w.description}</span>
-              )}
-            </span>
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
   );
 }
 
@@ -2126,76 +1978,7 @@ export function MeetingDetail() {
               <AnalyticsPanel meetingId={id!} />
             </TabsContent>
             <TabsContent value="workflows" className="flex flex-1 flex-col mt-0">
-              <ScrollArea className="flex-1">
-                <div className="p-5 space-y-3">
-                  {runs.length > 0 && (
-                    <SectionHeading className="flex items-center gap-2 mb-3">
-                      <Zap className="h-4 w-4" />
-                      Workflow runs
-                    </SectionHeading>
-                  )}
-                  {runs.length === 0 ? (
-                    <EmptyState
-                      size="panel"
-                      icon={Zap}
-                      title="No workflow runs yet"
-                      action={
-                        <Button asChild variant="outline" size="sm">
-                          <Link to="/templates?tab=post-meeting">Set up workflows</Link>
-                        </Button>
-                      }
-                    />
-                  ) : (
-                    runs.map((run) => {
-                      const output = parseResultOutput(run.result_json);
-                      const emailDraft = parseEmailDraft(output);
-                      const message = parseResultMessage(run.result_json);
-                      return (
-                        <div key={run.id} className="rounded-lg border px-4 py-3 space-y-1">
-                          <div className="flex items-center justify-between">
-                            <span className="text-sm font-medium">{run.workflow_name ?? "Workflow"}</span>
-                            <Badge variant={statusVariant(run.status)} size="sm">
-                              {statusLabel(run.status)}
-                            </Badge>
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            {new Date(run.started_at).toLocaleString()}
-                          </p>
-                          {run.error && (
-                            <p className="text-xs text-destructive">{run.error}</p>
-                          )}
-                          {run.status === "completed" && message && (
-                            <p className="text-xs text-muted-foreground">{message}</p>
-                          )}
-                          {run.status === "completed" && output && (
-                            <div className="mt-2 space-y-2">
-                              {emailDraft && (
-                                <div className="flex flex-wrap gap-2">
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs"
-                                    onClick={() => openMailDraft(emailDraft.subject, emailDraft.body, signature)}
-                                  >
-                                    Open in Mail
-                                  </Button>
-                                  <CopyButton variant="button" text={output} label="Copy output" />
-                                </div>
-                              )}
-                              {!emailDraft && (
-                                <CopyButton variant="button" text={output} label="Copy output" />
-                              )}
-                              <pre className="rounded-md border bg-muted/40 p-3 text-xs whitespace-pre-wrap break-words max-h-64 overflow-y-auto">
-                                {output}
-                              </pre>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </ScrollArea>
+              <WorkflowsTab launcher={workflowLauncher} workflows={workflows} runs={runs} signature={signature} />
             </TabsContent>
           </Tabs>
         </div>

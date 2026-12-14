@@ -122,6 +122,22 @@ const PAGES = [
     },
   },
   {
+    name: "meeting-workflows",
+    route: "/meeting/m1",
+    ready: "role=tab[name='Workflows']",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "Workflows" }).click();
+    },
+  },
+  {
+    name: "meeting-workflows-no-runs",
+    route: "/meeting/m2",
+    ready: "role=tab[name='Workflows']",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "Workflows" }).click();
+    },
+  },
+  {
     name: "meeting-ask",
     route: "/meeting/m1",
     ready: "role=tab[name='Summaries']",
