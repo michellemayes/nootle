@@ -41,6 +41,12 @@ trait OrNotFound<T> {
     fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T>;
 }
 
+impl<T> OrNotFound<T> for Result<Option<T>> {
+    fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T> {
+        self?.ok_or_else(|| NootleError::Other(message()))
+    }
+}
+
 impl<T> OrNotFound<T> for rusqlite::Result<T> {
     fn or_not_found(self, message: impl FnOnce() -> String) -> Result<T> {
         self.optional()?
@@ -1183,6 +1189,15 @@ impl Database {
         query_vec(&*self.lock_conn()?, sql, params, map)
     }
 
+    fn query_opt<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        map: impl FnOnce(&rusqlite::Row) -> rusqlite::Result<T>,
+    ) -> Result<Option<T>> {
+        Ok(self.lock_conn()?.query_row(sql, params, map).optional()?)
+    }
+
     fn exec(&self, sql: &str, params: impl rusqlite::Params) -> Result<()> {
         self.lock_conn()?.execute(sql, params)?;
         Ok(())
@@ -2250,8 +2265,7 @@ impl Database {
     }
 
     pub fn get_meeting(&self, id: &str) -> Result<Meeting> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, title, start_time, end_time, audio_path, status, calendar_event_id, raw_notes, enriched_notes, template_id, created_at, updated_at
              FROM meetings WHERE id = ?1",
             params![id],
@@ -2513,26 +2527,23 @@ impl Database {
     // --- Share links ---
 
     pub fn get_meeting_share(&self, meeting_id: &str) -> Result<Option<MeetingShare>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT meeting_id, share_id, url, key, token, include_transcript, ai_access, updated_at
-                 FROM meeting_shares WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| {
-                    Ok(MeetingShare {
-                        meeting_id: row.get(0)?,
-                        share_id: row.get(1)?,
-                        url: row.get(2)?,
-                        key: row.get(3)?,
-                        token: row.get(4)?,
-                        include_transcript: row.get(5)?,
-                        ai_access: row.get(6)?,
-                        updated_at: row.get(7)?,
-                    })
-                },
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT meeting_id, share_id, url, key, token, include_transcript, ai_access, updated_at
+             FROM meeting_shares WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| {
+                Ok(MeetingShare {
+                    meeting_id: row.get(0)?,
+                    share_id: row.get(1)?,
+                    url: row.get(2)?,
+                    key: row.get(3)?,
+                    token: row.get(4)?,
+                    include_transcript: row.get(5)?,
+                    ai_access: row.get(6)?,
+                    updated_at: row.get(7)?,
+                })
+            },
+        )
     }
 
     /// Stores `share`, stamping it with the current time.
@@ -2680,8 +2691,7 @@ impl Database {
     }
 
     pub fn get_label(&self, id: &str) -> Result<Label> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1",
             params![id],
             label_from_row,
@@ -2950,16 +2960,12 @@ impl Database {
 
     /// Removes a snapshot, returning it so its image can be deleted too.
     pub fn delete_snapshot(&self, id: &str) -> Result<Option<Snapshot>> {
-        let conn = self.lock_conn()?;
-        let snapshot = conn
-            .query_row(
-                "DELETE FROM snapshots WHERE id = ?1
+        self.query_opt(
+            "DELETE FROM snapshots WHERE id = ?1
                  RETURNING id, meeting_id, image_path, text, offset_ms, created_at, recap",
-                params![id],
-                snapshot_from_row,
-            )
-            .optional()?;
-        Ok(snapshot)
+            params![id],
+            snapshot_from_row,
+        )
     }
 
     fn seed_builtin_recipes(conn: &rusqlite::Connection) -> Result<()> {
@@ -3051,8 +3057,7 @@ impl Database {
     }
 
     pub fn get_recipe(&self, id: &str) -> Result<Recipe> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE id = ?1",
             params![id],
@@ -3062,8 +3067,7 @@ impl Database {
     }
 
     pub fn get_recipe_by_command(&self, slash_command: &str) -> Result<Recipe> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE slash_command = ?1",
             params![slash_command],
@@ -3200,8 +3204,7 @@ impl Database {
     }
 
     pub fn get_transcript_segment(&self, id: &str) -> Result<TranscriptSegment> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             &format!("SELECT {SEGMENT_COLUMNS} FROM transcripts WHERE id = ?1"),
             params![id],
             segment_from_row,
@@ -3388,14 +3391,11 @@ impl Database {
 
     /// When participants were told about the recording, if they were.
     pub fn consent_noted_at(&self, meeting_id: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT noted_at FROM meeting_consent WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT noted_at FROM meeting_consent WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| row.get(0),
+        )
     }
 
     // --- Names from the call window ---
@@ -3509,15 +3509,12 @@ impl Database {
         meeting_id: &str,
         label: &str,
     ) -> Result<Option<(Vec<f32>, bool)>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "DELETE FROM meeting_voices WHERE meeting_id = ?1 AND speaker_label = ?2
-                 RETURNING embedding, learned",
-                params![meeting_id, label],
-                |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
-            )
-            .optional()?)
+        self.query_opt(
+            "DELETE FROM meeting_voices WHERE meeting_id = ?1 AND speaker_label = ?2
+             RETURNING embedding, learned",
+            params![meeting_id, label],
+            |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
+        )
     }
 
     /// Every stored speaker fingerprint in a meeting, by speaker label.
@@ -3531,14 +3528,11 @@ impl Database {
 
     /// `name`'s remembered voice and how many meetings it was learned from.
     pub fn get_voice_profile(&self, name: &str) -> Result<Option<(Vec<f32>, i64)>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT embedding, samples FROM voice_profiles WHERE name = ?1",
-                params![name],
-                |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT embedding, samples FROM voice_profiles WHERE name = ?1",
+            params![name],
+            |row| Ok((bytes_to_f32s(&row.get::<_, Vec<u8>>(0)?), row.get(1)?)),
+        )
     }
 
     /// Creates or replaces `name`'s remembered voice.
@@ -3605,8 +3599,7 @@ impl Database {
     }
 
     pub fn get_dictionary_entry(&self, id: &str) -> Result<DictionaryEntry> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             &format!("SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries WHERE id = ?1"),
             params![id],
             dictionary_entry_from_row,
@@ -3801,8 +3794,7 @@ impl Database {
     }
 
     pub fn get_template(&self, id: &str) -> Result<Template> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE id = ?1",
             params![id],
@@ -3823,18 +3815,14 @@ impl Database {
     /// The template used when nothing else is picked: the built-in "General",
     /// else the oldest built-in, else any template.
     pub fn get_default_template(&self) -> Result<Option<Template>> {
-        let conn = self.lock_conn()?;
-        let template = conn
-            .query_row(
-                "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
+        self.query_opt(
+            "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
                  FROM templates
                  ORDER BY is_builtin DESC, name = 'General' DESC, created_at ASC, rowid ASC
                  LIMIT 1",
-                [],
-                template_from_row,
-            )
-            .optional()?;
-        Ok(template)
+            [],
+            template_from_row,
+        )
     }
 
     pub fn delete_template(&self, id: &str) -> Result<()> {
@@ -3962,14 +3950,13 @@ impl Database {
     }
 
     pub fn get_summary(&self, id: &str) -> Result<Summary> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, meeting_id, prompt_id, provider, model, content, created_at
              FROM summaries WHERE id = ?1",
-        )?;
-
-        stmt.query_row(params![id], summary_from_row)
-            .or_not_found(|| format!("Summary not found: {}", id))
+            params![id],
+            summary_from_row,
+        )
+        .or_not_found(|| format!("Summary not found: {}", id))
     }
 
     // --- API Keys (stored in SQLite) ---
@@ -3983,11 +3970,11 @@ impl Database {
     }
 
     pub fn get_api_key(&self, provider: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT key_value FROM api_keys WHERE provider = ?1")?;
-        Ok(stmt
-            .query_row(params![provider], |row| row.get::<_, String>(0))
-            .optional()?)
+        self.query_opt(
+            "SELECT key_value FROM api_keys WHERE provider = ?1",
+            params![provider],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     pub fn delete_api_key(&self, provider: &str) -> Result<()> {
@@ -4008,11 +3995,11 @@ impl Database {
     // --- Linear Settings ---
 
     pub fn get_linear_setting(&self, key: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT value FROM linear_settings WHERE key = ?1")?;
-        Ok(stmt
-            .query_row(params![key], |row| row.get::<_, String>(0))
-            .optional()?)
+        self.query_opt(
+            "SELECT value FROM linear_settings WHERE key = ?1",
+            params![key],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     pub fn set_linear_setting(&self, key: &str, value: &str) -> Result<()> {
@@ -4326,8 +4313,7 @@ impl Database {
 
     /// The location of a document, for opening it.
     pub fn get_knowledge_document_location(&self, id: &str) -> Result<(String, String)> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT d.location, s.kind FROM knowledge_documents d
              JOIN knowledge_sources s ON s.id = d.source_id WHERE d.id = ?1",
             params![id],
@@ -4532,20 +4518,17 @@ impl Database {
         &self,
         meeting_id: &str,
     ) -> Result<Option<MeetingCalendarContext>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT title, attendees, agenda FROM meeting_calendar_context WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| {
-                    Ok(MeetingCalendarContext {
-                        title: row.get(0)?,
-                        attendees: parse_tags(&row.get::<_, String>(1)?),
-                        agenda: row.get(2)?,
-                    })
-                },
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT title, attendees, agenda FROM meeting_calendar_context WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| {
+                Ok(MeetingCalendarContext {
+                    title: row.get(0)?,
+                    attendees: parse_tags(&row.get::<_, String>(1)?),
+                    agenda: row.get(2)?,
+                })
+            },
+        )
     }
 
     pub fn delete_meeting_chunks(&self, meeting_id: &str) -> Result<()> {
@@ -4691,8 +4674,7 @@ impl Database {
         &self,
         action_item_id: &str,
     ) -> Result<InsightWithActionItem> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             &format!(
                 "SELECT {INSIGHT_COLUMNS}
              FROM action_items a
@@ -4726,14 +4708,11 @@ impl Database {
 
     /// The action item belonging to an insight, if it has one.
     pub fn get_action_item_id_for_insight(&self, insight_id: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT id FROM action_items WHERE insight_id = ?1",
-                params![insight_id],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT id FROM action_items WHERE insight_id = ?1",
+            params![insight_id],
+            |row| row.get(0),
+        )
     }
 
     pub fn delete_insights_for_meeting(&self, meeting_id: &str) -> Result<()> {
@@ -5089,12 +5068,12 @@ impl Database {
             "UPDATE insight_types SET name = ?1, description = ?2, extraction_prompt = ?3, icon = ?4, has_action_fields = ?5 WHERE id = ?6",
             params![name, description, extraction_prompt, icon, has_action_fields as i32, id],
         )?;
-        let mut stmt = conn.prepare(
+        Ok(conn.query_row(
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types WHERE id = ?1",
-        )?;
-        let it = stmt.query_row(params![id], insight_type_from_row)?;
-        Ok(it)
+            params![id],
+            insight_type_from_row,
+        )?)
     }
 
     pub fn delete_insight_type(&self, id: &str) -> Result<()> {
@@ -5118,10 +5097,11 @@ impl Database {
     // --- App Settings ---
 
     pub fn get_setting(&self, key: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare("SELECT value FROM app_settings WHERE key = ?1")?;
-        let result = stmt.query_row(params![key], |row| row.get::<_, String>(0));
-        Ok(result.optional()?)
+        self.query_opt(
+            "SELECT value FROM app_settings WHERE key = ?1",
+            params![key],
+            |row| row.get::<_, String>(0),
+        )
     }
 
     /// Reads a "true"/"false" setting, falling back to `default` when unset.
@@ -5146,14 +5126,11 @@ impl Database {
     // --- Meeting Coach ---
 
     pub fn get_coach_tip(&self, meeting_id: &str) -> Result<Option<String>> {
-        let conn = self.lock_conn()?;
-        Ok(conn
-            .query_row(
-                "SELECT tip FROM coach_tips WHERE meeting_id = ?1",
-                params![meeting_id],
-                |row| row.get(0),
-            )
-            .optional()?)
+        self.query_opt(
+            "SELECT tip FROM coach_tips WHERE meeting_id = ?1",
+            params![meeting_id],
+            |row| row.get(0),
+        )
     }
 
     pub fn save_coach_tip(&self, meeting_id: &str, tip: &str) -> Result<()> {
@@ -5190,8 +5167,7 @@ impl Database {
     }
 
     pub fn get_chat_conversation(&self, id: &str) -> Result<ChatConversation> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, title, created_at, updated_at FROM chat_conversations WHERE id = ?1",
             params![id],
             chat_conversation_from_row,
@@ -5432,8 +5408,7 @@ impl Database {
     }
 
     pub fn get_integration(&self, id: &str) -> Result<Integration> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE id = ?1",
             params![id],
@@ -5495,18 +5470,13 @@ impl Database {
     }
 
     pub fn get_integration_by_type(&self, integration_type: &str) -> Result<Option<Integration>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        self.query_opt(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE integration_type = ?1
              ORDER BY created_at DESC LIMIT 1",
-        )?;
-
-        let integration = stmt
-            .query_row(params![integration_type], integration_from_row)
-            .optional()?;
-
-        Ok(integration)
+            params![integration_type],
+            integration_from_row,
+        )
     }
 
     /// Replaces the credentials of the integration of this type, or creates
@@ -5556,8 +5526,7 @@ impl Database {
     }
 
     pub fn get_workflow(&self, id: &str) -> Result<Workflow> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows WHERE id = ?1",
             params![id],
@@ -5641,8 +5610,7 @@ impl Database {
     }
 
     pub fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
-        let conn = self.lock_conn()?;
-        conn.query_row(
+        self.query_opt(
             "SELECT wr.id, wr.meeting_id, wr.workflow_id, wr.status, wr.result_json, wr.error, wr.started_at, wr.completed_at, w.name, w.icon
              FROM workflow_runs wr
              LEFT JOIN workflows w ON w.id = wr.workflow_id
