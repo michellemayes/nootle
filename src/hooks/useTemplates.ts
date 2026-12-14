@@ -3,28 +3,23 @@ import { invoke } from "@tauri-apps/api/core";
 import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Template } from "@/types";
 
+/** What the template form edits, named as the backend's commands take it. */
+export interface TemplateFields {
+  name: string;
+  description: string;
+  sections: string;
+  autoApplyRules: string;
+  prompt: string;
+  isFavorite: boolean;
+  isAutoRun: boolean;
+}
+
 export function useTemplates() {
   const { items: templates, loading, refresh } = useInvokeList<Template>("list_templates");
 
   const createTemplate = useCallback(
-    async (
-      name: string,
-      description: string,
-      sections: string,
-      autoApplyRules: string,
-      prompt: string,
-      isFavorite: boolean,
-      isAutoRun: boolean,
-    ) => {
-      const template = await invoke<Template>("create_template", {
-        name,
-        description,
-        sections,
-        autoApplyRules,
-        prompt,
-        isFavorite,
-        isAutoRun,
-      });
+    async (fields: TemplateFields) => {
+      const template = await invoke<Template>("create_template", { ...fields });
       await refresh();
       return template;
     },
@@ -40,28 +35,8 @@ export function useTemplates() {
   );
 
   const updateTemplate = useCallback(
-    async (
-      id: string,
-      name: string,
-      description: string,
-      sections: string,
-      autoApplyRules: string,
-      prompt: string,
-      isFavorite: boolean,
-      isAutoRun: boolean,
-    ) => {
-      const template = await invoke<Template>("update_template", {
-        params: {
-          id,
-          name,
-          description,
-          sections,
-          autoApplyRules,
-          prompt,
-          isFavorite,
-          isAutoRun,
-        },
-      });
+    async (id: string, fields: TemplateFields) => {
+      const template = await invoke<Template>("update_template", { params: { id, ...fields } });
       await refresh();
       return template;
     },

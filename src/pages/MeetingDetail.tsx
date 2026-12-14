@@ -186,6 +186,15 @@ function highlightMatches(text: string, query: string): React.ReactNode {
 }
 
 /** Built-in templates offered as one-click follow-ups under a meeting's summaries, by slug (see `seed_builtin_templates`). */
+const DETAIL_TABS = [
+  ["summaries", "Summaries", Sparkles],
+  ["notes", "Notes", FileText],
+  ["insights", "Insights", Lightbulb],
+  ["analytics", "Analytics", BarChart3],
+  ["workflows", "Workflows", Zap],
+  ["listen", "Listen", Headphones],
+] as const;
+
 const QUICK_ACTIONS: Record<string, string> = {
   "follow-up-email": "A follow-up email",
   "project-update": "A project update",
@@ -1890,24 +1899,11 @@ export function MeetingDetail() {
                 {transcriptCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </Button>
               <TabsList>
-                <TabsTrigger value="summaries" title="Summaries">
-                  <Sparkles className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Summaries</span>
-                </TabsTrigger>
-                <TabsTrigger value="notes" title="Notes">
-                  <FileText className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Notes</span>
-                </TabsTrigger>
-                <TabsTrigger value="insights" title="Insights">
-                  <Lightbulb className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Insights</span>
-                </TabsTrigger>
-                <TabsTrigger value="analytics" title="Analytics">
-                  <BarChart3 className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Analytics</span>
-                </TabsTrigger>
-                <TabsTrigger value="workflows" title="Workflows">
-                  <Zap className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Workflows</span>
-                </TabsTrigger>
-                <TabsTrigger value="listen" title="Listen">
-                  <Headphones className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Listen</span>
-                </TabsTrigger>
+                {DETAIL_TABS.map(([value, label, Icon]) => (
+                  <TabsTrigger key={value} value={value} title={label}>
+                    <Icon className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">{label}</span>
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </div>
             <TabsContent value="notes" className="flex flex-1 flex-col mt-0">

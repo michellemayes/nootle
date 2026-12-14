@@ -3,24 +3,21 @@ import { invoke } from "@tauri-apps/api/core";
 import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Recipe } from "@/types";
 
+/** What the slash command form edits, named as the backend's commands take it. */
+export interface RecipeFields {
+  name: string;
+  description: string;
+  slashCommand: string;
+  promptTemplate: string;
+  outputFormat: string;
+}
+
 export function useRecipes() {
   const { items: recipes, loading, refresh } = useInvokeList<Recipe>("list_recipes");
 
   const createRecipe = useCallback(
-    async (
-      name: string,
-      description: string,
-      slashCommand: string,
-      promptTemplate: string,
-      outputFormat: string,
-    ) => {
-      const recipe = await invoke<Recipe>("create_recipe", {
-        name,
-        description,
-        slashCommand,
-        promptTemplate,
-        outputFormat,
-      });
+    async (fields: RecipeFields) => {
+      const recipe = await invoke<Recipe>("create_recipe", { ...fields });
       await refresh();
       return recipe;
     },
@@ -28,22 +25,8 @@ export function useRecipes() {
   );
 
   const updateRecipe = useCallback(
-    async (
-      id: string,
-      name: string,
-      description: string,
-      slashCommand: string,
-      promptTemplate: string,
-      outputFormat: string,
-    ) => {
-      const recipe = await invoke<Recipe>("update_recipe", {
-        id,
-        name,
-        description,
-        slashCommand,
-        promptTemplate,
-        outputFormat,
-      });
+    async (id: string, fields: RecipeFields) => {
+      const recipe = await invoke<Recipe>("update_recipe", { id, ...fields });
       await refresh();
       return recipe;
     },
