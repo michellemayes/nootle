@@ -193,7 +193,7 @@ fn meeting_markdown(
 /// Returns how many were written.
 pub fn export_all_markdown(db: &Database, dir: &std::path::Path) -> Result<usize> {
     std::fs::create_dir_all(dir)?;
-    let meetings = db.list_meetings(None, true, None)?;
+    let meetings = db.list_meetings(None, true, &Default::default())?;
     let templates = db.list_templates()?;
     let mut used = std::collections::HashSet::new();
     for meeting in &meetings {

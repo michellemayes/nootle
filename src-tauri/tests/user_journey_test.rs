@@ -249,7 +249,7 @@ fn journey_meeting_library_browse_search_filter() {
     assert_eq!(with_archived.len(), 3);
 
     // Search within transcripts (searches all meetings regardless of archive status)
-    let transcript_results = db.search_transcripts("authentication").unwrap();
+    let transcript_results = db.search_transcripts("authentication", &Default::default()).unwrap();
     assert_eq!(transcript_results.len(), 3); // all meetings have this text via helper
 
     // Update meeting title (user renames)
@@ -1173,7 +1173,7 @@ fn journey_empty_states() {
     assert!(!db.list_insight_types().unwrap().is_empty());
 
     // Search on empty data returns empty
-    assert_eq!(db.search_transcripts("anything").unwrap().len(), 0);
+    assert_eq!(db.search_transcripts("anything", &Default::default()).unwrap().len(), 0);
 
     // Settings default to None
     assert_eq!(db.get_setting("nonexistent").unwrap(), None);
@@ -1483,7 +1483,7 @@ fn journey_complete_user_session() {
     assert_eq!(tickets[0].linear_identifier, "NOOTLE-789");
 
     // ---- User searches across meetings later ----
-    let search = db.search_transcripts("Redis").unwrap();
+    let search = db.search_transcripts("Redis", &Default::default()).unwrap();
     assert!(!search.is_empty());
     assert!(search.iter().any(|r| r.meeting_title == "Weekly Sync"));
 }

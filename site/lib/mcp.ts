@@ -19,7 +19,7 @@ const MODERN_VERSIONS = ["2026-07-28"];
 const LEGACY_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 export const PROTOCOL_VERSIONS = [...MODERN_VERSIONS, ...LEGACY_VERSIONS];
 export const LATEST_PROTOCOL_VERSION = MODERN_VERSIONS[0];
-export const SERVER_INFO = { name: "nootle", title: "Nootle shared meetings", version: "1.1.0" };
+export const SERVER_INFO = { name: "nootle", title: "Nootle shared meetings", version: "1.2.0" };
 export const INSTRUCTIONS =
   "Meeting notes the user shared from Nootle (summaries, action items, notes, and sometimes a transcript). " +
   "Use list_shared_meetings or search_shared_meetings to find a meeting, then get_shared_meeting to read it. " +
@@ -34,6 +34,8 @@ interface ConnectorMeeting {
   title: string;
   /** When the meeting started, RFC 3339. */
   date?: string;
+  /** Label names. Apps older than this field send none. */
+  labels?: string[];
 }
 
 type Json = Record<string, unknown>;
@@ -68,12 +70,35 @@ async function noteResult(id: string, key: string): Promise<ToolResult> {
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, openWorldHint: false };
 
+const LABEL_FILTERS = {
+  labels: { type: "array", items: { type: "string" }, description: "Only meetings with any of these labels (tags)" },
+  exclude_labels: { type: "array", items: { type: "string" }, description: "Leave out meetings with any of these labels" },
+};
+
+/** Lowercased label names from a tool argument, which may be one string or a list. */
+function labelArg(value: unknown): string[] {
+  const list = Array.isArray(value) ? value : [value];
+  return list.filter((v): v is string => typeof v === "string" && v.trim() !== "").map((v) => v.trim().toLowerCase());
+}
+
+/** The meetings that carry any of `labels` (when given) and none of `exclude_labels`. */
+export function filterByLabels(meetings: ConnectorMeeting[], args: Json): ConnectorMeeting[] {
+  const keep = labelArg(args.labels);
+  const drop = labelArg(args.exclude_labels);
+  if (keep.length === 0 && drop.length === 0) return meetings;
+  return meetings.filter((m) => {
+    const has = (m.labels ?? []).map((l) => l.toLowerCase());
+    return (keep.length === 0 || keep.some((l) => has.includes(l))) && !drop.some((l) => has.includes(l));
+  });
+}
+
 export const TOOLS = [
   {
     name: "list_shared_meetings",
     title: "List shared meetings",
-    description: "Meetings the user shared from Nootle and lets you read, newest first, with their ids, titles and dates.",
-    inputSchema: { type: "object", properties: {} },
+    description:
+      "Meetings the user shared from Nootle and lets you read, newest first, with their ids, titles, dates and labels (tags).",
+    inputSchema: { type: "object", properties: LABEL_FILTERS },
     annotations: READ_ONLY,
   },
   {
@@ -94,7 +119,7 @@ export const TOOLS = [
     description: `Lines in shared meetings that contain every word of the query (case-insensitive), with each meeting's id and title. At most ${MAX_MATCHES} lines.`,
     inputSchema: {
       type: "object",
-      properties: { query: { type: "string", description: "Words to find" } },
+      properties: { query: { type: "string", description: "Words to find" }, ...LABEL_FILTERS },
       required: ["query"],
     },
     annotations: READ_ONLY,
@@ -120,7 +145,8 @@ async function callTool(meetings: ConnectorMeeting[], name: string, args: Json):
       if (meetings.length === 0) {
         return text("No meetings yet. In Nootle, share a meeting and tick \"Let AI connectors read this\", or turn on \"Share all meetings\" in Settings → Integrations → AI connector.");
       }
-      return text(JSON.stringify(meetings.map(({ id, title, date }) => ({ id, title, date })), null, 2));
+      const listed = filterByLabels(meetings, args).map(({ id, title, date, labels }) => ({ id, title, date, labels: labels ?? [] }));
+      return text(JSON.stringify(listed, null, 2));
     }
     case "get_shared_meeting": {
       const meeting = meetings.find((m) => m.id === arg("id"));
@@ -130,7 +156,7 @@ async function callTool(meetings: ConnectorMeeting[], name: string, args: Json):
     case "search_shared_meetings": {
       const words = arg("query").toLowerCase().split(/\s+/).filter(Boolean);
       if (words.length === 0) return text("Give a query to search for.", true);
-      const notes = await Promise.all(meetings.map(async (m) => ({ meeting: m, note: await readNote(m.id, m.key) })));
+      const notes = await Promise.all(filterByLabels(meetings, args).map(async (m) => ({ meeting: m, note: await readNote(m.id, m.key) })));
       const matches = notes.flatMap(({ meeting, note }) =>
         note === null
           ? []

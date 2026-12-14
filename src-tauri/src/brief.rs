@@ -142,7 +142,7 @@ pub fn assemble(
     // with the same title.
     let title = normalize_title(&event.title);
     let series: Vec<_> = db
-        .list_meetings(None, false, None)?
+        .list_meetings(None, false, &Default::default())?
         .into_iter()
         .filter(|m| m.status != "recording")
         .filter(|m| {

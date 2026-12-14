@@ -272,9 +272,17 @@
             "null"
           ]
         },
-        "label_ids": {
+        "exclude_labels": {
           "default": [],
-          "description": "Only search meetings with any of these label IDs",
+          "description": "Leave out meetings with any of these labels (IDs or names)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "labels": {
+          "default": [],
+          "description": "Only meetings with any of these labels (IDs or names, see list_labels)",
           "items": {
             "type": "string"
           },
@@ -1322,22 +1330,30 @@
   {
     "name": "list_meetings",
     "title": "List meetings",
-    "description": "List meetings, newest first, with their label names, optionally filtered by title or transcript text, or by label. Archived meetings are left out unless include_archived.",
+    "description": "List meetings, newest first, with their label names, optionally filtered by title or transcript text, or by labels (tags) to keep or leave out. Archived meetings are left out unless include_archived.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "exclude_labels": {
+          "default": [],
+          "description": "Leave out meetings with any of these labels (IDs or names)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "include_archived": {
           "default": false,
           "description": "Include archived meetings",
           "type": "boolean"
         },
-        "label_id": {
-          "default": null,
-          "description": "Only meetings with this label ID (see list_labels)",
-          "type": [
-            "string",
-            "null"
-          ]
+        "labels": {
+          "default": [],
+          "description": "Only meetings with any of these labels (IDs or names, see list_labels)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
         },
         "offset": {
           "default": 0,
@@ -1756,6 +1772,22 @@
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
+        "exclude_labels": {
+          "default": [],
+          "description": "Leave out meetings with any of these labels (IDs or names)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "labels": {
+          "default": [],
+          "description": "Only meetings with any of these labels (IDs or names, see list_labels)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "offset": {
           "default": 0,
           "description": "From next_offset",

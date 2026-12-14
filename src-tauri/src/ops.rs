@@ -376,15 +376,21 @@ pub fn ensure_labels(db: &Database, keys: &[String]) -> Result<Vec<Label>> {
         .collect()
 }
 
-/// The IDs of the labels `keys` name (by ID or name), in order.
-pub fn find_label_ids(db: &Database, keys: &[String]) -> Result<Vec<String>> {
-    if keys.is_empty() {
-        return Ok(Vec::new());
+/// Resolves labels to keep and to leave out (by ID or name) into a filter.
+pub fn label_filter(db: &Database, any: &[String], none: &[String]) -> Result<LabelFilter> {
+    if any.is_empty() && none.is_empty() {
+        return Ok(LabelFilter::default());
     }
     let labels = db.list_labels()?;
-    keys.iter()
-        .map(|key| find_label(&labels, key).map(|l| l.id.clone()))
-        .collect()
+    let ids = |keys: &[String]| -> Result<Vec<String>> {
+        keys.iter()
+            .map(|key| find_label(&labels, key).map(|l| l.id.clone()))
+            .collect()
+    };
+    Ok(LabelFilter {
+        any: ids(any)?,
+        none: ids(none)?,
+    })
 }
 
 // --- Recipes ---
@@ -726,7 +732,7 @@ pub fn try_load_embedding_engine() -> Option<EmbeddingEngine> {
 /// indexed.
 pub fn meetings_to_index(db: &Database) -> Result<Vec<String>> {
     let mut ids = Vec::new();
-    for meeting in db.list_meetings(None, false, None)? {
+    for meeting in db.list_meetings(None, false, &Default::default())? {
         let in_progress = matches!(meeting.status.as_str(), "recording" | "transcribing");
         if !in_progress && !db.has_meeting_chunks(&meeting.id)? {
             ids.push(meeting.id);
@@ -1148,7 +1154,7 @@ pub async fn analyze_sentiment(
     Ok(segments)
 }
 
-pub use crate::db::{AskFilters, AskScope};
+pub use crate::db::{AskFilters, AskScope, LabelFilter};
 
 /// Embeds a question for `rag_chat`. Separate so callers sharing an engine
 /// can release it before the slow LLM call.
@@ -1775,29 +1781,26 @@ mod tests {
         assert_eq!(find_label(&labels, &label.id).unwrap().id, label.id);
         assert_eq!(find_label(&labels, "customer").unwrap().id, label.id);
         assert!(find_label(&labels, "nope").is_err());
-        assert_eq!(
-            find_label_ids(&db, &["CUSTOMER".into()]).unwrap(),
-            vec![label.id.clone()]
-        );
 
         db.add_meeting_label(&id, &label.id).unwrap();
-        assert_eq!(
-            db.list_meetings(None, true, Some(&label.id)).unwrap().len(),
-            1
-        );
-        assert!(db
-            .list_meetings(None, true, Some("other"))
-            .unwrap()
-            .is_empty());
+        let count = |any: &[&str], none: &[&str]| {
+            let strings = |keys: &[&str]| keys.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+            let filter = label_filter(&db, &strings(any), &strings(none)).unwrap();
+            db.list_meetings(None, true, &filter).unwrap().len()
+        };
+        assert_eq!(count(&["customer"], &[]), 1);
+        assert_eq!(count(&[], &["Customer"]), 0);
+        assert!(label_filter(&db, &["other".into()], &[]).is_err());
         let pairs = db.get_labels_for_meetings(&[id.as_str()]).unwrap();
         assert_eq!(pairs[0].1.name, "Customer");
 
         db.delete_label(&label.id).unwrap();
         assert!(db.list_labels().unwrap().is_empty());
-        assert!(db
-            .list_meetings(None, true, Some(&label.id))
-            .unwrap()
-            .is_empty());
+        let gone = LabelFilter {
+            any: vec![label.id.clone()],
+            none: vec![],
+        };
+        assert!(db.list_meetings(None, true, &gone).unwrap().is_empty());
     }
 
     #[test]
