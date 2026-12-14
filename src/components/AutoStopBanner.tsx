@@ -4,6 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { PhoneOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PendingAutoStop } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export const AUTO_STOP_SETTING = "auto_stop_enabled";
 const COUNTDOWN_MS = 30_000;
@@ -15,13 +16,10 @@ export function AutoStopBanner({ onStopNow }: { onStopNow: () => void }) {
 
   useEffect(() => {
     invoke<PendingAutoStop | null>("get_auto_stop").then(setPending).catch(() => {});
-    const unlisten = [
+    return unlistenAll(
       listen<PendingAutoStop>("auto-stop-pending", (e) => setPending(e.payload)),
       listen("auto-stop-cancelled", () => setPending(null)),
-    ];
-    return () => {
-      unlisten.forEach((u) => u.then((fn) => fn()));
-    };
+    );
   }, []);
 
   useEffect(() => {

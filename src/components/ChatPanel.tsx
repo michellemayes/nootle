@@ -32,7 +32,6 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Resize state
   const [width, setWidth] = useState(320);
 
 
@@ -167,7 +166,6 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
             side="left"
             label="Resize chat panel"
           />
-          {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <SectionHeading>Ask Nootle</SectionHeading>
             <div className="flex items-center gap-0.5">
@@ -189,7 +187,6 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
             </div>
           </div>
 
-          {/* Messages */}
           <ScrollArea className="flex-1" viewportRef={scrollRef}>
             <div className="flex flex-col gap-3 p-4">
               {messages.length === 0 && !isLoading && (

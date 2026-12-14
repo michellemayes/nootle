@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Slide, Snapshot } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** A meeting's snapshots as numbered slides, with their recaps. */
 export function useSlides(meetingId: string) {
@@ -17,20 +18,17 @@ export function useSlides(meetingId: string) {
     setSlides([]);
     refresh();
     // Recaps are written alongside automatic summaries.
-    const unlistenSummaries = listen<string>("summaries-updated", (event) => {
-      if (event.payload === meetingId) refresh();
-    });
-    const unlistenTaken = listen<Snapshot>("snapshot-taken", (event) => {
-      if (event.payload.meeting_id === meetingId) refresh();
-    });
-    const unlistenRemoved = listen<string>("snapshot-removed", (event) => {
-      if (event.payload === meetingId) refresh();
-    });
-    return () => {
-      for (const unlisten of [unlistenSummaries, unlistenTaken, unlistenRemoved]) {
-        unlisten.then((fn) => fn());
-      }
-    };
+    return unlistenAll(
+      listen<string>("summaries-updated", (event) => {
+        if (event.payload === meetingId) refresh();
+      }),
+      listen<Snapshot>("snapshot-taken", (event) => {
+        if (event.payload.meeting_id === meetingId) refresh();
+      }),
+      listen<string>("snapshot-removed", (event) => {
+        if (event.payload === meetingId) refresh();
+      }),
+    );
   }, [meetingId, refresh]);
 
   const generateRecap = useCallback(
@@ -42,5 +40,5 @@ export function useSlides(meetingId: string) {
     [meetingId],
   );
 
-  return { slides, refresh, generateRecap };
+  return { slides, generateRecap };
 }

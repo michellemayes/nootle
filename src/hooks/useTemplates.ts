@@ -1,47 +1,25 @@
-import { useState, useEffect, useCallback } from "react";
+import { useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Template } from "@/types";
 
+/** What the template form edits, named as the backend's commands take it. */
+export interface TemplateFields {
+  name: string;
+  description: string;
+  sections: string;
+  autoApplyRules: string;
+  prompt: string;
+  isFavorite: boolean;
+  isAutoRun: boolean;
+}
+
 export function useTemplates() {
-  const [templates, setTemplates] = useState<Template[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Template[]>("list_templates");
-      setTemplates(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: templates, loading, refresh } = useInvokeList<Template>("list_templates");
 
   const createTemplate = useCallback(
-    async (
-      name: string,
-      description: string,
-      sections: string,
-      autoApplyRules: string,
-      prompt: string,
-      isFavorite: boolean,
-      isAutoRun: boolean,
-    ) => {
-      const template = await invoke<Template>("create_template", {
-        name,
-        description,
-        sections,
-        autoApplyRules,
-        prompt,
-        isFavorite,
-        isAutoRun,
-      });
+    async (fields: TemplateFields) => {
+      const template = await invoke<Template>("create_template", { ...fields });
       await refresh();
       return template;
     },
@@ -57,33 +35,13 @@ export function useTemplates() {
   );
 
   const updateTemplate = useCallback(
-    async (
-      id: string,
-      name: string,
-      description: string,
-      sections: string,
-      autoApplyRules: string,
-      prompt: string,
-      isFavorite: boolean,
-      isAutoRun: boolean,
-    ) => {
-      const template = await invoke<Template>("update_template", {
-        params: {
-          id,
-          name,
-          description,
-          sections,
-          autoApplyRules,
-          prompt,
-          isFavorite,
-          isAutoRun,
-        },
-      });
+    async (id: string, fields: TemplateFields) => {
+      const template = await invoke<Template>("update_template", { params: { id, ...fields } });
       await refresh();
       return template;
     },
     [refresh],
   );
 
-  return { templates, loading, error, refresh, createTemplate, updateTemplate, deleteTemplate };
+  return { templates, loading, createTemplate, updateTemplate, deleteTemplate };
 }

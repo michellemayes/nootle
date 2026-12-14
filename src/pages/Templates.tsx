@@ -25,14 +25,32 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useTemplates } from "@/hooks/useTemplates";
-
-import { useRecipes } from "@/hooks/useRecipes";
+import { useTemplates, type TemplateFields } from "@/hooks/useTemplates";
+import { useRecipes, type RecipeFields } from "@/hooks/useRecipes";
 import { FileText, Plus, Trash2, Star, SquareSlash } from "lucide-react";
 import type { Template, Recipe } from "@/types";
 import { WorkflowsManager } from "@/components/WorkflowsManager";
 import { ProBadge, ProGate } from "@/components/ProGate";
 import { useProAction } from "@/hooks/usePlan";
+import { FormField } from "@/components/FormField";
+
+const EMPTY_TEMPLATE: TemplateFields = {
+  name: "",
+  description: "",
+  sections: "",
+  autoApplyRules: "",
+  prompt: "",
+  isFavorite: false,
+  isAutoRun: false,
+};
+
+const EMPTY_RECIPE: RecipeFields = {
+  name: "",
+  description: "",
+  slashCommand: "",
+  promptTemplate: "",
+  outputFormat: "markdown",
+};
 
 export function TemplatesPage() {
   const { templates, loading, createTemplate, updateTemplate, deleteTemplate } = useTemplates();
@@ -46,22 +64,13 @@ export function TemplatesPage() {
   } = useRecipes();
 
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newDescription, setNewDescription] = useState("");
-
-  const [newSections, setNewSections] = useState("");
-  const [newAutoRules, setNewAutoRules] = useState("");
-  const [newPrompt, setNewPrompt] = useState("");
-  const [newFavorite, setNewFavorite] = useState(false);
-  const [newAutoRun, setNewAutoRun] = useState(false);
+  const [draft, setDraft] = useState(EMPTY_TEMPLATE);
+  const editDraft = (patch: Partial<TemplateFields>) => setDraft((d) => ({ ...d, ...patch }));
   const [editingTemplate, setEditingTemplate] = useState<Template | null>(null);
 
   const [recipeDialogOpen, setRecipeDialogOpen] = useState(false);
-  const [recipeName, setRecipeName] = useState("");
-  const [recipeDescription, setRecipeDescription] = useState("");
-  const [recipeSlashCommand, setRecipeSlashCommand] = useState("");
-  const [recipePromptTemplate, setRecipePromptTemplate] = useState("");
-  const [recipeOutputFormat, setRecipeOutputFormat] = useState("markdown");
+  const [recipeDraft, setRecipeDraft] = useState(EMPTY_RECIPE);
+  const editRecipeDraft = (patch: Partial<RecipeFields>) => setRecipeDraft((d) => ({ ...d, ...patch }));
   const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
   const [slashCommandError, setSlashCommandError] = useState("");
   const [searchParams] = useSearchParams();
@@ -72,45 +81,32 @@ export function TemplatesPage() {
   const [newWorkflow, workflowsLocked] = useProAction("workflows", () => setWorkflowDialogOpen(true));
 
   const handleSubmit = async () => {
-    if (!newName.trim()) return;
+    if (!draft.name.trim()) return;
     if (editingTemplate) {
-      await updateTemplate(
-        editingTemplate.id,
-        newName,
-        newDescription,
-        newSections,
-        newAutoRules,
-        newPrompt,
-        newFavorite,
-        newAutoRun,
-      );
+      await updateTemplate(editingTemplate.id, draft);
     } else {
-      await createTemplate(newName, newDescription, newSections, newAutoRules, newPrompt, newFavorite, newAutoRun);
+      await createTemplate(draft);
     }
     resetForm();
   };
 
   const resetForm = () => {
-    setNewName("");
-    setNewDescription("");
-    setNewSections("");
-    setNewAutoRules("");
-    setNewPrompt("");
-    setNewFavorite(false);
-    setNewAutoRun(false);
+    setDraft(EMPTY_TEMPLATE);
     setEditingTemplate(null);
     setDialogOpen(false);
   };
 
   const startEditing = (template: Template) => {
     setEditingTemplate(template);
-    setNewName(template.name);
-    setNewDescription(template.description);
-    setNewSections(template.sections);
-    setNewAutoRules(template.auto_apply_rules);
-    setNewPrompt(template.prompt);
-    setNewFavorite(template.is_favorite);
-    setNewAutoRun(template.is_auto_run);
+    setDraft({
+      name: template.name,
+      description: template.description,
+      sections: template.sections,
+      autoApplyRules: template.auto_apply_rules,
+      prompt: template.prompt,
+      isFavorite: template.is_favorite,
+      isAutoRun: template.is_auto_run,
+    });
     setDialogOpen(true);
   };
 
@@ -125,36 +121,20 @@ export function TemplatesPage() {
   };
 
   const handleRecipeSubmit = async () => {
-    if (!recipeName.trim() || !recipeSlashCommand.trim() || !recipePromptTemplate.trim()) return;
-    if (!validateSlashCommand(recipeSlashCommand)) return;
+    const { name, slashCommand, promptTemplate } = recipeDraft;
+    if (!name.trim() || !slashCommand.trim() || !promptTemplate.trim()) return;
+    if (!validateSlashCommand(slashCommand)) return;
 
     if (editingRecipe) {
-      await updateRecipe(
-        editingRecipe.id,
-        recipeName,
-        recipeDescription,
-        recipeSlashCommand,
-        recipePromptTemplate,
-        recipeOutputFormat,
-      );
+      await updateRecipe(editingRecipe.id, recipeDraft);
     } else {
-      await createRecipe(
-        recipeName,
-        recipeDescription,
-        recipeSlashCommand,
-        recipePromptTemplate,
-        recipeOutputFormat,
-      );
+      await createRecipe(recipeDraft);
     }
     resetRecipeForm();
   };
 
   const resetRecipeForm = () => {
-    setRecipeName("");
-    setRecipeDescription("");
-    setRecipeSlashCommand("");
-    setRecipePromptTemplate("");
-    setRecipeOutputFormat("markdown");
+    setRecipeDraft(EMPTY_RECIPE);
     setEditingRecipe(null);
     setRecipeDialogOpen(false);
     setSlashCommandError("");
@@ -162,11 +142,13 @@ export function TemplatesPage() {
 
   const startEditingRecipe = (recipe: Recipe) => {
     setEditingRecipe(recipe);
-    setRecipeName(recipe.name);
-    setRecipeDescription(recipe.description);
-    setRecipeSlashCommand(recipe.slash_command);
-    setRecipePromptTemplate(recipe.prompt_template);
-    setRecipeOutputFormat(recipe.output_format);
+    setRecipeDraft({
+      name: recipe.name,
+      description: recipe.description,
+      slashCommand: recipe.slash_command,
+      promptTemplate: recipe.prompt_template,
+      outputFormat: recipe.output_format,
+    });
     setRecipeDialogOpen(true);
   };
 
@@ -215,81 +197,70 @@ export function TemplatesPage() {
                     </DialogDescription>
                   </DialogHeader>
                   <div className="space-y-4">
-                    <div>
-                      <label className="text-sm font-medium mb-1.5 block">Name</label>
+                    <FormField label="Name">
                       <Input
                         placeholder="e.g., Sprint Planning"
-                        value={newName}
-                        onChange={(e) => setNewName(e.target.value)}
+                        value={draft.name}
+                        onChange={(e) => editDraft({ name: e.target.value })}
                       />
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium mb-1.5 block">Description</label>
+                    </FormField>
+                    <FormField label="Description">
                       <Input
                         placeholder="e.g., Weekly sprint planning session"
-                        value={newDescription}
-                        onChange={(e) => setNewDescription(e.target.value)}
+                        value={draft.description}
+                        onChange={(e) => editDraft({ description: e.target.value })}
                       />
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium mb-1.5 block">
-                        AI prompt
-                      </label>
+                    </FormField>
+                    <FormField label="AI prompt">
                       <Textarea
                         placeholder="e.g., Summarize this meeting transcript. Include key discussion points, decisions made, and action items."
-                        value={newPrompt}
-                        onChange={(e) => setNewPrompt(e.target.value)}
+                        value={draft.prompt}
+                        onChange={(e) => editDraft({ prompt: e.target.value })}
                         rows={3}
                       />
                       <p className="mt-1 text-xs text-muted-foreground">
                         Instructions for the AI when summarizing meetings with this template.
                       </p>
-                    </div>
+                    </FormField>
                     <div className="flex items-center gap-6">
                       <label className="flex cursor-pointer items-center gap-2 text-sm">
                         <Switch
-                          checked={newFavorite}
-                          onCheckedChange={setNewFavorite}
+                          checked={draft.isFavorite}
+                          onCheckedChange={(isFavorite) => editDraft({ isFavorite })}
                         />
                         Favorite
                       </label>
                       <label className="flex cursor-pointer items-center gap-2 text-sm">
                         <Switch
-                          checked={newAutoRun}
-                          onCheckedChange={setNewAutoRun}
+                          checked={draft.isAutoRun}
+                          onCheckedChange={(isAutoRun) => editDraft({ isAutoRun })}
                         />
                         Auto-run after recording
                       </label>
                     </div>
 
-                    <div>
-                      <label className="text-sm font-medium mb-1.5 block">
-                        Sections (JSON)
-                      </label>
+                    <FormField label="Sections (JSON)">
                       <Textarea
                         placeholder='e.g., ["Summary", "Action Items", "Decisions"]'
-                        value={newSections}
-                        onChange={(e) => setNewSections(e.target.value)}
+                        value={draft.sections}
+                        onChange={(e) => editDraft({ sections: e.target.value })}
                         rows={2}
                       />
-                    </div>
-                    <div>
-                      <label className="text-sm font-medium mb-1.5 block">
-                        Auto-apply rules (JSON)
-                      </label>
+                    </FormField>
+                    <FormField label="Auto-apply rules (JSON)">
                       <Textarea
                         placeholder='e.g., {"category": "engineering"}'
-                        value={newAutoRules}
-                        onChange={(e) => setNewAutoRules(e.target.value)}
+                        value={draft.autoApplyRules}
+                        onChange={(e) => editDraft({ autoApplyRules: e.target.value })}
                         rows={2}
                       />
-                    </div>
+                    </FormField>
                   </div>
                   <DialogFooter>
                     <Button variant="outline" onClick={resetForm}>
                       Cancel
                     </Button>
-                    <Button onClick={handleSubmit} disabled={!newName.trim()}>
+                    <Button onClick={handleSubmit} disabled={!draft.name.trim()}>
                       {editingTemplate ? "Save" : "Create"}
                     </Button>
                   </DialogFooter>
@@ -314,23 +285,21 @@ export function TemplatesPage() {
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">Name</label>
+                  <FormField label="Name">
                     <Input
                       placeholder="e.g., Write brief"
-                      value={recipeName}
-                      onChange={(e) => setRecipeName(e.target.value)}
+                      value={recipeDraft.name}
+                      onChange={(e) => editRecipeDraft({ name: e.target.value })}
                     />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">Slash command</label>
+                  </FormField>
+                  <FormField label="Slash command">
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-muted-foreground">/</span>
                       <Input
                         placeholder="e.g., brief"
-                        value={recipeSlashCommand}
+                        value={recipeDraft.slashCommand}
                         onChange={(e) => {
-                          setRecipeSlashCommand(e.target.value);
+                          editRecipeDraft({ slashCommand: e.target.value });
                           validateSlashCommand(e.target.value);
                         }}
                       />
@@ -338,49 +307,46 @@ export function TemplatesPage() {
                     {slashCommandError && (
                       <p className="text-xs text-destructive mt-1">{slashCommandError}</p>
                     )}
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">Description</label>
+                  </FormField>
+                  <FormField label="Description">
                     <Input
                       placeholder="e.g., Turn a brainstorm into a structured brief"
-                      value={recipeDescription}
-                      onChange={(e) => setRecipeDescription(e.target.value)}
+                      value={recipeDraft.description}
+                      onChange={(e) => editRecipeDraft({ description: e.target.value })}
                     />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">Prompt template</label>
+                  </FormField>
+                  <FormField label="Prompt template">
                     <Textarea
                       placeholder="Use variables: {{transcript}}, {{title}}, {{date}}, {{summary}}"
-                      value={recipePromptTemplate}
-                      onChange={(e) => setRecipePromptTemplate(e.target.value)}
+                      value={recipeDraft.promptTemplate}
+                      onChange={(e) => editRecipeDraft({ promptTemplate: e.target.value })}
                       rows={6}
                     />
                     <p className="text-xs text-muted-foreground mt-1">
                       Available variables: {"{{transcript}}"}, {"{{title}}"},{" "}
                       {"{{date}}"}, {"{{summary}}"}
                     </p>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium mb-1.5 block">Output format</label>
+                  </FormField>
+                  <FormField label="Output format">
                     <Select
                       containerClassName="w-full"
-                      value={recipeOutputFormat}
-                      onChange={(e) => setRecipeOutputFormat(e.target.value)}
+                      value={recipeDraft.outputFormat}
+                      onChange={(e) => editRecipeDraft({ outputFormat: e.target.value })}
                     >
                       <option value="markdown">Markdown</option>
                       <option value="plain">Plain text</option>
                       <option value="json">JSON</option>
                     </Select>
-                  </div>
+                  </FormField>
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={resetRecipeForm}>Cancel</Button>
                   <Button
                     onClick={handleRecipeSubmit}
                     disabled={
-                      !recipeName.trim() ||
-                      !recipeSlashCommand.trim() ||
-                      !recipePromptTemplate.trim() ||
+                      !recipeDraft.name.trim() ||
+                      !recipeDraft.slashCommand.trim() ||
+                      !recipeDraft.promptTemplate.trim() ||
                       !!slashCommandError
                     }
                   >

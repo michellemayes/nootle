@@ -77,7 +77,6 @@ export function ChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { sentinelRef } = useStickToBottom(scrollRef, pendingHere ?? dbMessages);
 
-  // Resize state for conversation list
   const [sidebarWidth, setSidebarWidth] = useState(256);
 
   const showSidebar = !isCompact || sidebarOpen;
@@ -173,7 +172,6 @@ export function ChatPage() {
       }
     />
     <div className="flex min-h-0 flex-1 overflow-hidden">
-      {/* Left panel - conversation list */}
       {showSidebar && (
       <div
         style={{ width: isCompact ? "100%" : sidebarWidth }}
@@ -259,10 +257,8 @@ export function ChatPage() {
       </div>
       )}
 
-      {/* Right panel - chat */}
       {(!isCompact || !sidebarOpen) && (
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Filters bar */}
         <Toolbar className="min-h-12 shrink-0 gap-x-3 border-b px-4 py-2">
           {isCompact && (
             <Button variant="ghost" size="icon-sm" onClick={() => setSidebarOpen(true)} title="Show conversations" aria-label="Show conversations">
@@ -338,7 +334,6 @@ export function ChatPage() {
           )}
         </Toolbar>
 
-        {/* Messages area */}
         {!activeId ? (
           <EmptyState
             icon={MessageSquare}
@@ -393,7 +388,6 @@ export function ChatPage() {
               <div ref={sentinelRef} />
             </div>
 
-            {/* Input bar */}
             <div className="border-t p-4">
               {!selectedProvider || !selectedModel ? (
                 <p className="text-sm text-muted-foreground text-center py-2">

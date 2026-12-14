@@ -18,6 +18,7 @@ import { UpgradeDialog } from "@/components/UpgradeDialog";
 import { ConnectorSignInDialog } from "@/components/ConnectorSignInDialog";
 import { WhatsNewCard } from "@/components/WhatsNewCard";
 import { markWhatsNewSeen } from "@/lib/whatsNew";
+import { unlistenAll } from "@/lib/events";
 
 // The library is the first screen, so it ships in the main bundle. Every
 // other page loads on demand; the ones usually opened next from the library
@@ -74,10 +75,7 @@ function usePrefetchPages() {
 function useWhatsNewMenu() {
   const navigate = useNavigate();
   useEffect(() => {
-    const unlisten = listen("menu-whats-new", () => navigate("/whats-new"));
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen("menu-whats-new", () => navigate("/whats-new")));
   }, [navigate]);
 }
 

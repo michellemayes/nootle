@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "@/components/Toaster";
+import { unlistenAll } from "@/lib/events";
 
 /** Closes the popped-out window, which puts Live Assist back beside the notes. */
 export const popInLiveAssist = () => {
@@ -16,10 +17,7 @@ export function useLiveAssistWindow() {
     invoke<string | null>("live_assist_window_meeting")
       .then((id) => setOpen(Boolean(id)))
       .catch(() => {});
-    const unlisten = listen<boolean>("live-assist-window", (event) => setOpen(event.payload));
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen<boolean>("live-assist-window", (event) => setOpen(event.payload)));
   }, []);
 
   const popOut = useCallback((meetingId: string) => {

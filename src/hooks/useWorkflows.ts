@@ -1,27 +1,10 @@
-import { useState, useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import type { Workflow, WorkflowRun } from "@/types";
 
 export function useWorkflows() {
-  const [workflows, setWorkflows] = useState<Workflow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  const refresh = useCallback(async () => {
-    try {
-      const result = await invoke<Workflow[]>("list_workflows");
-      setWorkflows(result);
-      setError(null);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
+  const { items: workflows, loading, refresh } = useInvokeList<Workflow>("list_workflows");
 
   const createWorkflow = useCallback(
     async (
@@ -100,8 +83,6 @@ export function useWorkflows() {
   return {
     workflows,
     loading,
-    error,
-    refresh,
     createWorkflow,
     updateWorkflow,
     deleteWorkflow,
@@ -111,26 +92,16 @@ export function useWorkflows() {
 
 export function useWorkflowRuns(meetingId: string | undefined) {
   const [runs, setRuns] = useState<WorkflowRun[]>([]);
-  const [loading, setLoading] = useState(false);
 
+  // Runs are optional display data, so a failed load stays quiet.
   const refresh = useCallback(async () => {
     if (!meetingId) return;
-    try {
-      setLoading(true);
-      const result = await invoke<WorkflowRun[]>("list_workflow_runs", {
-        meetingId,
-      });
-      setRuns(result);
-    } catch {
-      // silent — runs are optional display data
-    } finally {
-      setLoading(false);
-    }
+    await invoke<WorkflowRun[]>("list_workflow_runs", { meetingId }).then(setRuns, () => {});
   }, [meetingId]);
 
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  return { runs, loading, refresh };
+  return { runs, refresh };
 }

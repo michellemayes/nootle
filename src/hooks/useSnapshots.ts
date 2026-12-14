@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { Snapshot } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** Whether snapshots are turned on in Settings. */
 export const SNAPSHOTS_SETTING = "snapshots_enabled";
@@ -19,15 +20,17 @@ export function useSnapshots(meetingId: string | null) {
         if (!cancelled) setSnapshots(result);
       })
       .catch(() => {});
-    const unlisten = listen<Snapshot>("snapshot-taken", (event) => {
-      if (event.payload.meeting_id !== meetingId) return;
-      setSnapshots((prev) =>
-        prev.some((s) => s.id === event.payload.id) ? prev : [...prev, event.payload],
-      );
-    });
+    const unlisten = unlistenAll(
+      listen<Snapshot>("snapshot-taken", (event) => {
+        if (event.payload.meeting_id !== meetingId) return;
+        setSnapshots((prev) =>
+          prev.some((s) => s.id === event.payload.id) ? prev : [...prev, event.payload],
+        );
+      }),
+    );
     return () => {
       cancelled = true;
-      unlisten.then((fn) => fn());
+      unlisten();
     };
   }, [meetingId]);
 

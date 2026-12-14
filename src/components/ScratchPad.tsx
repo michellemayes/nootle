@@ -35,7 +35,6 @@ export function ScratchPad({ meetingId, elapsedMs }: ScratchPadProps) {
     [handleAdd],
   );
 
-  // Global keyboard shortcut: Cmd+Shift+N to focus input
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (e.metaKey && e.shiftKey && e.key.toLowerCase() === "n") {

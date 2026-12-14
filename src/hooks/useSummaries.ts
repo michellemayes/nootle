@@ -2,26 +2,20 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Summary, SummaryJob } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export function useSummaries(meetingId: string) {
   const [summaries, setSummaries] = useState<Summary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   // The backend's summary job for this meeting, including the one it starts
   // when a recording ends, so the page shows it however it was started.
   // `null` until it has loaded.
   const [job, setJob] = useState<Pick<SummaryJob, "running" | "error"> | null>(null);
 
   const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Summary[]>("get_summaries", { meetingId });
-      setSummaries(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<Summary[]>("get_summaries", { meetingId })
+      .then(setSummaries, () => {})
+      .finally(() => setLoading(false));
   }, [meetingId]);
 
   useEffect(() => {
@@ -29,14 +23,12 @@ export function useSummaries(meetingId: string) {
     refresh();
   }, [refresh]);
 
-  // Listen for auto-run summary completions
   useEffect(() => {
-    const unlisten = listen<string>("summaries-updated", (event) => {
+    return unlistenAll(listen<string>("summaries-updated", (event) => {
       if (event.payload === meetingId) {
         refresh();
       }
-    });
-    return () => { unlisten.then((f) => f()); };
+    }));
   }, [meetingId, refresh]);
 
   useEffect(() => {
@@ -45,12 +37,14 @@ export function useSummaries(meetingId: string) {
     invoke<SummaryJob | null>("get_summary_job", { meetingId })
       .catch(() => null)
       .then((j) => live && setJob(j ?? { running: false, error: null }));
-    const unlisten = listen<SummaryJob>("summary-job", (event) => {
-      if (event.payload.meeting_id === meetingId) setJob(event.payload);
-    });
+    const unlisten = unlistenAll(
+      listen<SummaryJob>("summary-job", (event) => {
+        if (event.payload.meeting_id === meetingId) setJob(event.payload);
+      }),
+    );
     return () => {
       live = false;
-      unlisten.then((f) => f());
+      unlisten();
     };
   }, [meetingId]);
 
@@ -83,8 +77,6 @@ export function useSummaries(meetingId: string) {
   return {
     summaries,
     loading: loading || !job,
-    error,
-    refresh,
     generating: job?.running ?? false,
     jobError: job?.error ?? null,
     generateSummary,

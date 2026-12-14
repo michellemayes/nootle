@@ -1,19 +1,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-
-export interface ModelFile {
-  local_name: string;
-  url: string;
-  size_bytes: number;
-  sha256: string;
-}
+import { unlistenAll } from "@/lib/events";
 
 export interface ModelVariant {
   id: string;
   name: string;
   label: string;
-  files: ModelFile[];
   total_size_bytes: number;
 }
 
@@ -22,7 +15,6 @@ export interface ModelDefinition {
   name: string;
   description: string;
   category: "Transcription" | "Diarization" | "Embedding";
-  dir_name: string;
   variants: ModelVariant[];
 }
 
@@ -65,8 +57,6 @@ export interface DownloadProgress {
     | { error: { message: string } }
     | "cancelled";
   current_file: string;
-  file_bytes_downloaded: number;
-  file_total_bytes: number;
   overall_percent: number;
 }
 
@@ -74,7 +64,6 @@ export function useModelDownload() {
   const [registry, setRegistry] = useState<ModelDefinition[]>([]);
   const [diskStatus, setDiskStatus] = useState<ModelOnDiskStatus[]>([]);
   const [progress, setProgress] = useState<DownloadProgress | null>(null);
-  const [loading, setLoading] = useState(true);
 
   const refresh = useCallback(async () => {
     try {
@@ -86,8 +75,6 @@ export function useModelDownload() {
       setDiskStatus(status);
     } catch (e) {
       console.error("Failed to load model info:", e);
-    } finally {
-      setLoading(false);
     }
   }, []);
 
@@ -95,22 +82,16 @@ export function useModelDownload() {
     refresh();
   }, [refresh]);
 
-  // Listen for download progress events
   useEffect(() => {
-    const unlistenPromise = listen<DownloadProgress>("model-download-progress", (event) => {
-      setProgress(event.payload);
-
-      // Auto-refresh disk status when download completes
-      if (event.payload.state === "complete") {
-        refresh();
-        // Clear progress after a short delay
-        setTimeout(() => setProgress(null), 1500);
-      }
-    });
-
-    return () => {
-      unlistenPromise.then((fn) => fn());
-    };
+    return unlistenAll(
+      listen<DownloadProgress>("model-download-progress", (event) => {
+        setProgress(event.payload);
+        if (event.payload.state === "complete") {
+          refresh();
+          setTimeout(() => setProgress(null), 1500);
+        }
+      }),
+    );
   }, [refresh]);
 
   const downloadModel = useCallback(
@@ -149,7 +130,6 @@ export function useModelDownload() {
     registry,
     diskStatus,
     progress,
-    loading,
     refresh,
     downloadModel,
     cancelDownload,

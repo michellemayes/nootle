@@ -2,30 +2,17 @@ import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { ScratchNote } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export function useScratchPad(meetingId: string | null) {
   const [notes, setNotes] = useState<ScratchNote[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!meetingId) {
       setNotes([]);
-      setLoading(false);
       return;
     }
-    try {
-      setLoading(true);
-      setError(null);
-      const result = await invoke<ScratchNote[]>("get_scratch_notes", {
-        meetingId,
-      });
-      setNotes(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<ScratchNote[]>("get_scratch_notes", { meetingId }).then(setNotes, () => {});
   }, [meetingId]);
 
   useEffect(() => {
@@ -34,12 +21,9 @@ export function useScratchPad(meetingId: string | null) {
 
   // Notes can also be added from the menu bar.
   useEffect(() => {
-    const unlisten = listen<string>("scratch-notes-changed", (event) => {
+    return unlistenAll(listen<string>("scratch-notes-changed", (event) => {
       if (event.payload === meetingId) refresh();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [meetingId, refresh]);
 
   const addNote = useCallback(
@@ -63,5 +47,5 @@ export function useScratchPad(meetingId: string | null) {
     [refresh],
   );
 
-  return { notes, loading, error, addNote, deleteNote, refresh };
+  return { notes, addNote, deleteNote };
 }

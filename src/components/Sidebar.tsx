@@ -110,7 +110,6 @@ export function Sidebar() {
 
       <Separator />
 
-      {/* Navigation */}
       <nav className={cn("flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto py-3", isCompact ? "items-center px-2" : "px-3")}>
         {navItems.map((item, i) => (
           <NavLink

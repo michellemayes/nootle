@@ -12,6 +12,7 @@ import { checkIsRecording } from "@/hooks/useRecording";
 import { popInLiveAssist } from "@/hooks/useLiveAssistWindow";
 import "@/lib/crashReports";
 import "./index.css";
+import { unlistenAll } from "@/lib/events";
 
 const openInMain = (path: string) => invoke("open_in_main_window", { path });
 
@@ -21,12 +22,9 @@ function LiveAssistWindow() {
   useEffect(() => {
     invoke<string | null>("live_assist_window_meeting").then(setMeetingId);
     // The window goes when the recording does.
-    const unlisten = listen("recording-changed", async () => {
+    return unlistenAll(listen("recording-changed", async () => {
       if (!(await checkIsRecording())) popInLiveAssist();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, []);
 
   return meetingId ? <Panel meetingId={meetingId} /> : null;

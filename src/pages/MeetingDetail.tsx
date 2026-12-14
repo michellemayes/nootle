@@ -125,6 +125,7 @@ import {
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { useWorkflows, useWorkflowRuns } from "@/hooks/useWorkflows";
 import { SectionHeading } from "@/components/SectionHeading";
+import { unlistenAll } from "@/lib/events";
 
 function parseResultMessage(json: string | null): string | null {
   if (!json) return null;
@@ -185,6 +186,15 @@ function highlightMatches(text: string, query: string): React.ReactNode {
 }
 
 /** Built-in templates offered as one-click follow-ups under a meeting's summaries, by slug (see `seed_builtin_templates`). */
+const DETAIL_TABS = [
+  ["summaries", "Summaries", Sparkles],
+  ["notes", "Notes", FileText],
+  ["insights", "Insights", Lightbulb],
+  ["analytics", "Analytics", BarChart3],
+  ["workflows", "Workflows", Zap],
+  ["listen", "Listen", Headphones],
+] as const;
+
 const QUICK_ACTIONS: Record<string, string> = {
   "follow-up-email": "A follow-up email",
   "project-update": "A project update",
@@ -1232,12 +1242,9 @@ export function MeetingDetail() {
     const load = () => getMeetingLabels(id).then(setMeetingLabels).catch(() => {});
     load();
     // Ask Nootle can tag the meeting.
-    const unlisten = listen<string>("labels-updated", (event) => {
+    return unlistenAll(listen<string>("labels-updated", (event) => {
       if (event.payload === id) load();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [id, getMeetingLabels]);
 
   const handleAddMeetingLabel = useCallback(async (meetingId: string, labelId: string) => {
@@ -1559,7 +1566,6 @@ export function MeetingDetail() {
   return (
     <div className="relative flex flex-1 min-h-0 overflow-hidden">
     <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      {/* Header */}
       <div className="shrink-0 border-b px-6 py-4">
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-1 basis-64 items-start gap-2">
@@ -1893,24 +1899,11 @@ export function MeetingDetail() {
                 {transcriptCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
               </Button>
               <TabsList>
-                <TabsTrigger value="summaries" title="Summaries">
-                  <Sparkles className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Summaries</span>
-                </TabsTrigger>
-                <TabsTrigger value="notes" title="Notes">
-                  <FileText className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Notes</span>
-                </TabsTrigger>
-                <TabsTrigger value="insights" title="Insights">
-                  <Lightbulb className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Insights</span>
-                </TabsTrigger>
-                <TabsTrigger value="analytics" title="Analytics">
-                  <BarChart3 className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Analytics</span>
-                </TabsTrigger>
-                <TabsTrigger value="workflows" title="Workflows">
-                  <Zap className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Workflows</span>
-                </TabsTrigger>
-                <TabsTrigger value="listen" title="Listen">
-                  <Headphones className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">Listen</span>
-                </TabsTrigger>
+                {DETAIL_TABS.map(([value, label, Icon]) => (
+                  <TabsTrigger key={value} value={value} title={label}>
+                    <Icon className="h-4 w-4 @xl/pane:hidden" /><span className="@max-xl/pane:in-data-[state=inactive]:sr-only">{label}</span>
+                  </TabsTrigger>
+                ))}
               </TabsList>
             </div>
             <TabsContent value="notes" className="flex flex-1 flex-col mt-0">

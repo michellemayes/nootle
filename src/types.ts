@@ -147,7 +147,6 @@ export interface SpeakerCandidate {
 /** An unnamed speaker and who they might be. */
 export interface SpeakerSuggestion {
   label: string;
-  talk_ms: number;
   quote: string;
   quote_ms: number;
   candidates: SpeakerCandidate[];
@@ -249,7 +248,6 @@ export interface RoomAnswer {
 }
 
 export interface DetectedMeeting {
-  app_name: string;
   display_name: string;
 }
 
@@ -257,7 +255,6 @@ export interface LinearTicket {
   id: string;
   summary_id: string;
   meeting_id: string;
-  linear_issue_id: string;
   linear_issue_url: string;
   linear_identifier: string;
   title: string;
@@ -289,7 +286,6 @@ export interface DocumentSource {
   type: "document";
   document_id: string;
   document_title: string;
-  document_kind: string;
   /** "Page 3", "Slide 2", "Sheet: Budget". */
   locator: string | null;
   location: string;
@@ -317,11 +313,9 @@ export interface KnowledgeSource {
 
 export interface KnowledgeDocument {
   id: string;
-  source_id: string;
   location: string;
   title: string;
   kind: string;
-  indexed_at: string;
   chunk_count: number;
 }
 
@@ -329,7 +323,6 @@ export interface KnowledgeHit {
   chunk_id: string;
   document_id: string;
   document_title: string;
-  document_kind: string;
   location: string;
   locator: string | null;
   text: string;
@@ -385,7 +378,6 @@ export interface InsightType {
   icon: string;
   has_action_fields: boolean;
   is_builtin: boolean;
-  sort_order: number;
   created_at: string;
 }
 
@@ -398,7 +390,6 @@ export interface ChatConversation {
 
 export interface ChatMessageRecord {
   id: string;
-  conversation_id: string;
   role: "user" | "assistant" | "system";
   content: string;
   sources_json: string | null;
@@ -487,17 +478,14 @@ export interface InsightWithActionItem {
   content: string;
   context: string | null;
   transcript_start_ms: number | null;
-  transcript_end_ms: number | null;
   created_at: string;
   action_item_id: string | null;
   assignee: string | null;
   due_date: string | null;
   status: "open" | "done" | null;
   linear_ticket_id: string | null;
-  action_item_updated_at: string | null;
   meeting_title: string | null;
   meeting_start_time: string | null;
-  dismissed_at: string | null;
 }
 
 /** A moment in a later meeting that showed a commitment done or slipped. */
@@ -558,7 +546,6 @@ export const SHARE_ALL_OFF: ShareAll = { enabled: false, include_transcript: fal
 
 export interface MeetingShare {
   meeting_id: string;
-  share_id: string;
   url: string;
   include_transcript: boolean;
   ai_access: boolean;
@@ -569,7 +556,6 @@ export interface Integration {
   id: string;
   integration_type: string;
   name: string;
-  credentials_json: string;
   created_at: string;
 }
 
@@ -593,9 +579,7 @@ export interface WorkflowRun {
   result_json: string | null;
   error: string | null;
   started_at: string;
-  completed_at: string | null;
   workflow_name: string | null;
-  workflow_icon: string | null;
 }
 
 export interface DictionaryEntry {

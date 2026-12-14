@@ -13,19 +13,17 @@ export function useLLM() {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [providers, setProviders] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      setError(null);
       const [modelsResult, providersResult] = await Promise.all([
         invoke<ModelInfo[]>("list_llm_models"),
         invoke<string[]>("list_llm_providers"),
       ]);
       setModels(modelsResult);
       setProviders(providersResult);
-    } catch (err) {
-      setError(String(err));
+    } catch {
+      // Keep the last lists.
     } finally {
       setLoading(false);
     }
@@ -37,5 +35,5 @@ export function useLLM() {
     return () => window.removeEventListener(PROVIDERS_CHANGED, refresh);
   }, [refresh]);
 
-  return { models, providers, loading, error, refresh };
+  return { models, providers, loading };
 }

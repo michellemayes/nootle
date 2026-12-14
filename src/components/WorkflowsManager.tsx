@@ -22,6 +22,7 @@ import { useTemplates } from "@/hooks/useTemplates";
 import { INTEGRATION_TYPES, ACTION_TYPES_BY_INTEGRATION } from "@/lib/integrations";
 import { EmojiPicker } from "@/components/EmojiPicker";
 import type { Workflow } from "@/types";
+import { FormField } from "@/components/FormField";
 
 interface WorkflowsManagerProps {
   /** Whether the "new workflow" dialog is open; owned by the page's tab bar. */
@@ -148,28 +149,24 @@ export function WorkflowsManager({ creating, onCreatingChange }: WorkflowsManage
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
-            <div>
-              <label className="text-sm font-medium mb-1.5 block">Name</label>
+            <FormField label="Name">
               <Input
                 placeholder="e.g. Post summary to Slack"
                 value={formName}
                 onChange={(e) => setFormName(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="text-sm font-medium mb-1.5 block">Description</label>
+            </FormField>
+            <FormField label="Description">
               <Input
                 placeholder="Optional"
                 value={formDescription}
                 onChange={(e) => setFormDescription(e.target.value)}
               />
-            </div>
-            <div>
-              <label className="text-sm font-medium mb-1.5 block">Icon</label>
+            </FormField>
+            <FormField label="Icon">
               <EmojiPicker value={formIcon} onChange={setFormIcon} placeholder="Pick an emoji" />
-            </div>
-            <div>
-              <label className="text-sm font-medium mb-1.5 block">Integration</label>
+            </FormField>
+            <FormField label="Integration">
               <Select
                 containerClassName="w-full"
                 value={formIntegrationId}
@@ -192,10 +189,9 @@ export function WorkflowsManager({ creating, onCreatingChange }: WorkflowsManage
                   Connect an integration in Settings → Integrations first.
                 </p>
               )}
-            </div>
+            </FormField>
             {selectedIntegrationType && (
-              <div>
-                <label className="text-sm font-medium mb-1.5 block">Action</label>
+              <FormField label="Action">
                 <Select
                   containerClassName="w-full"
                   value={formActionType}
@@ -210,16 +206,18 @@ export function WorkflowsManager({ creating, onCreatingChange }: WorkflowsManage
                     <option key={a.value} value={a.value}>{a.label}</option>
                   ))}
                 </Select>
-              </div>
+              </FormField>
             )}
             {selectedAction && selectedAction.configFields.map((field) => (
-              <div key={field.key}>
-                <label className="text-sm font-medium mb-1.5 block">
-                  {field.label}
-                  {!field.required && (
-                    <span className="font-normal text-muted-foreground"> (optional)</span>
-                  )}
-                </label>
+              <FormField
+                key={field.key}
+                label={
+                  <>
+                    {field.label}
+                    {!field.required && <span className="font-normal text-muted-foreground"> (optional)</span>}
+                  </>
+                }
+              >
                 {field.key === "template_id" ? (
                   <Select
                     containerClassName="w-full"
@@ -242,7 +240,7 @@ export function WorkflowsManager({ creating, onCreatingChange }: WorkflowsManage
                     onChange={(e) => setFormConfig((prev) => ({ ...prev, [field.key]: e.target.value }))}
                   />
                 )}
-              </div>
+              </FormField>
             ))}
           </div>
           <DialogFooter>

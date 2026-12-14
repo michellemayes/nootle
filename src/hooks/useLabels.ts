@@ -1,28 +1,16 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { useInvokeList } from "@/hooks/useInvokeList";
 import { listen } from "@tauri-apps/api/event";
 import type { Label, MeetingLabelEntry } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 export function useLabels() {
-  const [labels, setLabels] = useState<Label[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const { items: labels, refresh } = useInvokeList<Label>("list_labels");
 
   const [meetingLabelsMap, setMeetingLabelsMap] = useState<
     Record<string, Label[]>
   >({});
-
-  const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Label[]>("list_labels");
-      setLabels(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
 
   const refreshMeetingLabels = useCallback(async () => {
     try {
@@ -38,19 +26,15 @@ export function useLabels() {
   }, []);
 
   useEffect(() => {
-    refresh();
     refreshMeetingLabels();
-  }, [refresh, refreshMeetingLabels]);
+  }, [refreshMeetingLabels]);
 
   // Ask Nootle can create labels and tag meetings.
   useEffect(() => {
-    const unlisten = listen("labels-updated", () => {
+    return unlistenAll(listen("labels-updated", () => {
       refresh();
       refreshMeetingLabels();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [refresh, refreshMeetingLabels]);
 
   const createLabel = useCallback(
@@ -105,11 +89,7 @@ export function useLabels() {
 
   return {
     labels,
-    loading,
-    error,
     meetingLabelsMap,
-    refresh,
-    refreshMeetingLabels,
     createLabel,
     updateLabel,
     deleteLabel,

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { unlistenAll } from "@/lib/events";
 
 /** Turns on Meeting Coach. Off unless turned on. */
 export const COACH_SETTING = "meeting_coach";
@@ -14,7 +15,6 @@ export interface CoachMetrics {
   times_interrupted: number;
   questions: number;
   statements: number;
-  filler_count: number;
   fillers_per_minute: number;
   top_fillers: [string, number][];
   longest_monologue_ms: number;
@@ -48,12 +48,9 @@ export function useMeetingCoach(meetingId: string) {
 
   // Speaker renames rebuild analytics; "You" may have moved.
   useEffect(() => {
-    const unlisten = listen<string>("analytics-ready", (event) => {
+    return unlistenAll(listen<string>("analytics-ready", (event) => {
       if (event.payload === meetingId) refresh();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [meetingId, refresh]);
 
   const suggestTip = useCallback(

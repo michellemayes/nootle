@@ -223,17 +223,22 @@ function DashboardActionItem({
           </Badge>
           {item.assignee && <span>{item.assignee}</span>}
           {item.due_date && <DueDate date={item.due_date} done={isDone} />}
-          {item.meeting_title && (
-            <span className="max-w-[200px] truncate">{item.meeting_title}</span>
-          )}
-          {item.meeting_start_time && (
-            <span>{formatDate(item.meeting_start_time)}</span>
-          )}
+          <MeetingMeta item={item} />
         </div>
       </div>
       <ActionItemTicketButton item={item} teams={teams} onTicketCreated={onTicketCreated} />
       <DismissButton label={item.content} onDismiss={onDismiss} />
     </div>
+  );
+}
+
+/** The meeting an insight came from, and when. */
+function MeetingMeta({ item }: { item: InsightWithActionItem }) {
+  return (
+    <>
+      {item.meeting_title && <span className="max-w-[200px] truncate">{item.meeting_title}</span>}
+      {item.meeting_start_time && <span>{formatDate(item.meeting_start_time)}</span>}
+    </>
   );
 }
 
@@ -262,12 +267,7 @@ function InsightItem({
       <div className="min-w-0 flex-1">
         <p className="text-sm leading-relaxed">{item.content}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          {item.meeting_title && (
-            <span className="max-w-[200px] truncate">{item.meeting_title}</span>
-          )}
-          {item.meeting_start_time && (
-            <span>{formatDate(item.meeting_start_time)}</span>
-          )}
+          <MeetingMeta item={item} />
         </div>
       </div>
       <DismissButton label={item.content} onDismiss={onDismiss} />

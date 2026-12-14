@@ -92,13 +92,11 @@ export function HighlightLineButton({
   mine,
   onHighlight,
   onRemove,
-  className,
 }: {
   /** Your highlight on this line, if any. */
   mine: MeetingAnnotation | undefined;
   onHighlight: () => Promise<void>;
   onRemove: (id: string) => Promise<void>;
-  className?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const label = mine ? "Remove highlight" : "Highlight this line";
@@ -124,7 +122,6 @@ export function HighlightLineButton({
       className={cn(
         "shrink-0 self-start rounded-sm p-1 text-muted-foreground transition-opacity hover:bg-muted hover:text-foreground focus-visible:opacity-100",
         mine ? "text-highlight-foreground opacity-100" : "opacity-0 group-hover:opacity-100",
-        className,
       )}
     >
       <Highlighter className={cn("h-3.5 w-3.5", mine && "fill-highlight/60")} />

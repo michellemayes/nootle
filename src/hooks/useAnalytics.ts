@@ -1,15 +1,14 @@
 import { useState, useEffect, useCallback } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { unlistenAll } from "@/lib/events";
 
 interface SpeakerAnalytics {
   id: string;
   meeting_id: string;
   speaker_label: string;
   talk_time_ms: number;
-  turn_count: number;
   interruption_count: number;
-  avg_turn_length_ms: number;
   longest_monologue_ms: number;
 }
 
@@ -19,7 +18,6 @@ interface SentimentSegment {
   start_ms: number;
   end_ms: number;
   sentiment: "positive" | "neutral" | "negative";
-  score: number;
 }
 
 interface MeetingEngagement {
@@ -28,7 +26,6 @@ interface MeetingEngagement {
   engagement_level: "high" | "medium" | "low";
   participation_balance: number;
   question_count: number;
-  back_and_forth_ratio: number;
 }
 
 interface AnalyticsData {
@@ -71,14 +68,11 @@ export function useAnalytics(meetingId: string) {
   }, [fetchAnalytics]);
 
   useEffect(() => {
-    const unlisten = listen<string>("analytics-ready", (event) => {
+    return unlistenAll(listen<string>("analytics-ready", (event) => {
       if (event.payload === meetingId) {
         fetchAnalytics(true);
       }
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [meetingId, fetchAnalytics]);
 
   const computeAnalytics = useCallback(async () => {
@@ -105,7 +99,6 @@ export function useAnalytics(meetingId: string) {
     sentimentRunning: data.sentiment_running,
     loading,
     error,
-    refresh: fetchAnalytics,
     computeAnalytics,
     computeSentiment,
   };

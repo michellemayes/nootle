@@ -3,6 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { toast } from "@/components/Toaster";
 import type { Commitment, CommitmentStatus } from "@/types";
+import { unlistenAll } from "@/lib/events";
 
 /** Commitments (action items with an owner), optionally one person's,
  * kept fresh as meetings are checked. `setStatus` marks one by hand. */
@@ -17,10 +18,7 @@ export function useCommitments(owner?: string) {
 
   useEffect(() => {
     refresh();
-    const unlisteners = ["commitments-updated", "insights-updated"].map((event) =>
-      listen(event, refresh),
-    );
-    return () => unlisteners.forEach((u) => u.then((fn) => fn()));
+    return unlistenAll(...["commitments-updated", "insights-updated"].map((event) => listen(event, refresh)));
   }, [refresh]);
 
   const setStatus = useCallback(async (id: string, status: CommitmentStatus) => {
@@ -44,12 +42,9 @@ export function useFollowups(meetingId: string) {
   }, [meetingId]);
   useEffect(() => {
     load();
-    const unlisten = listen<string>("commitments-updated", (e) => {
+    return unlistenAll(listen<string>("commitments-updated", (e) => {
       if (e.payload === meetingId) load();
-    });
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    }));
   }, [meetingId, load]);
   return [followups, setFollowups] as const;
 }

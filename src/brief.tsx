@@ -8,6 +8,7 @@ import { MeetingBriefView } from "@/components/MeetingBrief";
 import type { MeetingBrief } from "@/types";
 import "@/lib/crashReports";
 import "./index.css";
+import { unlistenAll } from "@/lib/events";
 
 /** Left alone, the brief goes away a couple of minutes into the meeting. */
 const LINGER_MS = 2 * 60_000;
@@ -22,10 +23,7 @@ function BriefPopup() {
 
   useEffect(() => {
     invoke<MeetingBrief | null>("get_brief_popup").then(setBrief);
-    const unlisten = listen<MeetingBrief>("meeting-brief-update", (event) => setBrief(event.payload));
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    return unlistenAll(listen<MeetingBrief>("meeting-brief-update", (event) => setBrief(event.payload)));
   }, []);
 
   useEffect(() => {

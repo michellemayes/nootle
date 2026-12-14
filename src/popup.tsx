@@ -9,6 +9,7 @@ import { NootleLogo } from "@/components/NootleLogo";
 import type { DetectedMeeting } from "@/types";
 import "@/lib/crashReports";
 import "./index.css";
+import { unlistenAll } from "@/lib/events";
 
 /** Left alone, the pop-up goes away so it doesn't sit over the call forever. */
 const AUTO_DISMISS_MS = 45_000;
@@ -23,12 +24,9 @@ function MeetingPopup() {
 
   useEffect(() => {
     invoke<DetectedMeeting | null>("get_popup_meeting").then(setMeeting);
-    const unlisten = listen<DetectedMeeting>("meeting-popup-update", (event) =>
+    return unlistenAll(listen<DetectedMeeting>("meeting-popup-update", (event) =>
       setMeeting(event.payload),
-    );
-    return () => {
-      unlisten.then((fn) => fn());
-    };
+    ));
   }, []);
 
   useEffect(() => {
