@@ -4,8 +4,7 @@ import { SearchField } from "@/components/SearchField";
 import { Badge } from "@/components/ui/badge";
 import { statusLabel, statusVariant, labelTextColor, isTypingTarget } from "@/lib/utils";
 import { formatMinutes, groupByDay, relativeWhen } from "@/lib/momentum";
-import { MomentumStrip } from "@/components/MomentumStrip";
-import { UpcomingMeetings } from "@/components/UpcomingMeetings";
+import { HomeHeader } from "@/components/HomeHeader";
 import { DailyDigest } from "@/components/DailyDigest";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -311,10 +310,7 @@ export function MeetingLibrary() {
           </button>
         </div>
       )}
-      {!hasFilters && !showArchived && <UpcomingMeetings />}
-      {!loading && !hasFilters && !showArchived && (
-        <MomentumStrip meetings={meetings} />
-      )}
+      {!hasFilters && !showArchived && <HomeHeader meetings={meetings} showStats={!loading} />}
       {!loading && !hasFilters && !showArchived && meetings.length > 0 && (
         <DailyDigest meetings={meetings} />
       )}

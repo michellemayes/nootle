@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "compact-home",
+      "date": "2026-12-14",
+      "title": "A tighter Meetings page",
+      "body": "Your greeting, streak and open items now share one line, and each upcoming event is a single row with Brief, Join and Record. A meeting that's on two of your calendars shows up once.",
+      "to": "/",
+      "prs": []
+    },
+    {
       "id": "year-topics",
       "date": "2026-12-12",
       "title": "Your year's topics",

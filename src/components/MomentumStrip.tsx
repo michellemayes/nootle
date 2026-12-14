@@ -1,122 +1,85 @@
 import { useMemo } from "react";
 import { useNavigate } from "react-router-dom";
-import { motion } from "framer-motion";
-import { Flame, CalendarCheck, ListTodo } from "lucide-react";
+import { CalendarCheck, Flame, ListTodo } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { computeMomentum, formatMinutes, greeting, type Momentum } from "@/lib/momentum";
+import { computeMomentum, formatMinutes } from "@/lib/momentum";
 import { useAllInsights } from "@/hooks/useInsights";
 import type { Meeting } from "@/types";
-import { YearInReview } from "@/components/YearInReview";
 
-function Stat({
-  icon: Icon,
-  value,
-  label,
-  accent,
-  onClick,
-  delay,
-}: {
+interface StatItem {
+  key: string;
   icon: LucideIcon;
-  value: React.ReactNode;
-  label: React.ReactNode;
-  accent?: string;
+  value: number;
+  label: string;
+  title: string;
+  accent: string;
   onClick?: () => void;
-  delay: number;
-}) {
-  return (
-    <motion.button
-      type="button"
-      onClick={onClick}
-      disabled={!onClick}
-      initial={{ opacity: 0, y: 6 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={onClick ? { y: -2 } : undefined}
-      transition={{ duration: 0.25, delay }}
-      className={cn(
-        "flex min-w-0 flex-1 basis-40 items-center gap-3 rounded-xl border bg-card px-4 py-3 text-left shadow-sm transition-colors",
-        onClick ? "cursor-pointer hover:bg-accent/30" : "cursor-default",
-      )}
-    >
-      <span className={cn("flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted", accent)}>
-        <Icon className="h-4.5 w-4.5" />
-      </span>
-      <span className="min-w-0">
-        <span className="block text-lg font-semibold leading-tight tabular-nums">{value}</span>
-        <span className="block truncate text-xs text-muted-foreground">{label}</span>
-      </span>
-    </motion.button>
-  );
 }
 
-/** Only when there's something to do: the streak card already shows a streak that's safe. */
-function nudge(m: Momentum): string | null {
-  if (m.today > 0) return null;
-  if (m.streak > 0) return `Record today to keep your ${m.streak}-day streak alive.`;
-  return "Nothing recorded yet today. Press ⌘N when your next meeting starts.";
-}
-
-/**
- * The home-screen pulse: a greeting plus streak, weekly volume, and open
- * action items. Gives people a reason to come back and a nudge to record.
- */
-export function MomentumStrip({ meetings }: { meetings: Meeting[] }) {
+/** Streak, this week's volume, and open action items; empty until the first recording. */
+export function useMomentumStats(meetings: Meeting[]): StatItem[] {
   const navigate = useNavigate();
   const m = useMemo(() => computeMomentum(meetings), [meetings]);
   const actions = useAllInsights("action_item", "open");
-  const openActions = actions.loading || actions.error ? null : actions.insights.length;
+  const open = actions.loading || actions.error ? null : actions.insights.length;
+  if (m.total === 0) return [];
 
-  if (m.total === 0) return null;
+  const stats: StatItem[] = [
+    {
+      key: "streak",
+      icon: Flame,
+      value: m.streak,
+      label: "day streak",
+      title: m.today === 0 && m.streak > 0 ? `Record today to keep your ${m.streak}-day streak` : `${m.streak}-day streak`,
+      accent: m.streak > 0 ? "text-warning-foreground" : "text-muted-foreground",
+    },
+    {
+      key: "week",
+      icon: CalendarCheck,
+      value: m.thisWeek,
+      label: "this week",
+      title: `${m.thisWeek} ${m.thisWeek === 1 ? "meeting" : "meetings"} this week${
+        m.minutesThisWeek > 0 ? ` · ${formatMinutes(m.minutesThisWeek)}` : ""
+      }`,
+      accent: "text-primary",
+    },
+  ];
+  if (open !== null) {
+    stats.push({
+      key: "actions",
+      icon: ListTodo,
+      value: open,
+      label: open === 1 ? "open item" : "open items",
+      title: "Open action items",
+      accent: open > 0 ? "text-success-foreground" : "text-muted-foreground",
+      onClick: () => navigate("/insights"),
+    });
+  }
+  return stats;
+}
 
+export function MomentumStats({ stats }: { stats: StatItem[] }) {
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
-          <h2 className="text-base font-semibold">{greeting()}</h2>
-          {nudge(m) && <p className="text-sm text-muted-foreground">{nudge(m)}</p>}
-        </div>
-        <YearInReview meetings={meetings} />
-      </div>
-      <div className="flex flex-wrap gap-3">
-        <Stat
-          icon={Flame}
-          delay={0}
-          accent={m.streak > 0 ? "bg-warning/15 text-warning-foreground" : "text-muted-foreground"}
-          value={
-            <motion.span
-              key={m.streak}
-              initial={{ scale: 1.3 }}
-              animate={{ scale: 1 }}
-              className="inline-block"
-            >
-              {m.streak}
-            </motion.span>
-          }
-          label="day streak"
-        />
-        <Stat
-          icon={CalendarCheck}
-          delay={0.05}
-          accent="bg-primary/10 text-primary"
-          value={m.thisWeek}
-          label={
-            <>
-              {m.thisWeek === 1 ? "meeting" : "meetings"} this week
-              {m.minutesThisWeek > 0 && <> · {formatMinutes(m.minutesThisWeek)}</>}
-            </>
-          }
-        />
-        {openActions !== null && (
-          <Stat
-            icon={ListTodo}
-            delay={0.1}
-            accent={openActions > 0 ? "bg-success/15 text-success-foreground" : "text-muted-foreground"}
-            value={openActions}
-            label={openActions === 0 ? "action items · all clear" : `open action ${openActions === 1 ? "item" : "items"}`}
-            onClick={() => navigate("/insights")}
-          />
-        )}
-      </div>
-    </div>
+    <ul className="flex flex-wrap items-center gap-x-4 gap-y-1">
+      {stats.map(({ key, icon: Icon, value, label, title, accent, onClick }) => (
+        <li key={key}>
+          <button
+            type="button"
+            onClick={onClick}
+            disabled={!onClick}
+            title={title}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-md text-xs text-muted-foreground",
+              onClick ? "hover:text-foreground" : "cursor-default",
+            )}
+          >
+            <Icon className={cn("h-3.5 w-3.5 shrink-0", accent)} />
+            <span className="font-semibold tabular-nums text-foreground">{value}</span>
+            <span className="truncate">{label}</span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }

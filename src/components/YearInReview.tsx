@@ -240,7 +240,7 @@ export function YearInReview({ meetings }: { meetings: Meeting[] }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
+        className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
       >
         <Sparkles className="h-3.5 w-3.5 transition-transform group-hover:rotate-12" />
         Your {year} in meetings
