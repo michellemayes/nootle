@@ -3254,7 +3254,6 @@ dependencies = [
  "half",
  "hound",
  "image",
- "log",
  "ndarray 0.16.1",
  "objc2",
  "ort",
