@@ -5,8 +5,8 @@
       "id": "workflow-shortcuts",
       "date": "2026-12-14",
       "title": "Run workflows from the meeting",
-      "body": "A meeting's Workflows tab now lists your workflows as one-click shortcuts, with this meeting's run history right below.",
-      "prs": []
+      "body": "A meeting's Workflows tab now lists your workflows with a Run button and when each last ran, with this meeting's run history below.",
+      "prs": [329]
     },
     {
       "id": "linear-team",
