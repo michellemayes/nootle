@@ -365,23 +365,19 @@ fn query_chunks(
     sql: &str,
     params: &[Box<dyn rusqlite::types::ToSql>],
 ) -> Result<Vec<ChunkSearchResult>> {
-    let mut stmt = conn.prepare(sql)?;
     let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let results = stmt
-        .query_map(param_refs.as_slice(), |row| {
-            Ok(ChunkSearchResult {
-                chunk_id: row.get(0)?,
-                meeting_id: row.get(1)?,
-                meeting_title: row.get(2)?,
-                chunk_text: row.get(3)?,
-                start_ms: row.get(4)?,
-                end_ms: row.get(5)?,
-                speaker_labels: row.get(6)?,
-                distance: row.get(7)?,
-            })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(results)
+    query_vec(conn, sql, param_refs.as_slice(), |row| {
+        Ok(ChunkSearchResult {
+            chunk_id: row.get(0)?,
+            meeting_id: row.get(1)?,
+            meeting_title: row.get(2)?,
+            chunk_text: row.get(3)?,
+            start_ms: row.get(4)?,
+            end_ms: row.get(5)?,
+            speaker_labels: row.get(6)?,
+            distance: row.get(7)?,
+        })
+    })
 }
 
 /// An FTS5 query matching any word of a natural-language question. Each word
@@ -593,25 +589,21 @@ fn query_knowledge_hits(
     sql: &str,
     params: &[Box<dyn rusqlite::types::ToSql>],
 ) -> Result<Vec<KnowledgeHit>> {
-    let mut stmt = conn.prepare(sql)?;
     let param_refs: Vec<&dyn rusqlite::types::ToSql> = params.iter().map(|p| p.as_ref()).collect();
-    let hits = stmt
-        .query_map(param_refs.as_slice(), |row| {
-            Ok(KnowledgeHit {
-                chunk_id: row.get(0)?,
-                document_id: row.get(1)?,
-                document_title: row.get(2)?,
-                document_kind: row.get(3)?,
-                location: row.get(4)?,
-                locator: row.get(5)?,
-                text: row.get(6)?,
-                source_name: row.get(7)?,
-                tags: parse_tags(&row.get::<_, String>(8)?),
-                distance: row.get(9)?,
-            })
-        })?
-        .collect::<std::result::Result<Vec<_>, _>>()?;
-    Ok(hits)
+    query_vec(conn, sql, param_refs.as_slice(), |row| {
+        Ok(KnowledgeHit {
+            chunk_id: row.get(0)?,
+            document_id: row.get(1)?,
+            document_title: row.get(2)?,
+            document_kind: row.get(3)?,
+            location: row.get(4)?,
+            locator: row.get(5)?,
+            text: row.get(6)?,
+            source_name: row.get(7)?,
+            tags: parse_tags(&row.get::<_, String>(8)?),
+            distance: row.get(9)?,
+        })
+    })
 }
 
 fn parse_tags(json: &str) -> Vec<String> {
@@ -2347,14 +2339,9 @@ impl Database {
 
         sql.push_str(" ORDER BY start_time DESC");
 
-        let mut stmt = conn.prepare(&sql)?;
         let param_refs: Vec<&dyn rusqlite::types::ToSql> =
             param_values.iter().map(|p| p.as_ref()).collect();
-        let meetings = stmt
-            .query_map(param_refs.as_slice(), meeting_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-
-        Ok(meetings)
+        query_vec(&conn, &sql, param_refs.as_slice(), meeting_from_row)
     }
 
     pub fn update_meeting_status(&self, id: &str, status: &str) -> Result<()> {
@@ -2439,16 +2426,11 @@ impl Database {
     /// Meetings a previous run left recording or transcribing: the app quit
     /// or crashed before their pipeline finished.
     pub fn interrupted_meetings(&self) -> Result<Vec<Meeting>> {
-        let ids: Vec<String> = {
-            let conn = self.lock_conn()?;
-            let mut stmt = conn.prepare(
-                "SELECT id FROM meetings WHERE status IN ('recording', 'transcribing') ORDER BY start_time",
-            )?;
-            let ids = stmt
-                .query_map([], |row| row.get(0))?
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            ids
-        };
+        let ids: Vec<String> = self.query_vec(
+            "SELECT id FROM meetings WHERE status IN ('recording', 'transcribing') ORDER BY start_time",
+            [],
+            |row| row.get(0),
+        )?;
         ids.iter().map(|id| self.get_meeting(id)).collect()
     }
 
@@ -2510,13 +2492,11 @@ impl Database {
         &self,
         meeting_id: &str,
     ) -> Result<Vec<crate::translation::MeetingTranslation>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        let rows = self.query_vec(
             "SELECT data FROM meeting_translations WHERE meeting_id = ?1 ORDER BY language",
+            params![meeting_id],
+            |row| row.get::<_, String>(0),
         )?;
-        let rows = stmt
-            .query_map(params![meeting_id], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
         // A row that no longer parses is skipped rather than failing the meeting.
         Ok(rows
             .iter()
@@ -3279,9 +3259,9 @@ impl Database {
     /// Everyone you've named as a speaker ("You" and "Speaker N" aren't
     /// people), most recently met first.
     pub fn list_people(&self) -> Result<Vec<Person>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT t.speaker_label, COUNT(DISTINCT t.meeting_id), MAX(m.start_time),
+        let people = self.query_vec(
+            &format!(
+                "SELECT t.speaker_label, COUNT(DISTINCT t.meeting_id), MAX(m.start_time),
                     SUM(t.end_ms - t.start_ms), COALESCE(MAX(open.n), 0)
              FROM transcripts t
              JOIN meetings m ON m.id = t.meeting_id
@@ -3293,9 +3273,9 @@ impl Database {
              GROUP BY t.speaker_label
              HAVING {NOT_REMOVED}
              ORDER BY MAX(m.start_time) DESC"
-        ))?;
-        let people = stmt
-            .query_map([], |row| {
+            ),
+            [],
+            |row| {
                 Ok(Person {
                     name: row.get(0)?,
                     meeting_count: row.get(1)?,
@@ -3303,8 +3283,9 @@ impl Database {
                     talk_time_ms: row.get(3)?,
                     open_action_items: row.get(4)?,
                 })
-            })?
-            .collect::<std::result::Result<Vec<Person>, _>>()?;
+            },
+        )?;
+
         Ok(people
             .into_iter()
             .filter(|p| !crate::diarization::is_automatic_label(&p.name))
@@ -3331,13 +3312,11 @@ impl Database {
 
     /// Every name a speaker has been given in any meeting.
     pub fn named_speakers(&self) -> Result<Vec<String>> {
-        let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT DISTINCT speaker_label FROM transcripts t WHERE {NOT_REMOVED}"
-        ))?;
-        let names = stmt
-            .query_map([], |row| row.get::<_, String>(0))?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+        let names = self.query_vec(
+            &format!("SELECT DISTINCT speaker_label FROM transcripts t WHERE {NOT_REMOVED}"),
+            [],
+            |row| row.get::<_, String>(0),
+        )?;
         Ok(names
             .into_iter()
             .filter(|n| !crate::diarization::is_automatic_label(n))
@@ -3709,13 +3688,12 @@ impl Database {
     ) -> Result<()> {
         let mut conn = self.lock_conn()?;
         let tx = conn.transaction()?;
-        let entries = {
-            let mut stmt = tx.prepare(&format!(
-                "SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries"
-            ))?;
-            let rows = stmt.query_map([], dictionary_entry_from_row)?;
-            rows.collect::<std::result::Result<Vec<_>, _>>()?
-        };
+        let entries = query_vec(
+            &tx,
+            &format!("SELECT {DICTIONARY_COLUMNS} FROM dictionary_entries"),
+            [],
+            dictionary_entry_from_row,
+        )?;
         for entry in entries {
             let kept: Vec<&String> = entry
                 .misheard
@@ -4661,13 +4639,9 @@ impl Database {
         }
         sql.push_str(" ORDER BY CASE WHEN a.status = 'open' THEN 0 ELSE 1 END, a.due_date ASC NULLS LAST, i.created_at DESC");
 
-        let mut stmt = conn.prepare(&sql)?;
         let param_refs: Vec<&dyn rusqlite::types::ToSql> =
             param_values.iter().map(|p| p.as_ref()).collect();
-        let rows = stmt
-            .query_map(param_refs.as_slice(), insight_from_row)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+        query_vec(&conn, &sql, param_refs.as_slice(), insight_from_row)
     }
 
     pub fn get_insight_by_action_item(
@@ -4812,9 +4786,8 @@ impl Database {
         param: Option<&str>,
         today: &str,
     ) -> Result<Vec<Commitment>> {
-        let conn = self.lock_conn()?;
         // Meetings since each one, counted once per meeting rather than per row.
-        let mut stmt = conn.prepare(&format!(
+        let sql = format!(
             "WITH since AS (
                  SELECT id, RANK() OVER (ORDER BY start_time DESC) - 1 AS n
                  FROM meetings WHERE status != 'recording'
@@ -4831,7 +4804,7 @@ impl Database {
              LEFT JOIN meetings em ON em.id = e.meeting_id
              WHERE TRIM(COALESCE(a.assignee, '')) != '' AND m.status != 'archived' {filter}
              ORDER BY m.start_time DESC, i.transcript_start_ms ASC NULLS LAST"
-        ))?;
+        );
         let row_to_commitment = |row: &rusqlite::Row| -> rusqlite::Result<Commitment> {
             let status: String = row.get(4)?;
             let due_date: Option<String> = row.get(3)?;
@@ -4866,10 +4839,7 @@ impl Database {
                 evidence,
             })
         };
-        let rows = stmt
-            .query_map(rusqlite::params_from_iter(param), row_to_commitment)?
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        Ok(rows)
+        self.query_vec(&sql, rusqlite::params_from_iter(param), row_to_commitment)
     }
 
     /// Records what `meeting_id` showed about an open commitment: `done`
