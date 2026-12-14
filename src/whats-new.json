@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "linear-team",
+      "date": "2026-12-14",
+      "title": "Choose where Linear issues go",
+      "body": "Pick a default Linear team under Settings > Integrations, or tell Ask Nootle which team to file in. Repeated errors now show once, with a link to the fix.",
+      "to": "/settings?tab=integrations",
+      "prs": []
+    },
+    {
       "id": "compact-home",
       "date": "2026-12-14",
       "title": "A tighter Meetings page",

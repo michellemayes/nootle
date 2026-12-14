@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { ArrowUpRight, CircleAlert, CircleCheck, Send } from "lucide-react";
+import { ArrowUpRight, ChevronRight, CircleAlert, CircleCheck, Send } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/CopyButton";
@@ -49,14 +50,27 @@ export function ChatMessage({ role, content, actions, footer }: ChatMessageProps
   );
 }
 
+/** Identical outcomes as one, with how many times each happened. */
+function grouped(actions: ChatActionOutcome[]) {
+  const groups = new Map<string, { action: ChatActionOutcome; count: number }>();
+  for (const action of actions) {
+    const key = JSON.stringify([action.ok, action.summary, action.url, action.fix]);
+    const group = groups.get(key);
+    if (group) group.count++;
+    else groups.set(key, { action, count: 1 });
+  }
+  return [...groups.values()];
+}
+
 /** What the assistant changed, one line per change, failures included. */
 function ChatActions({ actions, hasContent }: { actions: ChatActionOutcome[]; hasContent: boolean }) {
+  const navigate = useNavigate();
   return (
     <ul
       aria-label="Changes made"
       className={cn("space-y-1 text-xs", hasContent && "mt-2 border-t border-border/60 pt-2")}
     >
-      {actions.map((action, i) => {
+      {grouped(actions).map(({ action, count }, i) => {
         const Icon = action.ok ? CircleCheck : CircleAlert;
         return (
           <li
@@ -66,17 +80,24 @@ function ChatActions({ actions, hasContent }: { actions: ChatActionOutcome[]; ha
             <Icon className={cn("mt-px h-3.5 w-3.5 shrink-0", action.ok && "text-success")} aria-hidden />
             <span>
               <span className="sr-only">{action.ok ? "Done: " : "Failed: "}</span>
-              {action.url ? (
+              {action.url || action.fix ? (
                 <button
                   type="button"
-                  onClick={() => openUrl(action.url!)}
+                  onClick={() => (action.url ? openUrl(action.url) : navigate(action.fix!))}
                   className="text-left underline-offset-2 hover:text-foreground hover:underline"
                 >
                   {action.summary}
-                  <ArrowUpRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
+                  {action.url ? (
+                    <ArrowUpRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
+                  ) : (
+                    <ChevronRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
+                  )}
                 </button>
               ) : (
                 action.summary
+              )}
+              {count > 1 && (
+                <span className="ml-1.5 rounded-sm bg-current/10 px-1 font-medium tabular-nums">×{count}</span>
               )}
             </span>
           </li>
