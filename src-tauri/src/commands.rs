@@ -2170,14 +2170,20 @@ pub async fn chat_with_meeting(
     app: tauri::AppHandle,
     db: State<'_, DbState>,
     llm: State<'_, LlmState>,
+    runs: State<'_, crate::chat_stop::ChatRuns>,
     meeting_id: String,
     message: String,
     provider: String,
     model: String,
+    run_id: Option<String>,
 ) -> Result<crate::meeting_chat::MeetingChatReply> {
     let llm = llm.read().await;
-    let reply =
-        crate::meeting_chat::chat(&db, &llm, &meeting_id, &message, &provider, &model).await?;
+    let reply = runs
+        .run(
+            run_id,
+            crate::meeting_chat::chat(&db, &llm, &meeting_id, &message, &provider, &model),
+        )
+        .await?;
     for event in &reply.events {
         if *event == crate::meeting_chat::MEETING_UPDATED {
             emit_meeting_updated(&db, &app, &meeting_id);
@@ -2186,6 +2192,12 @@ pub async fn chat_with_meeting(
         }
     }
     Ok(reply)
+}
+
+/// Stops the answer sent with `run_id`, if the model is still writing it.
+#[tauri::command]
+pub fn stop_chat(runs: State<'_, crate::chat_stop::ChatRuns>, run_id: String) {
+    runs.stop(&run_id);
 }
 
 #[tauri::command(async)]
@@ -2967,6 +2979,7 @@ pub async fn send_chat_message(
     db: State<'_, DbState>,
     llm: State<'_, LlmState>,
     embedding_state: State<'_, EmbeddingState>,
+    runs: State<'_, crate::chat_stop::ChatRuns>,
     conversation_id: String,
     message: String,
     provider: String,
@@ -2976,6 +2989,7 @@ pub async fn send_chat_message(
     date_to: Option<String>,
     scope: Option<crate::ops::AskScope>,
     tags: Option<Vec<String>>,
+    run_id: Option<String>,
 ) -> Result<serde_json::Value> {
     let query_embedding = {
         let mut engine = lock_embedding_engine(&embedding_state).await?;
@@ -2989,7 +3003,7 @@ pub async fn send_chat_message(
         tags: tags.unwrap_or_default(),
     };
     let llm = llm.read().await;
-    Ok(crate::ops::send_chat_message(
+    let answer = crate::ops::send_chat_message(
         &db,
         &llm,
         &query_embedding,
@@ -2999,8 +3013,8 @@ pub async fn send_chat_message(
         &model,
         &filters,
         true,
-    )
-    .await?)
+    );
+    Ok(runs.run(run_id, answer).await?)
 }
 
 #[tauri::command(async)]

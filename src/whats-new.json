@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "chat-queue",
+      "date": "2026-12-14",
+      "title": "Keep typing while Ask Nootle answers",
+      "body": "Send follow-ups while an answer is being written. They wait in line and go out in order, and you can edit or remove them first. Stop an answer with the stop button or Esc.",
+      "prs": []
+    },
+    {
       "id": "linear-team",
       "date": "2026-12-14",
       "title": "Choose where Linear issues go",

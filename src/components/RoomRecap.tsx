@@ -120,7 +120,7 @@ export function RoomRecap({
         provider: selectedProvider,
         model: selectedModel,
       });
-      setQuestion("");
+      setQuestion((current) => (current.trim() === q ? "" : current));
       setAnswer(result);
       setAnswerVersion((v) => v + 1);
     } catch (err) {
@@ -277,7 +277,8 @@ export function RoomRecap({
               onChange={setQuestion}
               onSend={ask}
               placeholder="What did we decide about the launch date?"
-              disabled={asking || !hasModel}
+              busy={asking}
+              disabled={!hasModel}
               // Clear of the floating Ask Nootle bubble.
               className="pr-14"
             />

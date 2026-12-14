@@ -1,17 +1,18 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { ChatComposer, ChatMessage, ChatThinking } from "@/components/ChatMessage";
+import { ChatComposer, ChatMessage, ChatThinking, NewChatButton, QueuedMessages } from "@/components/ChatMessage";
 import { SuggestedPrompts, MEETING_PROMPTS } from "@/components/SuggestedPrompts";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { PaneFooter } from "@/components/ui/pane-footer";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { useChat } from "@/hooks/useChat";
+import { useChatComposer } from "@/hooks/useChatComposer";
 import { toast } from "@/components/Toaster";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useRecipes } from "@/hooks/useRecipes";
-import { SquarePen, X, Zap } from "lucide-react";
+import { X, Zap } from "lucide-react";
 import { SectionHeading } from "@/components/SectionHeading";
 
 interface ChatPanelProps {
@@ -21,11 +22,10 @@ interface ChatPanelProps {
 }
 
 export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
-  const { messages, loading, error, sendMessage, addMessages, clearMessages } =
+  const { messages, loading, error, sendMessage, stop, addMessages, clearMessages } =
     useChat(meetingId);
   const { selectedProvider, selectedModel } = useGlobalLLMSelection();
   const { recipes, runRecipe } = useRecipes();
-  const [input, setInput] = useState("");
   const [recipeLoading, setRecipeLoading] = useState(false);
   const [showSlashMenu, setShowSlashMenu] = useState(false);
   const [selectedSlashIndex, setSelectedSlashIndex] = useState(0);
@@ -34,12 +34,37 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
 
   const [width, setWidth] = useState(320);
 
+  const askRecipe = async (recipeId: string, command: string) => {
+    if (!selectedProvider || !selectedModel) return;
+    setRecipeLoading(true);
+    addMessages([{ role: "user", content: command }]);
+    try {
+      const result = await runRecipe(meetingId, recipeId, selectedProvider, selectedModel);
+      addMessages([{ role: "assistant", content: result }]);
+    } catch (err) {
+      addMessages([{ role: "assistant", content: `Couldn't run ${command}: ${String(err)}` }]);
+    } finally {
+      setRecipeLoading(false);
+    }
+  };
+
+  const composer = useChatComposer({
+    send: async (text) => {
+      if (!selectedProvider || !selectedModel) return;
+      const recipe = recipes.find((r) => text.trim() === `/${r.slash_command}`);
+      if (recipe) return askRecipe(recipe.id, text.trim());
+      return sendMessage(text, selectedProvider, selectedModel);
+    },
+    stop,
+    scope: meetingId,
+  });
+  const { input, setInput } = composer;
 
   // Reset transient chat UI state when switching to a different meeting.
   useEffect(() => {
     setInput("");
     setShowSlashMenu(false);
-  }, [meetingId]);
+  }, [meetingId, setInput]);
 
   const filteredRecipes = useMemo(() => {
     if (!input.startsWith("/")) return [];
@@ -61,34 +86,10 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
 
   const { sentinelRef } = useStickToBottom(scrollRef, messages.length);
 
-  const handleRunRecipe = async (recipeId: string, recipeName: string) => {
-    if (!selectedProvider || !selectedModel) return;
+  const handleRunRecipe = (slashCommand: string) => {
     setShowSlashMenu(false);
     setInput("");
-    setRecipeLoading(true);
-
-    const command = `/${recipes.find((r) => r.id === recipeId)?.slash_command ?? recipeName}`;
-    addMessages([{ role: "user", content: command }]);
-
-    try {
-      const result = await runRecipe(
-        meetingId,
-        recipeId,
-        selectedProvider,
-        selectedModel,
-      );
-      addMessages([{ role: "assistant", content: result }]);
-    } catch (err) {
-      addMessages([{ role: "assistant", content: `Couldn't run ${command}: ${String(err)}` }]);
-    } finally {
-      setRecipeLoading(false);
-    }
-  };
-
-  const handleSend = async (msg = input) => {
-    if (!msg.trim() || !selectedProvider || !selectedModel) return;
-    setInput("");
-    await sendMessage(msg, selectedProvider, selectedModel);
+    composer.submit(`/${slashCommand}`);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
@@ -111,7 +112,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
         e.preventDefault();
         const recipe = filteredRecipes[selectedSlashIndex];
         if (recipe) {
-          handleRunRecipe(recipe.id, recipe.name);
+          handleRunRecipe(recipe.slash_command);
         }
         return;
       }
@@ -131,7 +132,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
     } else {
       if (e.key === "Enter" && !e.shiftKey) {
         e.preventDefault();
-        handleSend();
+        composer.submit();
       }
     }
   };
@@ -139,6 +140,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
   const handleClear = async () => {
     try {
       const undo = await clearMessages();
+      composer.clearQueue();
       toast("Conversation cleared", { action: { label: "Undo", onClick: () => void undo() } });
     } catch (err) {
       toast(`Couldn't clear the conversation: ${String(err)}`);
@@ -146,7 +148,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
   };
 
 
-  const isLoading = loading || recipeLoading;
+  const isLoading = composer.busy;
 
   // The floating chat button sits over this panel's messages and input.
 
@@ -169,18 +171,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
           <div className="flex items-center justify-between px-4 py-3 border-b">
             <SectionHeading>Ask Nootle</SectionHeading>
             <div className="flex items-center gap-0.5">
-              {messages.length > 0 && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={handleClear}
-                  disabled={isLoading}
-                  aria-label="New conversation"
-                  title="New conversation"
-                >
-                  <SquarePen className="h-4 w-4" />
-                </Button>
-              )}
+              {messages.length > 0 && <NewChatButton onClick={handleClear} disabled={isLoading} />}
               <Button variant="ghost" size="icon-sm" onClick={onClose} aria-label="Close chat">
                 <X className="h-4 w-4" />
               </Button>
@@ -193,14 +184,14 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
                 <SuggestedPrompts
                   intro="Ask anything about this meeting, ask me to change it (add to your notes, tag it, add action items), or type / for a slash command."
                   prompts={MEETING_PROMPTS}
-                  onPick={(prompt) => handleSend(prompt)}
+                  onPick={(prompt) => composer.submit(prompt)}
                   disabled={!selectedProvider || !selectedModel || isLoading}
                 />
               )}
               {messages.map((msg, i) => (
                 <ChatMessage key={i} role={msg.role} content={msg.content} actions={msg.actions} />
               ))}
-              {isLoading && <ChatThinking />}
+              {(loading || recipeLoading) && <ChatThinking />}
               {error && (
                 <p className="text-xs text-destructive text-center">{error}</p>
               )}
@@ -208,6 +199,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
             </div>
           </ScrollArea>
 
+          <QueuedMessages composer={composer} className="border-t px-3 py-2" />
           <PaneFooter>
             <AnimatePresence>
               {showSlashMenu && (
@@ -225,7 +217,7 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
                         i === selectedSlashIndex ? "bg-accent" : ""
                       }`}
                       onMouseEnter={() => setSelectedSlashIndex(i)}
-                      onClick={() => handleRunRecipe(recipe.id, recipe.name)}
+                      onClick={() => handleRunRecipe(recipe.slash_command)}
                     >
                       <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                       <div className="min-w-0 flex-1">
@@ -249,13 +241,11 @@ export function ChatPanel({ meetingId, open, onClose }: ChatPanelProps) {
 
             <ChatComposer
               className="flex-1"
+              composer={composer}
+              showQueue={false}
               inputRef={inputRef}
               placeholder="Ask about this meeting…"
-              value={input}
-              onChange={setInput}
-              onSend={() => handleSend()}
               onKeyDown={handleKeyDown}
-              disabled={isLoading}
             />
           </PaneFooter>
         </div>
