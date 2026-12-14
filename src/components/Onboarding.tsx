@@ -322,10 +322,7 @@ function PermissionsStep({ onNext }: { onNext: () => void }) {
 function ModelsStep({ onNext }: { onNext: () => void }) {
   const { registry, diskStatus, progress, downloadModel, cancelDownload } = useModelDownload();
 
-  // Track selected variant per model (default to "int8" for models that have it)
-  const [selectedVariants, setSelectedVariants] = useState<
-    Record<string, string>
-  >({});
+  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [modelErrors, setModelErrors] = useState<Record<string, string>>({});
 
@@ -345,33 +342,24 @@ function ModelsStep({ onNext }: { onNext: () => void }) {
 
   const variantSelections = useMemo(() => {
     const selections: Record<string, string> = {};
+    // Until one is picked, "int8" where a model has it, otherwise its first variant.
     for (const model of registry) {
-      if (selectedVariants[model.id]) {
-        selections[model.id] = selectedVariants[model.id];
-      } else if (model.variants.length === 1) {
-        selections[model.id] = model.variants[0].id;
-      } else {
-        // Default to "int8" if available, otherwise first variant
-        const int8 = model.variants.find((v) => v.id === "int8");
-        selections[model.id] = int8 ? "int8" : model.variants[0].id;
-      }
+      selections[model.id] =
+        selectedVariants[model.id] ||
+        (model.variants.some((v) => v.id === "int8") ? "int8" : model.variants[0].id);
     }
     return selections;
   }, [registry, selectedVariants]);
 
-  const allDownloaded = registry.length > 0 && registry.every((model) => {
-    const status = diskStatus.find((d) => d.model_id === model.id);
-    return status?.downloaded;
-  });
-
-  const isDownloading = progress !== null && typeof progress.state === "string" && (progress.state === "downloading" || progress.state === "verifying");
+  const getModelStatus = (model: ModelDefinition) => diskStatus.find((d) => d.model_id === model.id);
+  const allDownloaded = registry.length > 0 && registry.every((model) => getModelStatus(model)?.downloaded);
+  const isDownloading = progress?.state === "downloading" || progress?.state === "verifying";
 
   const handleDownloadAll = async () => {
     setDownloadingAll(true);
     setModelErrors({});
     for (const model of registry) {
-      const status = diskStatus.find((d) => d.model_id === model.id);
-      if (status?.downloaded) continue;
+      if (getModelStatus(model)?.downloaded) continue;
       const variantId = variantSelections[model.id];
       if (!variantId) continue;
       try {
@@ -382,10 +370,6 @@ function ModelsStep({ onNext }: { onNext: () => void }) {
       }
     }
     setDownloadingAll(false);
-  };
-
-  const getModelStatus = (model: ModelDefinition) => {
-    return diskStatus.find((d) => d.model_id === model.id);
   };
 
   return (
@@ -478,11 +462,8 @@ function ModelsStep({ onNext }: { onNext: () => void }) {
             // Downloads carry on in the background; no need to wait here.
             <Button onClick={onNext}>Continue while downloading</Button>
           ) : (
-            <Button
-              onClick={handleDownloadAll}
-              disabled={isDownloading || downloadingAll || registry.length === 0}
-            >
-              {isDownloading ? "Downloading…" : "Download all"}
+            <Button onClick={handleDownloadAll} disabled={registry.length === 0}>
+              Download all
             </Button>
           )}
         </div>
