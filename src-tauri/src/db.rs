@@ -156,6 +156,21 @@ pub struct Label {
     pub created_at: String,
 }
 
+fn label_from_row(row: &rusqlite::Row) -> rusqlite::Result<Label> {
+    Ok(Label {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        color: row.get(2)?,
+        icon: row.get(3)?,
+        created_at: row.get(4)?,
+    })
+}
+
+/// A `(meeting_id, label)` pair: the label's columns, then the meeting's id.
+fn meeting_label_from_row(row: &rusqlite::Row) -> rusqlite::Result<(String, Label)> {
+    Ok((row.get(5)?, label_from_row(row)?))
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Template {
     pub id: String,
@@ -171,6 +186,22 @@ pub struct Template {
     /// A built-in template's stable key, e.g. `follow-up-email`.
     #[serde(default)]
     pub slug: Option<String>,
+}
+
+fn template_from_row(row: &rusqlite::Row) -> rusqlite::Result<Template> {
+    Ok(Template {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        sections: row.get(3)?,
+        auto_apply_rules: row.get(4)?,
+        prompt: row.get(5)?,
+        is_builtin: row.get::<_, i32>(6)? != 0,
+        is_favorite: row.get::<_, i32>(7)? != 0,
+        is_auto_run: row.get::<_, i32>(8)? != 0,
+        created_at: row.get(9)?,
+        slug: row.get(10)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -206,6 +237,18 @@ pub struct Summary {
     pub model: String,
     pub content: String,
     pub created_at: String,
+}
+
+fn summary_from_row(row: &rusqlite::Row) -> rusqlite::Result<Summary> {
+    Ok(Summary {
+        id: row.get(0)?,
+        meeting_id: row.get(1)?,
+        template_id: row.get(2)?,
+        provider: row.get(3)?,
+        model: row.get(4)?,
+        content: row.get(5)?,
+        created_at: row.get(6)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -611,6 +654,21 @@ pub struct InsightType {
     pub created_at: String,
 }
 
+fn insight_type_from_row(row: &rusqlite::Row) -> rusqlite::Result<InsightType> {
+    Ok(InsightType {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        slug: row.get(2)?,
+        description: row.get(3)?,
+        extraction_prompt: row.get(4)?,
+        icon: row.get(5)?,
+        has_action_fields: row.get::<_, i32>(6)? != 0,
+        is_builtin: row.get::<_, i32>(7)? != 0,
+        sort_order: row.get(8)?,
+        created_at: row.get(9)?,
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Insight {
     pub id: String,
@@ -756,6 +814,15 @@ pub struct ChatConversation {
     pub title: String,
     pub created_at: String,
     pub updated_at: String,
+}
+
+fn chat_conversation_from_row(row: &rusqlite::Row) -> rusqlite::Result<ChatConversation> {
+    Ok(ChatConversation {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        created_at: row.get(2)?,
+        updated_at: row.get(3)?,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -934,6 +1001,20 @@ pub struct Recipe {
     pub updated_at: String,
 }
 
+fn recipe_from_row(row: &rusqlite::Row) -> rusqlite::Result<Recipe> {
+    Ok(Recipe {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        slash_command: row.get(3)?,
+        prompt_template: row.get(4)?,
+        output_format: row.get(5)?,
+        is_builtin: row.get::<_, i32>(6)? != 0,
+        created_at: row.get(7)?,
+        updated_at: row.get(8)?,
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct NewRecipe {
     pub name: String,
@@ -950,6 +1031,16 @@ pub struct Integration {
     pub name: String,
     pub credentials_json: String,
     pub created_at: String,
+}
+
+fn integration_from_row(row: &rusqlite::Row) -> rusqlite::Result<Integration> {
+    Ok(Integration {
+        id: row.get(0)?,
+        integration_type: row.get(1)?,
+        name: row.get(2)?,
+        credentials_json: row.get(3)?,
+        created_at: row.get(4)?,
+    })
 }
 
 impl Integration {
@@ -973,6 +1064,20 @@ pub struct Workflow {
     pub created_at: String,
 }
 
+fn workflow_from_row(row: &rusqlite::Row) -> rusqlite::Result<Workflow> {
+    Ok(Workflow {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        description: row.get(2)?,
+        icon: row.get(3)?,
+        integration_id: row.get(4)?,
+        action_type: row.get(5)?,
+        config_json: row.get(6)?,
+        is_enabled: row.get::<_, i32>(7)? != 0,
+        created_at: row.get(8)?,
+    })
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorkflowRun {
     pub id: String,
@@ -985,6 +1090,21 @@ pub struct WorkflowRun {
     pub completed_at: Option<String>,
     pub workflow_name: Option<String>,
     pub workflow_icon: Option<String>,
+}
+
+fn workflow_run_from_row(row: &rusqlite::Row) -> rusqlite::Result<WorkflowRun> {
+    Ok(WorkflowRun {
+        id: row.get(0)?,
+        meeting_id: row.get(1)?,
+        workflow_id: row.get(2)?,
+        status: row.get(3)?,
+        result_json: row.get(4)?,
+        error: row.get(5)?,
+        started_at: row.get(6)?,
+        completed_at: row.get(7)?,
+        workflow_name: row.get(8)?,
+        workflow_icon: row.get(9)?,
+    })
 }
 
 /// A meeting's public share link on nootle.ai (see `share.rs`).
@@ -2119,31 +2239,13 @@ impl Database {
 
     pub fn get_meeting(&self, id: &str) -> Result<Meeting> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, title, start_time, end_time, audio_path, status, calendar_event_id, raw_notes, enriched_notes, template_id, created_at, updated_at
              FROM meetings WHERE id = ?1",
-        )?;
-
-        let meeting = stmt
-            .query_row(params![id], |row| {
-                Ok(Meeting {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    start_time: row.get(2)?,
-                    end_time: row.get(3)?,
-                    audio_path: row.get(4)?,
-                    status: row.get(5)?,
-                    calendar_event_id: row.get(6)?,
-                    raw_notes: row.get(7)?,
-                    enriched_notes: row.get(8)?,
-                    template_id: row.get(9)?,
-                    created_at: row.get(10)?,
-                    updated_at: row.get(11)?,
-                })
-            })
-            .or_not_found(|| format!("Meeting not found: {}", id))?;
-
-        Ok(meeting)
+            params![id],
+            meeting_from_row,
+        )
+        .or_not_found(|| format!("Meeting not found: {}", id))
     }
 
     /// Every meeting's id and audio file, archived ones included.
@@ -2223,22 +2325,7 @@ impl Database {
         let param_refs: Vec<&dyn rusqlite::types::ToSql> =
             param_values.iter().map(|p| p.as_ref()).collect();
         let meetings = stmt
-            .query_map(param_refs.as_slice(), |row| {
-                Ok(Meeting {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    start_time: row.get(2)?,
-                    end_time: row.get(3)?,
-                    audio_path: row.get(4)?,
-                    status: row.get(5)?,
-                    calendar_event_id: row.get(6)?,
-                    raw_notes: row.get(7)?,
-                    enriched_notes: row.get(8)?,
-                    template_id: row.get(9)?,
-                    created_at: row.get(10)?,
-                    updated_at: row.get(11)?,
-                })
-            })?
+            .query_map(param_refs.as_slice(), meeting_from_row)?
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         Ok(meetings)
@@ -2585,15 +2672,7 @@ impl Database {
             conn.prepare("SELECT id, name, color, icon, created_at FROM labels ORDER BY name ASC")?;
 
         let labels = stmt
-            .query_map([], |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })?
+            .query_map([], label_from_row)?
             .collect::<std::result::Result<Vec<_>, _>>()?;
 
         Ok(labels)
@@ -2604,15 +2683,7 @@ impl Database {
         conn.query_row(
             "SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1",
             params![id],
-            |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            },
+            label_from_row,
         )
         .or_not_found(|| format!("Label not found: {id}"))
     }
@@ -2633,15 +2704,7 @@ impl Database {
         let mut stmt =
             conn.prepare("SELECT id, name, color, icon, created_at FROM labels WHERE id = ?1")?;
         let label = stmt
-            .query_row(params![id], |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
+            .query_row(params![id], label_from_row)
             .or_not_found(|| format!("Label not found: {}", id))?;
         Ok(label)
     }
@@ -2688,15 +2751,7 @@ impl Database {
              WHERE ml.meeting_id = ?1
              ORDER BY l.name ASC",
             params![meeting_id],
-            |row| {
-                Ok(Label {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    color: row.get(2)?,
-                    icon: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            },
+            label_from_row,
         )
     }
 
@@ -2704,23 +2759,12 @@ impl Database {
         let conn = self.lock_conn()?;
         query_vec(
             &conn,
-            "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
+            "SELECT l.id, l.name, l.color, l.icon, l.created_at, ml.meeting_id
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
              ORDER BY l.name ASC",
             [],
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    Label {
-                        id: row.get(1)?,
-                        name: row.get(2)?,
-                        color: row.get(3)?,
-                        icon: row.get(4)?,
-                        created_at: row.get(5)?,
-                    },
-                ))
-            },
+            meeting_label_from_row,
         )
     }
 
@@ -2734,25 +2778,14 @@ impl Database {
         query_vec(
             &conn,
             &format!(
-                "SELECT ml.meeting_id, l.id, l.name, l.color, l.icon, l.created_at
+                "SELECT l.id, l.name, l.color, l.icon, l.created_at, ml.meeting_id
              FROM meeting_labels ml
              INNER JOIN labels l ON ml.label_id = l.id
              WHERE ml.meeting_id IN ({placeholders})
              ORDER BY l.name ASC"
             ),
             rusqlite::params_from_iter(meeting_ids),
-            |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    Label {
-                        id: row.get(1)?,
-                        name: row.get(2)?,
-                        color: row.get(3)?,
-                        icon: row.get(4)?,
-                        created_at: row.get(5)?,
-                    },
-                ))
-            },
+            meeting_label_from_row,
         )
     }
 
@@ -3034,72 +3067,30 @@ impl Database {
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes ORDER BY is_builtin DESC, name ASC",
             [],
-            |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            },
+            recipe_from_row,
         )
     }
 
     pub fn get_recipe(&self, id: &str) -> Result<Recipe> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE id = ?1",
-        )?;
-
-        let recipe = stmt
-            .query_row(params![id], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })
-            .or_not_found(|| format!("Recipe not found: {}", id))?;
-
-        Ok(recipe)
+            params![id],
+            recipe_from_row,
+        )
+        .or_not_found(|| format!("Recipe not found: {}", id))
     }
 
     pub fn get_recipe_by_command(&self, slash_command: &str) -> Result<Recipe> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE slash_command = ?1",
-        )?;
-
-        let recipe = stmt
-            .query_row(params![slash_command], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })
-            .or_not_found(|| format!("Recipe not found for command: {}", slash_command))?;
-
-        Ok(recipe)
+            params![slash_command],
+            recipe_from_row,
+        )
+        .or_not_found(|| format!("Recipe not found for command: {}", slash_command))
     }
 
     pub fn update_recipe(
@@ -3119,28 +3110,13 @@ impl Database {
             params![name, description, slash_command, prompt_template, output_format, now, id],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, slash_command, prompt_template, output_format, is_builtin, created_at, updated_at
              FROM recipes WHERE id = ?1",
-        )?;
-
-        let recipe = stmt
-            .query_row(params![id], |row| {
-                Ok(Recipe {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    slash_command: row.get(3)?,
-                    prompt_template: row.get(4)?,
-                    output_format: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    created_at: row.get(7)?,
-                    updated_at: row.get(8)?,
-                })
-            })
-            .or_not_found(|| format!("Recipe not found: {}", id))?;
-
-        Ok(recipe)
+            params![id],
+            recipe_from_row,
+        )
+        .or_not_found(|| format!("Recipe not found: {}", id))
     }
 
     pub fn delete_recipe(&self, id: &str) -> Result<()> {
@@ -3865,50 +3841,19 @@ impl Database {
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates ORDER BY is_builtin DESC, created_at DESC",
             [],
-            |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            },
+            template_from_row,
         )
     }
 
     pub fn get_template(&self, id: &str) -> Result<Template> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE id = ?1",
-        )?;
-
-        let template = stmt
-            .query_row(params![id], |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            })
-            .or_not_found(|| format!("Template not found: {}", id))?;
-
-        Ok(template)
+            params![id],
+            template_from_row,
+        )
+        .or_not_found(|| format!("Template not found: {}", id))
     }
 
     pub fn get_auto_run_templates(&self) -> Result<Vec<Template>> {
@@ -3918,21 +3863,7 @@ impl Database {
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE is_auto_run = 1 ORDER BY created_at DESC",
             [],
-            |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            },
+            template_from_row,
         )
     }
 
@@ -3947,21 +3878,7 @@ impl Database {
                  ORDER BY is_builtin DESC, name = 'General' DESC, created_at ASC, rowid ASC
                  LIMIT 1",
                 [],
-                |row| {
-                    Ok(Template {
-                        id: row.get(0)?,
-                        name: row.get(1)?,
-                        description: row.get(2)?,
-                        sections: row.get(3)?,
-                        auto_apply_rules: row.get(4)?,
-                        prompt: row.get(5)?,
-                        is_builtin: row.get::<_, i32>(6)? != 0,
-                        is_favorite: row.get::<_, i32>(7)? != 0,
-                        is_auto_run: row.get::<_, i32>(8)? != 0,
-                        created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                    })
-                },
+                template_from_row,
             )
             .optional()?;
         Ok(template)
@@ -4004,30 +3921,13 @@ impl Database {
             rusqlite::params![params.name, params.description, params.sections, params.auto_apply_rules, params.prompt, is_fav, is_auto, params.id],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, sections, auto_apply_rules, prompt, is_builtin, is_favorite, is_auto_run, created_at, slug
              FROM templates WHERE id = ?1",
-        )?;
-
-        let template = stmt
-            .query_row(rusqlite::params![params.id], |row| {
-                Ok(Template {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    sections: row.get(3)?,
-                    auto_apply_rules: row.get(4)?,
-                    prompt: row.get(5)?,
-                    is_builtin: row.get::<_, i32>(6)? != 0,
-                    is_favorite: row.get::<_, i32>(7)? != 0,
-                    is_auto_run: row.get::<_, i32>(8)? != 0,
-                    created_at: row.get(9)?,
-                    slug: row.get(10)?,
-                })
-            })
-            .or_not_found(|| format!("Template not found: {}", params.id))?;
-
-        Ok(template)
+            rusqlite::params![params.id],
+            template_from_row,
+        )
+        .or_not_found(|| format!("Template not found: {}", params.id))
     }
 
     pub fn create_summary(&self, new: NewSummary) -> Result<Summary> {
@@ -4059,17 +3959,7 @@ impl Database {
             "SELECT id, meeting_id, prompt_id, provider, model, content, created_at
              FROM summaries WHERE meeting_id = ?1 ORDER BY created_at DESC",
             params![meeting_id],
-            |row| {
-                Ok(Summary {
-                    id: row.get(0)?,
-                    meeting_id: row.get(1)?,
-                    template_id: row.get(2)?,
-                    provider: row.get(3)?,
-                    model: row.get(4)?,
-                    content: row.get(5)?,
-                    created_at: row.get(6)?,
-                })
-            },
+            summary_from_row,
         )
     }
 
@@ -4129,18 +4019,8 @@ impl Database {
              FROM summaries WHERE id = ?1",
         )?;
 
-        stmt.query_row(params![id], |row| {
-            Ok(Summary {
-                id: row.get(0)?,
-                meeting_id: row.get(1)?,
-                template_id: row.get(2)?,
-                provider: row.get(3)?,
-                model: row.get(4)?,
-                content: row.get(5)?,
-                created_at: row.get(6)?,
-            })
-        })
-        .or_not_found(|| format!("Summary not found: {}", id))
+        stmt.query_row(params![id], summary_from_row)
+            .or_not_found(|| format!("Summary not found: {}", id))
     }
 
     // --- API Keys (stored in SQLite) ---
@@ -4891,17 +4771,18 @@ impl Database {
         action_item_id: &str,
     ) -> Result<InsightWithActionItem> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(&format!(
-            "SELECT {INSIGHT_COLUMNS}
+        conn.query_row(
+            &format!(
+                "SELECT {INSIGHT_COLUMNS}
              FROM action_items a
              JOIN insights i ON i.id = a.insight_id
              LEFT JOIN meetings m ON m.id = i.meeting_id
              WHERE a.id = ?1"
-        ))?;
-        let row = stmt
-            .query_row(params![action_item_id], insight_from_row)
-            .or_not_found(|| format!("Action item not found: {}", action_item_id))?;
-        Ok(row)
+            ),
+            params![action_item_id],
+            insight_from_row,
+        )
+        .or_not_found(|| format!("Action item not found: {}", action_item_id))
     }
 
     /// Clears insights from the insights feed, or brings them back. Returns how many changed.
@@ -5232,20 +5113,7 @@ impl Database {
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types ORDER BY sort_order ASC, created_at ASC",
             [],
-            |row| {
-                Ok(InsightType {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    slug: row.get(2)?,
-                    description: row.get(3)?,
-                    extraction_prompt: row.get(4)?,
-                    icon: row.get(5)?,
-                    has_action_fields: row.get::<_, i32>(6)? != 0,
-                    is_builtin: row.get::<_, i32>(7)? != 0,
-                    sort_order: row.get(8)?,
-                    created_at: row.get(9)?,
-                })
-            },
+            insight_type_from_row,
         )
     }
 
@@ -5318,20 +5186,7 @@ impl Database {
             "SELECT id, name, slug, description, extraction_prompt, icon, has_action_fields, is_builtin, sort_order, created_at
              FROM insight_types WHERE id = ?1",
         )?;
-        let it = stmt.query_row(params![id], |row| {
-            Ok(InsightType {
-                id: row.get(0)?,
-                name: row.get(1)?,
-                slug: row.get(2)?,
-                description: row.get(3)?,
-                extraction_prompt: row.get(4)?,
-                icon: row.get(5)?,
-                has_action_fields: row.get::<_, i32>(6)? != 0,
-                is_builtin: row.get::<_, i32>(7)? != 0,
-                sort_order: row.get(8)?,
-                created_at: row.get(9)?,
-            })
-        })?;
+        let it = stmt.query_row(params![id], insight_type_from_row)?;
         Ok(it)
     }
 
@@ -5431,14 +5286,7 @@ impl Database {
             &conn,
             "SELECT id, title, created_at, updated_at FROM chat_conversations ORDER BY updated_at DESC",
             [],
-            |row| {
-                Ok(ChatConversation {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    created_at: row.get(2)?,
-                    updated_at: row.get(3)?,
-                })
-            },
+            chat_conversation_from_row,
         )
     }
 
@@ -5447,14 +5295,7 @@ impl Database {
         conn.query_row(
             "SELECT id, title, created_at, updated_at FROM chat_conversations WHERE id = ?1",
             params![id],
-            |row| {
-                Ok(ChatConversation {
-                    id: row.get(0)?,
-                    title: row.get(1)?,
-                    created_at: row.get(2)?,
-                    updated_at: row.get(3)?,
-                })
-            },
+            chat_conversation_from_row,
         )
         .or_not_found(|| format!("Conversation not found: {id}"))
     }
@@ -5710,24 +5551,13 @@ impl Database {
 
     pub fn get_integration(&self, id: &str) -> Result<Integration> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE id = ?1",
-        )?;
-
-        let integration = stmt
-            .query_row(params![id], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
-            .or_not_found(|| format!("Integration not found: {}", id))?;
-
-        Ok(integration)
+            params![id],
+            integration_from_row,
+        )
+        .or_not_found(|| format!("Integration not found: {}", id))
     }
 
     pub fn list_integrations(&self) -> Result<Vec<Integration>> {
@@ -5737,15 +5567,7 @@ impl Database {
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations ORDER BY created_at DESC",
             [],
-            |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            },
+            integration_from_row,
         )
     }
 
@@ -5769,24 +5591,13 @@ impl Database {
             params![name, credentials_json, id],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, integration_type, name, credentials_json, created_at
              FROM integrations WHERE id = ?1",
-        )?;
-
-        let integration = stmt
-            .query_row(params![id], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
-            .or_not_found(|| format!("Integration not found: {}", id))?;
-
-        Ok(integration)
+            params![id],
+            integration_from_row,
+        )
+        .or_not_found(|| format!("Integration not found: {}", id))
     }
 
     pub fn delete_integration(&self, id: &str) -> Result<()> {
@@ -5812,15 +5623,7 @@ impl Database {
         )?;
 
         let integration = stmt
-            .query_row(params![integration_type], |row| {
-                Ok(Integration {
-                    id: row.get(0)?,
-                    integration_type: row.get(1)?,
-                    name: row.get(2)?,
-                    credentials_json: row.get(3)?,
-                    created_at: row.get(4)?,
-                })
-            })
+            .query_row(params![integration_type], integration_from_row)
             .optional()?;
 
         Ok(integration)
@@ -5874,28 +5677,13 @@ impl Database {
 
     pub fn get_workflow(&self, id: &str) -> Result<Workflow> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows WHERE id = ?1",
-        )?;
-
-        let workflow = stmt
-            .query_row(params![id], |row| {
-                Ok(Workflow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    icon: row.get(3)?,
-                    integration_id: row.get(4)?,
-                    action_type: row.get(5)?,
-                    config_json: row.get(6)?,
-                    is_enabled: row.get::<_, i32>(7)? != 0,
-                    created_at: row.get(8)?,
-                })
-            })
-            .or_not_found(|| format!("Workflow not found: {}", id))?;
-
-        Ok(workflow)
+            params![id],
+            workflow_from_row,
+        )
+        .or_not_found(|| format!("Workflow not found: {}", id))
     }
 
     pub fn list_workflows(&self) -> Result<Vec<Workflow>> {
@@ -5905,19 +5693,7 @@ impl Database {
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows ORDER BY created_at DESC",
             [],
-            |row| {
-                Ok(Workflow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    icon: row.get(3)?,
-                    integration_id: row.get(4)?,
-                    action_type: row.get(5)?,
-                    config_json: row.get(6)?,
-                    is_enabled: row.get::<_, i32>(7)? != 0,
-                    created_at: row.get(8)?,
-                })
-            },
+            workflow_from_row,
         )
     }
 
@@ -5948,28 +5724,13 @@ impl Database {
             ],
         )?;
 
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT id, name, description, icon, integration_id, action_type, config_json, is_enabled, created_at
              FROM workflows WHERE id = ?1",
-        )?;
-
-        let workflow = stmt
-            .query_row(params![id], |row| {
-                Ok(Workflow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    description: row.get(2)?,
-                    icon: row.get(3)?,
-                    integration_id: row.get(4)?,
-                    action_type: row.get(5)?,
-                    config_json: row.get(6)?,
-                    is_enabled: row.get::<_, i32>(7)? != 0,
-                    created_at: row.get(8)?,
-                })
-            })
-            .or_not_found(|| format!("Workflow not found: {}", id))?;
-
-        Ok(workflow)
+            params![id],
+            workflow_from_row,
+        )
+        .or_not_found(|| format!("Workflow not found: {}", id))
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<()> {
@@ -6005,31 +5766,15 @@ impl Database {
 
     pub fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
         let conn = self.lock_conn()?;
-        let mut stmt = conn.prepare(
+        conn.query_row(
             "SELECT wr.id, wr.meeting_id, wr.workflow_id, wr.status, wr.result_json, wr.error, wr.started_at, wr.completed_at, w.name, w.icon
              FROM workflow_runs wr
              LEFT JOIN workflows w ON w.id = wr.workflow_id
              WHERE wr.id = ?1",
-        )?;
-
-        let run = stmt
-            .query_row(params![id], |row| {
-                Ok(WorkflowRun {
-                    id: row.get(0)?,
-                    meeting_id: row.get(1)?,
-                    workflow_id: row.get(2)?,
-                    status: row.get(3)?,
-                    result_json: row.get(4)?,
-                    error: row.get(5)?,
-                    started_at: row.get(6)?,
-                    completed_at: row.get(7)?,
-                    workflow_name: row.get(8)?,
-                    workflow_icon: row.get(9)?,
-                })
-            })
-            .or_not_found(|| format!("WorkflowRun not found: {}", id))?;
-
-        Ok(run)
+            params![id],
+            workflow_run_from_row,
+        )
+        .or_not_found(|| format!("WorkflowRun not found: {}", id))
     }
 
     pub fn update_workflow_run_status(
@@ -6064,20 +5809,7 @@ impl Database {
              WHERE wr.meeting_id = ?1
              ORDER BY wr.started_at DESC",
             params![meeting_id],
-            |row| {
-                Ok(WorkflowRun {
-                    id: row.get(0)?,
-                    meeting_id: row.get(1)?,
-                    workflow_id: row.get(2)?,
-                    status: row.get(3)?,
-                    result_json: row.get(4)?,
-                    error: row.get(5)?,
-                    started_at: row.get(6)?,
-                    completed_at: row.get(7)?,
-                    workflow_name: row.get(8)?,
-                    workflow_icon: row.get(9)?,
-                })
-            },
+            workflow_run_from_row,
         )
     }
 }
