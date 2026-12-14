@@ -254,6 +254,37 @@ export function MeetingLibrary() {
     [setArchived, pinnedIds, togglePin],
   );
 
+  const actionsMenu = (meeting: Meeting) => (
+    <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            aria-label="Meeting actions"
+            className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded p-1 hover:bg-accent"
+          >
+            <MoreVertical className="h-4 w-4 text-muted-foreground" />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {renderMenuItems(meeting, dropdownPrimitives)}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
+  const labelEditor = (meeting: Meeting) => (
+    <LabelEditor
+      meetingId={meeting.id}
+      meetingLabels={meetingLabelsMap[meeting.id] ?? []}
+      allLabels={labels}
+      onAddLabel={addMeetingLabel}
+      onRemoveLabel={removeMeetingLabel}
+      onCreateLabel={(name, color) => createLabel(name, color, null)}
+      onUpdateLabel={updateLabel}
+      onDeleteLabel={handleDeleteLabel}
+    />
+  );
+
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
       <PageHeader
@@ -427,21 +458,7 @@ export function MeetingLibrary() {
                               {statusLabel(meeting.status)}
                             </Badge>
                           )}
-                          <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-                            <DropdownMenu>
-                              <DropdownMenuTrigger asChild>
-                                <button
-                                  aria-label="Meeting actions"
-                                  className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded p-1 hover:bg-accent"
-                                >
-                                  <MoreVertical className="h-4 w-4 text-muted-foreground" />
-                                </button>
-                              </DropdownMenuTrigger>
-                              <DropdownMenuContent align="end">
-                                {renderMenuItems(meeting, dropdownPrimitives)}
-                              </DropdownMenuContent>
-                            </DropdownMenu>
-                          </div>
+                          {actionsMenu(meeting)}
                         </div>
                       </div>
                       <div className="flex items-center gap-3 text-xs text-muted-foreground">
@@ -455,16 +472,7 @@ export function MeetingLibrary() {
                         </span>
                       </div>
                       <div onClick={(e) => e.stopPropagation()}>
-                        <LabelEditor
-                          meetingId={meeting.id}
-                          meetingLabels={meetingLabelsMap[meeting.id] ?? []}
-                          allLabels={labels}
-                          onAddLabel={addMeetingLabel}
-                          onRemoveLabel={removeMeetingLabel}
-                          onCreateLabel={(name, color) => createLabel(name, color, null)}
-                          onUpdateLabel={updateLabel}
-                          onDeleteLabel={handleDeleteLabel}
-                        />
+                        {labelEditor(meeting)}
                       </div>
                     </CardContent>
                   </Card>
@@ -489,16 +497,7 @@ export function MeetingLibrary() {
                     {meeting.title}
                   </h3>
                   <div onClick={(e) => e.stopPropagation()} className="shrink-0">
-                    <LabelEditor
-                      meetingId={meeting.id}
-                      meetingLabels={meetingLabelsMap[meeting.id] ?? []}
-                      allLabels={labels}
-                      onAddLabel={addMeetingLabel}
-                      onRemoveLabel={removeMeetingLabel}
-                      onCreateLabel={(name, color) => createLabel(name, color, null)}
-                      onUpdateLabel={updateLabel}
-                      onDeleteLabel={handleDeleteLabel}
-                    />
+                    {labelEditor(meeting)}
                   </div>
                   <span className="text-xs text-muted-foreground whitespace-nowrap">
                     {relativeWhen(meeting.start_time)}
@@ -511,21 +510,7 @@ export function MeetingLibrary() {
                       {statusLabel(meeting.status)}
                     </Badge>
                   )}
-                  <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <button
-                          aria-label="Meeting actions"
-                          className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded p-1 hover:bg-accent"
-                        >
-                          <MoreVertical className="h-4 w-4 text-muted-foreground" />
-                        </button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        {renderMenuItems(meeting, dropdownPrimitives)}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
+                  {actionsMenu(meeting)}
                 </div>
               </ContextMenuTrigger>
               <ContextMenuContent>
