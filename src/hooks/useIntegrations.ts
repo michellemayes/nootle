@@ -50,19 +50,6 @@ export function useIntegrations() {
     [refresh],
   );
 
-  const updateIntegration = useCallback(
-    async (id: string, name: string, credentialsJson: string) => {
-      const result = await invoke<Integration>("update_integration", {
-        id,
-        name,
-        credentialsJson,
-      });
-      await refresh();
-      return result;
-    },
-    [refresh],
-  );
-
   const deleteIntegration = useCallback(
     async (id: string) => {
       await invoke("delete_integration", { id });
@@ -74,13 +61,11 @@ export function useIntegrations() {
   return {
     integrations,
     loading,
-    refresh,
     signIn,
     cancelSignIn,
     githubCliAvailable,
     connectGithubCli,
     createIntegration,
-    updateIntegration,
     deleteIntegration,
   };
 }

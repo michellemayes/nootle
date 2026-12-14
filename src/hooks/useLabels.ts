@@ -90,8 +90,6 @@ export function useLabels() {
   return {
     labels,
     meetingLabelsMap,
-    refresh,
-    refreshMeetingLabels,
     createLabel,
     updateLabel,
     deleteLabel,

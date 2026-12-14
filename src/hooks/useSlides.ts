@@ -40,5 +40,5 @@ export function useSlides(meetingId: string) {
     [meetingId],
   );
 
-  return { slides, refresh, generateRecap };
+  return { slides, generateRecap };
 }

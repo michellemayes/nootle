@@ -35,5 +35,5 @@ export function useLLM() {
     return () => window.removeEventListener(PROVIDERS_CHANGED, refresh);
   }, [refresh]);
 
-  return { models, providers, loading, refresh };
+  return { models, providers, loading };
 }

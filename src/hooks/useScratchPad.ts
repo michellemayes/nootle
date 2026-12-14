@@ -6,27 +6,13 @@ import { unlistenAll } from "@/lib/events";
 
 export function useScratchPad(meetingId: string | null) {
   const [notes, setNotes] = useState<ScratchNote[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!meetingId) {
       setNotes([]);
-      setLoading(false);
       return;
     }
-    try {
-      setLoading(true);
-      setError(null);
-      const result = await invoke<ScratchNote[]>("get_scratch_notes", {
-        meetingId,
-      });
-      setNotes(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<ScratchNote[]>("get_scratch_notes", { meetingId }).then(setNotes, () => {});
   }, [meetingId]);
 
   useEffect(() => {
@@ -61,5 +47,5 @@ export function useScratchPad(meetingId: string | null) {
     [refresh],
   );
 
-  return { notes, loading, error, addNote, deleteNote, refresh };
+  return { notes, addNote, deleteNote };
 }

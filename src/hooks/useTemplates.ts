@@ -43,5 +43,5 @@ export function useTemplates() {
     [refresh],
   );
 
-  return { templates, loading, refresh, createTemplate, updateTemplate, deleteTemplate };
+  return { templates, loading, createTemplate, updateTemplate, deleteTemplate };
 }

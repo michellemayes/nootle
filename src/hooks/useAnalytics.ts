@@ -99,7 +99,6 @@ export function useAnalytics(meetingId: string) {
     sentimentRunning: data.sentiment_running,
     loading,
     error,
-    refresh: fetchAnalytics,
     computeAnalytics,
     computeSentiment,
   };

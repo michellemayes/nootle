@@ -4,7 +4,7 @@ import { useInvokeList } from "@/hooks/useInvokeList";
 import type { ChatConversation, ChatMessageRecord } from "@/types";
 
 export function useChatConversations() {
-  const { items: conversations, loading, refresh } = useInvokeList<ChatConversation>("list_chat_conversations");
+  const { items: conversations, refresh } = useInvokeList<ChatConversation>("list_chat_conversations");
 
   const createConversation = useCallback(async () => {
     const conv = await invoke<ChatConversation>("create_chat_conversation");
@@ -28,7 +28,7 @@ export function useChatConversations() {
     [refresh],
   );
 
-  return { conversations, loading, refresh, createConversation, deleteConversation, updateTitle };
+  return { conversations, refresh, createConversation, deleteConversation, updateTitle };
 }
 
 export function useChatMessages(conversationId: string | null) {

@@ -61,7 +61,6 @@ export function useRecipes() {
   return {
     recipes,
     loading,
-    refresh,
     createRecipe,
     updateRecipe,
     deleteRecipe,

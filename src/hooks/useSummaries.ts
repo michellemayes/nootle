@@ -7,22 +7,15 @@ import { unlistenAll } from "@/lib/events";
 export function useSummaries(meetingId: string) {
   const [summaries, setSummaries] = useState<Summary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   // The backend's summary job for this meeting, including the one it starts
   // when a recording ends, so the page shows it however it was started.
   // `null` until it has loaded.
   const [job, setJob] = useState<Pick<SummaryJob, "running" | "error"> | null>(null);
 
   const refresh = useCallback(async () => {
-    try {
-      setError(null);
-      const result = await invoke<Summary[]>("get_summaries", { meetingId });
-      setSummaries(result);
-    } catch (err) {
-      setError(String(err));
-    } finally {
-      setLoading(false);
-    }
+    await invoke<Summary[]>("get_summaries", { meetingId })
+      .then(setSummaries, () => {})
+      .finally(() => setLoading(false));
   }, [meetingId]);
 
   useEffect(() => {
@@ -84,8 +77,6 @@ export function useSummaries(meetingId: string) {
   return {
     summaries,
     loading: loading || !job,
-    error,
-    refresh,
     generating: job?.running ?? false,
     jobError: job?.error ?? null,
     generateSummary,

@@ -4,7 +4,7 @@ import { useInvokeList } from "@/hooks/useInvokeList";
 import type { InsightType } from "@/types";
 
 export function useInsightTypes() {
-  const { items: types, loading, refresh } = useInvokeList<InsightType>("list_insight_types");
+  const { items: types, refresh } = useInvokeList<InsightType>("list_insight_types");
 
   const createInsightType = useCallback(
     async (
@@ -60,5 +60,5 @@ export function useInsightTypes() {
     [refresh],
   );
 
-  return { types, loading, refresh, createInsightType, updateInsightType, deleteInsightType };
+  return { types, createInsightType, updateInsightType, deleteInsightType };
 }

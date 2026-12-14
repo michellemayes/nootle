@@ -4,7 +4,7 @@ import { useInvokeList } from "@/hooks/useInvokeList";
 import { announceProvidersChanged } from "@/hooks/useLLM";
 
 export function useApiKeys() {
-  const { items: storedProviders, loading, refresh } = useInvokeList<string>("list_stored_providers");
+  const { items: storedProviders, refresh } = useInvokeList<string>("list_stored_providers");
 
   const storeKey = useCallback(
     async (provider: string, key: string) => {
@@ -24,9 +24,5 @@ export function useApiKeys() {
     [refresh],
   );
 
-  const hasKey = useCallback(async (provider: string) => {
-    return invoke<boolean>("has_api_key", { provider });
-  }, []);
-
-  return { storedProviders, loading, refresh, storeKey, deleteKey, hasKey };
+  return { storedProviders, storeKey, deleteKey };
 }

@@ -83,7 +83,6 @@ export function useWorkflows() {
   return {
     workflows,
     loading,
-    refresh,
     createWorkflow,
     updateWorkflow,
     deleteWorkflow,
