@@ -95,8 +95,8 @@ export function GlobalChatPanel() {
     await sendMessage(msg, selectedProvider, selectedModel);
   };
 
-  const currentDateFrom = () => {
-    const preset = DATE_PRESETS[selectedDatePreset];
+  const dateFrom = (presetIdx: number) => {
+    const preset = DATE_PRESETS[presetIdx];
     return preset.days
       ? new Date(Date.now() - preset.days * 86400000).toISOString()
       : null;
@@ -104,16 +104,12 @@ export function GlobalChatPanel() {
 
   const handleDatePresetChange = (idx: number) => {
     setSelectedDatePreset(idx);
-    const preset = DATE_PRESETS[idx];
-    const dateFrom = preset.days
-      ? new Date(Date.now() - preset.days * 86400000).toISOString()
-      : null;
-    setFilters(selectedLabel ? [selectedLabel] : [], dateFrom, null);
+    setFilters(selectedLabel ? [selectedLabel] : [], dateFrom(idx), null);
   };
 
   const handleLabelChange = (labelId: string) => {
     setSelectedLabel(labelId);
-    setFilters(labelId ? [labelId] : [], currentDateFrom(), null);
+    setFilters(labelId ? [labelId] : [], dateFrom(selectedDatePreset), null);
   };
 
   const handleEmbedAll = async () => {

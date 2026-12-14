@@ -15,7 +15,6 @@ export interface CoachMetrics {
   times_interrupted: number;
   questions: number;
   statements: number;
-  filler_count: number;
   fillers_per_minute: number;
   top_fillers: [string, number][];
   longest_monologue_ms: number;

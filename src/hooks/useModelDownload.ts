@@ -3,18 +3,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { unlistenAll } from "@/lib/events";
 
-export interface ModelFile {
-  local_name: string;
-  url: string;
-  size_bytes: number;
-  sha256: string;
-}
-
 export interface ModelVariant {
   id: string;
   name: string;
   label: string;
-  files: ModelFile[];
   total_size_bytes: number;
 }
 
@@ -23,7 +15,6 @@ export interface ModelDefinition {
   name: string;
   description: string;
   category: "Transcription" | "Diarization" | "Embedding";
-  dir_name: string;
   variants: ModelVariant[];
 }
 
@@ -66,8 +57,6 @@ export interface DownloadProgress {
     | { error: { message: string } }
     | "cancelled";
   current_file: string;
-  file_bytes_downloaded: number;
-  file_total_bytes: number;
   overall_percent: number;
 }
 

@@ -8,9 +8,7 @@ interface SpeakerAnalytics {
   meeting_id: string;
   speaker_label: string;
   talk_time_ms: number;
-  turn_count: number;
   interruption_count: number;
-  avg_turn_length_ms: number;
   longest_monologue_ms: number;
 }
 
@@ -20,7 +18,6 @@ interface SentimentSegment {
   start_ms: number;
   end_ms: number;
   sentiment: "positive" | "neutral" | "negative";
-  score: number;
 }
 
 interface MeetingEngagement {
@@ -29,7 +26,6 @@ interface MeetingEngagement {
   engagement_level: "high" | "medium" | "low";
   participation_balance: number;
   question_count: number;
-  back_and_forth_ratio: number;
 }
 
 interface AnalyticsData {
