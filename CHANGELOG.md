@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.77.0] - 2026-12-14
+
+### Features
+
+- **mcp:** Filter meetings by label, including leaving labels out (#334) ([b2560ba](https://github.com/michellemayes/nootle/commit/b2560ba99c2c7d80994e7837b74a2a7f881f3cf1))
+
 ## [0.76.0] - 2026-12-14
 
 ### Build
