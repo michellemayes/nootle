@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { SearchField } from "@/components/SearchField";
 import { Badge } from "@/components/ui/badge";
 import { statusLabel, statusVariant, labelTextColor, isTypingTarget } from "@/lib/utils";
-import { formatMinutes, groupByDay, relativeWhen } from "@/lib/momentum";
+import { formatMinutes, groupByDay, dayParts, relativeWhen, sameDay, timeOfDay } from "@/lib/momentum";
 import { HomeHeader } from "@/components/HomeHeader";
 import { DailyDigest } from "@/components/DailyDigest";
 import { invoke } from "@tauri-apps/api/core";
@@ -482,21 +482,26 @@ export function MeetingLibrary() {
         </div>
       ) : (
         <div className="flex flex-col divide-y rounded-md border">
-          {group.meetings.map((meeting) => (
+          {group.meetings.map((meeting, i) => (
             <ContextMenu key={meeting.id}>
               <ContextMenuTrigger asChild>
                 <div
                   {...linkProps(meeting)}
                   className="group flex items-center gap-4 px-4 py-3 cursor-pointer transition-colors hover:bg-accent/30 outline-none focus-visible:bg-accent/30 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50"
                 >
+                  <DayGutter
+                    start={meeting.start_time}
+                    show={i === 0 || !sameDay(group.meetings[i - 1].start_time, meeting.start_time)}
+                    month={"pinned" in group}
+                  />
                   <h3 className="flex-1 font-medium truncate">
                     {meeting.title}
                   </h3>
                   <div onClick={(e) => e.stopPropagation()} className="shrink-0">
                     {labelEditor(meeting)}
                   </div>
-                  <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    {relativeWhen(meeting.start_time)}
+                  <span className="min-w-16 text-right text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                    {timeOfDay(meeting.start_time)}
                   </span>
                   <span className="text-xs text-muted-foreground whitespace-nowrap w-12 text-right">
                     {formatDuration(meeting.start_time, meeting.end_time)}
@@ -536,5 +541,25 @@ export function MeetingLibrary() {
         onConfirm={handleDelete}
       />
     </div>
+  );
+}
+
+/**
+ * Calendar-style "THU 10" on the first meeting of each day, blank below it.
+ * `month` swaps the weekday for "DEC" where the section doesn't pin the month.
+ */
+function DayGutter({ start, show, month }: { start: string; show: boolean; month: boolean }) {
+  const parts = dayParts(start);
+  return (
+    <span className="flex w-14 shrink-0 items-baseline gap-1 tabular-nums" aria-hidden={!show}>
+      {show && (
+        <>
+          <span className="w-8 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            {month ? parts.month : parts.weekday}
+          </span>
+          <span className="w-5 text-right font-semibold">{parts.day}</span>
+        </>
+      )}
+    </span>
   );
 }
