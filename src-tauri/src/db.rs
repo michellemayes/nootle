@@ -1174,6 +1174,11 @@ impl Database {
             .map_err(|e| NootleError::Other(format!("Database lock poisoned: {e}")))
     }
 
+    fn exec(&self, sql: &str, params: impl rusqlite::Params) -> Result<()> {
+        self.lock_conn()?.execute(sql, params)?;
+        Ok(())
+    }
+
     pub fn new(path: &str) -> Result<Self> {
         Self::ensure_vec_extension();
         let conn = Connection::open(path)?;
@@ -2377,23 +2382,19 @@ impl Database {
     }
 
     pub fn update_meeting_notes(&self, id: &str, raw_notes: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE meetings SET raw_notes = ?1, updated_at = ?2 WHERE id = ?3",
             params![raw_notes, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn update_meeting_enriched_notes(&self, id: &str, enriched_notes: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE meetings SET enriched_notes = ?1, updated_at = ?2 WHERE id = ?3",
             params![enriched_notes, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn finalize_meeting(
@@ -2622,7 +2623,7 @@ impl Database {
     }
 
     pub fn save_connector_share(&self, share: &ConnectorShare) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "INSERT OR REPLACE INTO connector_shares (meeting_id, share_id, key, token, content_hash)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
@@ -2632,24 +2633,21 @@ impl Database {
                 share.token,
                 share.content_hash
             ],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_connector_share(&self, meeting_id: &str) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "DELETE FROM connector_shares WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_meeting_share(&self, meeting_id: &str) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "DELETE FROM meeting_shares WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn create_label(&self, name: &str, color: &str, icon: Option<&str>) -> Result<Label> {
@@ -2728,21 +2726,17 @@ impl Database {
     }
 
     pub fn add_meeting_label(&self, meeting_id: &str, label_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR IGNORE INTO meeting_labels (meeting_id, label_id) VALUES (?1, ?2)",
             params![meeting_id, label_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn remove_meeting_label(&self, meeting_id: &str, label_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "DELETE FROM meeting_labels WHERE meeting_id = ?1 AND label_id = ?2",
             params![meeting_id, label_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_meeting_labels(&self, meeting_id: &str) -> Result<Vec<Label>> {
@@ -2839,9 +2833,7 @@ impl Database {
     }
 
     pub fn delete_scratch_note(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM scratch_notes WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM scratch_notes WHERE id = ?1", params![id])
     }
 
     pub fn add_meeting_annotation(&self, a: NewMeetingAnnotation) -> Result<MeetingAnnotation> {
@@ -2909,9 +2901,7 @@ impl Database {
     }
 
     pub fn delete_meeting_annotation(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM meeting_annotations WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM meeting_annotations WHERE id = ?1", params![id])
     }
 
     /// Where a meeting's transcript ends, or 0 without one.
@@ -2963,12 +2953,10 @@ impl Database {
 
     /// Saves what was said while a snapshot was on screen.
     pub fn set_snapshot_recap(&self, id: &str, recap: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE snapshots SET recap = ?2 WHERE id = ?1",
             params![id, recap],
-        )?;
-        Ok(())
+        )
     }
 
     /// Removes a snapshot, returning it so its image can be deleted too.
@@ -3124,9 +3112,7 @@ impl Database {
     }
 
     pub fn delete_recipe(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM recipes WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM recipes WHERE id = ?1", params![id])
     }
 
     pub fn create_transcript_segment(
@@ -3352,9 +3338,7 @@ impl Database {
     }
 
     pub fn restore_person(&self, name: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM removed_people WHERE name = ?1", params![name])?;
-        Ok(())
+        self.exec("DELETE FROM removed_people WHERE name = ?1", params![name])
     }
 
     /// Every name a speaker has been given in any meeting.
@@ -3580,8 +3564,7 @@ impl Database {
 
     /// Creates or replaces `name`'s remembered voice.
     pub fn save_voice_profile(&self, name: &str, embedding: &[f32], samples: i64) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO voice_profiles (id, name, embedding, samples, updated_at)
              VALUES (?1, ?2, ?3, ?4, datetime('now'))
              ON CONFLICT(name) DO UPDATE SET embedding = excluded.embedding,
@@ -3592,8 +3575,7 @@ impl Database {
                 f32_slice_to_bytes(embedding),
                 samples
             ],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn list_voice_profiles(&self) -> Result<Vec<VoiceProfile>> {
@@ -3747,9 +3729,7 @@ impl Database {
     }
 
     pub fn delete_dictionary_entry(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM dictionary_entries WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM dictionary_entries WHERE id = ?1", params![id])
     }
 
     /// Records corrections learned from a transcript edit. The latest edit
@@ -4028,13 +4008,11 @@ impl Database {
     // --- API Keys (stored in SQLite) ---
 
     pub fn store_api_key(&self, provider: &str, key: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO api_keys (provider, key_value) VALUES (?1, ?2)
              ON CONFLICT(provider) DO UPDATE SET key_value = excluded.key_value",
             params![provider, key],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_api_key(&self, provider: &str) -> Result<Option<String>> {
@@ -4046,12 +4024,10 @@ impl Database {
     }
 
     pub fn delete_api_key(&self, provider: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "DELETE FROM api_keys WHERE provider = ?1",
             params![provider],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn list_api_key_providers(&self) -> Result<Vec<String>> {
@@ -4075,19 +4051,15 @@ impl Database {
     }
 
     pub fn set_linear_setting(&self, key: &str, value: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO linear_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
             params![key, value],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_linear_setting(&self, key: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM linear_settings WHERE key = ?1", params![key])?;
-        Ok(())
+        self.exec("DELETE FROM linear_settings WHERE key = ?1", params![key])
     }
 
     // --- FTS5 Search ---
@@ -4121,8 +4093,7 @@ impl Database {
     // --- Transcript Chunks & Embeddings ---
 
     pub fn insert_chunk(&self, chunk: &TranscriptChunk) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT INTO transcript_chunks (id, meeting_id, chunk_index, text, start_ms, end_ms, speaker_labels)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
@@ -4134,8 +4105,7 @@ impl Database {
                 chunk.end_ms,
                 chunk.speaker_labels
             ],
-        )?;
-        Ok(())
+        )
     }
 
     /// Writes a meeting's chunks and their embeddings in one transaction, so
@@ -4169,13 +4139,11 @@ impl Database {
     }
 
     pub fn insert_chunk_embedding(&self, chunk_id: &str, embedding: &[f32]) -> Result<()> {
-        let conn = self.lock_conn()?;
         let bytes = f32_slice_to_bytes(embedding);
-        conn.execute(
+        self.exec(
             "INSERT INTO chunk_embeddings (chunk_id, embedding) VALUES (?1, ?2)",
             params![chunk_id, bytes],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn search_similar_chunks(
@@ -4344,15 +4312,13 @@ impl Database {
         status: &str,
         error: Option<&str>,
     ) -> Result<()> {
-        let conn = self.lock_conn()?;
         let finished = (status != "indexing").then(|| chrono::Utc::now().to_rfc3339());
-        conn.execute(
+        self.exec(
             "UPDATE knowledge_sources
              SET status = ?1, error = ?2, last_indexed_at = COALESCE(?3, last_indexed_at)
              WHERE id = ?4",
             params![status, error, finished, id],
-        )?;
-        Ok(())
+        )
     }
 
     /// Deletes a source with its documents, passages and embeddings.
@@ -4473,12 +4439,10 @@ impl Database {
     /// Notes that a document changed on disk without its content changing
     /// (it was touched or copied), so it isn't read again next pass.
     pub fn update_knowledge_document_signature(&self, id: &str, signature: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE knowledge_documents SET signature = ?1 WHERE id = ?2",
             params![signature, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_knowledge_document(&self, id: &str) -> Result<()> {
@@ -4593,8 +4557,7 @@ impl Database {
         meeting_id: &str,
         context: &MeetingCalendarContext,
     ) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO meeting_calendar_context (meeting_id, title, attendees, agenda)
              VALUES (?1, ?2, ?3, ?4)",
             params![
@@ -4603,8 +4566,7 @@ impl Database {
                 serde_json::to_string(&context.attendees)?,
                 context.agenda
             ],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_meeting_calendar_context(
@@ -4818,12 +4780,10 @@ impl Database {
     }
 
     pub fn delete_insights_for_meeting(&self, meeting_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "DELETE FROM insights WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn create_action_item(&self, new: NewActionItem) -> Result<ActionItem> {
@@ -4847,13 +4807,11 @@ impl Database {
     }
 
     pub fn update_action_item_status(&self, id: &str, status: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET status = ?1, updated_at = ?2 WHERE id = ?3",
             params![status, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn update_action_item(
@@ -4862,23 +4820,19 @@ impl Database {
         assignee: Option<&str>,
         due_date: Option<&str>,
     ) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET assignee = ?1, due_date = ?2, updated_at = ?3 WHERE id = ?4",
             params![assignee, due_date, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn set_action_item_linear_ticket(&self, id: &str, linear_ticket_id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET linear_ticket_id = ?1, updated_at = ?2 WHERE id = ?3",
             params![linear_ticket_id, now, id],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Commitments ---
@@ -5023,13 +4977,11 @@ impl Database {
 
     /// Flags an action item as slipped, or clears the flag.
     pub fn set_action_item_slipped(&self, id: &str, slipped: bool) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE action_items SET slipped_at = ?1, updated_at = ?2 WHERE id = ?3",
             params![slipped.then_some(&now), now, id],
-        )?;
-        Ok(())
+        )
     }
 
     /// A meeting's search passages by index, as (text, start, end).
@@ -5098,12 +5050,10 @@ impl Database {
     }
 
     pub fn update_extraction_run_status(&self, id: &str, status: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE extraction_runs SET status = ?1 WHERE id = ?2",
             params![status, id],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Insight Types ---
@@ -5228,18 +5178,14 @@ impl Database {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?1, ?2)",
             params![key, value],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_setting(&self, key: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM app_settings WHERE key = ?1", params![key])?;
-        Ok(())
+        self.exec("DELETE FROM app_settings WHERE key = ?1", params![key])
     }
 
     // --- Meeting Coach ---
@@ -5256,12 +5202,10 @@ impl Database {
     }
 
     pub fn save_coach_tip(&self, meeting_id: &str, tip: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO coach_tips (meeting_id, tip) VALUES (?1, ?2)",
             params![meeting_id, tip],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Chat Conversations ---
@@ -5303,28 +5247,22 @@ impl Database {
     }
 
     pub fn update_chat_conversation_title(&self, id: &str, title: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE chat_conversations SET title = ?1 WHERE id = ?2",
             params![title, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn touch_chat_conversation(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
         let now = chrono::Utc::now().to_rfc3339();
-        conn.execute(
+        self.exec(
             "UPDATE chat_conversations SET updated_at = ?1 WHERE id = ?2",
             params![now, id],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn delete_chat_conversation(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM chat_conversations WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM chat_conversations WHERE id = ?1", params![id])
     }
 
     pub fn create_chat_message(
@@ -5408,11 +5346,10 @@ impl Database {
     }
 
     pub fn clear_meeting_chat(&self, meeting_id: &str) -> Result<()> {
-        self.lock_conn()?.execute(
+        self.exec(
             "DELETE FROM meeting_chat_messages WHERE meeting_id = ?1",
             params![meeting_id],
-        )?;
-        Ok(())
+        )
     }
 
     // --- Meeting Analytics ---
@@ -5500,12 +5437,10 @@ impl Database {
     }
 
     pub fn save_engagement(&self, engagement: &MeetingEngagement) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "INSERT OR REPLACE INTO meeting_engagement (id, meeting_id, engagement_level, participation_balance, question_count, back_and_forth_ratio) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![engagement.id, engagement.meeting_id, engagement.engagement_level, engagement.participation_balance, engagement.question_count, engagement.back_and_forth_ratio],
-        )?;
-        Ok(())
+        )
     }
 
     pub fn get_engagement(&self, meeting_id: &str) -> Result<Option<MeetingEngagement>> {
@@ -5736,9 +5671,7 @@ impl Database {
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<()> {
-        let conn = self.lock_conn()?;
-        conn.execute("DELETE FROM workflows WHERE id = ?1", params![id])?;
-        Ok(())
+        self.exec("DELETE FROM workflows WHERE id = ?1", params![id])
     }
 
     pub fn create_workflow_run(&self, meeting_id: &str, workflow_id: &str) -> Result<WorkflowRun> {
