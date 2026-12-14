@@ -16,14 +16,52 @@ use crate::error::NootleError;
 use crate::llm::LlmRegistry;
 use crate::ops;
 
+/// Label (tag) filters for tools that return meetings.
+#[derive(Debug, Default, serde::Deserialize, schemars::JsonSchema)]
+pub struct LabelArgs {
+    /// Only meetings with any of these labels (IDs or names, see list_labels)
+    #[serde(
+        default,
+        alias = "label_id",
+        alias = "label_ids",
+        deserialize_with = "one_or_many"
+    )]
+    pub labels: Vec<String>,
+    /// Leave out meetings with any of these labels (IDs or names)
+    #[serde(default, deserialize_with = "one_or_many")]
+    pub exclude_labels: Vec<String>,
+}
+
+impl LabelArgs {
+    fn filter(&self, db: &Database) -> crate::error::Result<ops::LabelFilter> {
+        Ok(ops::label_filter(db, &self.labels, &self.exclude_labels)?)
+    }
+}
+
+/// A list, or a lone string as a list of one.
+fn one_or_many<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(serde::Deserialize)]
+    #[serde(untagged)]
+    enum OneOrMany {
+        One(String),
+        Many(Vec<String>),
+    }
+    Ok(
+        match <Option<OneOrMany> as serde::Deserialize>::deserialize(d)? {
+            None => Vec::new(),
+            Some(OneOrMany::One(one)) => vec![one],
+            Some(OneOrMany::Many(many)) => many,
+        },
+    )
+}
+
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct ListMeetingsParams {
     /// Optional search query to filter meetings by title or transcript text
     #[serde(skip_serializing_if = "Option::is_none")]
     pub search: Option<String>,
-    /// Only meetings with this label ID (see list_labels)
-    #[serde(default)]
-    pub label_id: Option<String>,
+    #[serde(flatten)]
+    pub labels: LabelArgs,
     /// Include archived meetings
     #[serde(default)]
     pub include_archived: bool,
@@ -48,6 +86,8 @@ pub struct GetMeetingParams {
 pub struct SearchTranscriptsParams {
     /// Full-text search query to match against transcript segments
     pub query: String,
+    #[serde(flatten)]
+    pub labels: LabelArgs,
     /// From next_offset
     #[serde(default)]
     pub offset: usize,
@@ -480,9 +520,8 @@ pub struct AskMeetingsParams {
     /// Save the question and answer as a new conversation in Nootle's Ask view
     #[serde(default)]
     pub save: bool,
-    /// Only search meetings with any of these label IDs
-    #[serde(default)]
-    pub label_ids: Vec<String>,
+    #[serde(flatten)]
+    pub labels: LabelArgs,
     /// Only meetings starting on or after this date, e.g. "2026-01-01"
     #[serde(default)]
     pub date_from: Option<String>,
@@ -745,7 +784,7 @@ impl NootleMcpServer {
 
     #[tool(
         title = "List meetings",
-        description = "List meetings, newest first, with their label names, optionally filtered by title or transcript text, or by label. Archived meetings are left out unless include_archived.",
+        description = "List meetings, newest first, with their label names, optionally filtered by title or transcript text, or by labels (tags) to keep or leave out. Archived meetings are left out unless include_archived.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_meetings(
@@ -755,11 +794,9 @@ impl NootleMcpServer {
         let db = self.db.clone();
         respond(
             blocking(move || {
-                let meetings = db.list_meetings(
-                    params.search.as_deref(),
-                    params.include_archived,
-                    params.label_id.as_deref(),
-                )?;
+                let labels = params.labels.filter(&db)?;
+                let meetings =
+                    db.list_meetings(params.search.as_deref(), params.include_archived, &labels)?;
                 let total = meetings.len();
                 let meetings: Vec<_> = meetings
                     .into_iter()
@@ -835,11 +872,11 @@ impl NootleMcpServer {
         &self,
         Parameters(params): Parameters<SearchTranscriptsParams>,
     ) -> Result<CallToolResult, McpError> {
-        respond(
-            self.db
-                .search_transcripts(&params.query)
-                .map(|results| page(results, params.offset, PAGE_SIZE)),
-        )
+        respond((|| {
+            let labels = params.labels.filter(&self.db)?;
+            let results = self.db.search_transcripts(&params.query, &labels)?;
+            Ok(page(results, params.offset, PAGE_SIZE))
+        })())
     }
 
     #[tool(
@@ -1830,7 +1867,7 @@ impl NootleMcpServer {
                 })
                 .await?;
                 let filters = ops::AskFilters {
-                    label_ids: p.label_ids,
+                    labels: p.labels.filter(&self.db)?,
                     date_from: p.date_from,
                     date_to: p.date_to,
                     scope: p.scope,
@@ -2181,9 +2218,12 @@ impl ServerHandler for NootleMcpServer {
                 .map_err(|_| McpError::invalid_params("Invalid cursor", None))?,
             None => 0,
         };
-        let meetings = self.db.list_meetings(None, false, None).map_err(|e| {
-            McpError::internal_error(format!("Failed to list meetings: {}", e), None)
-        })?;
+        let meetings = self
+            .db
+            .list_meetings(None, false, &Default::default())
+            .map_err(|e| {
+                McpError::internal_error(format!("Failed to list meetings: {}", e), None)
+            })?;
         let next = offset.saturating_add(PAGE_SIZE);
         let next_cursor = (next < meetings.len()).then(|| next.to_string());
 
@@ -2409,7 +2449,7 @@ mod tests {
 
         let params = ListMeetingsParams {
             search: None,
-            label_id: None,
+            labels: LabelArgs::default(),
             include_archived: false,
             offset: 0,
         };
@@ -2427,6 +2467,7 @@ mod tests {
 
         let params = SearchTranscriptsParams {
             query: "project updates".to_string(),
+            labels: LabelArgs::default(),
             offset: 0,
         };
         let result = server.search_transcripts(Parameters(params));
@@ -2446,7 +2487,9 @@ mod tests {
     }
 
     fn meeting_id(db: &Database) -> String {
-        db.list_meetings(None, true, None).unwrap()[0].id.clone()
+        db.list_meetings(None, true, &Default::default()).unwrap()[0]
+            .id
+            .clone()
     }
 
     /// Adds an insight to the test meeting, returning its ID.
@@ -2548,19 +2591,33 @@ mod tests {
         )));
         assert_eq!(labels[0]["name"], "Infra");
 
-        let list = |label_id: &str| {
-            server.list_meetings(Parameters(ListMeetingsParams {
-                search: None,
-                label_id: Some(label_id.into()),
-                include_archived: false,
-                offset: 0,
-            }))
+        let list = |args: serde_json::Value| {
+            server.list_meetings(Parameters(serde_json::from_value(args).unwrap()))
         };
         assert_eq!(
-            output(list(&label_id).await).1["items"][0]["labels"][0],
+            output(list(json!({ "label_id": label_id })).await).1["items"][0]["labels"][0],
             "Infra"
         );
-        assert_eq!(output(list("other").await).1["total"], 0);
+        assert_eq!(
+            output(list(json!({ "labels": ["infra"] })).await).1["total"],
+            1
+        );
+        assert_eq!(
+            output(list(json!({ "exclude_labels": "Infra" })).await).1["total"],
+            0
+        );
+        let (err, _) = output(list(json!({ "exclude_labels": ["Typo"] })).await);
+        assert!(err, "an unknown label must not silently filter nothing");
+        let search = |args: serde_json::Value| {
+            output(server.search_transcripts(Parameters(serde_json::from_value(args).unwrap()))).1
+                ["total"]
+                .clone()
+        };
+        assert_eq!(search(json!({ "query": "project updates" })), 1);
+        assert_eq!(
+            search(json!({ "query": "project updates", "exclude_labels": ["Infra"] })),
+            0
+        );
 
         let (_, result) = output(server.delete(Parameters(DeleteParams {
             kind: DeleteKind::Label,

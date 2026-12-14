@@ -49,7 +49,7 @@ fn test_list_meetings() {
     })
     .unwrap();
 
-    let meetings = db.list_meetings(None, false, None).unwrap();
+    let meetings = db.list_meetings(None, false, &Default::default()).unwrap();
     assert_eq!(meetings.len(), 2);
 }
 
@@ -394,7 +394,9 @@ fn test_search_transcripts() {
         confidence: 0.90,
     })
     .unwrap();
-    let results = db.search_transcripts("authentication").unwrap();
+    let results = db
+        .search_transcripts("authentication", &Default::default())
+        .unwrap();
     assert_eq!(results.len(), 1);
     assert!(results[0].text.contains("authentication"));
     assert_eq!(results[0].meeting_title, "Sprint Review");

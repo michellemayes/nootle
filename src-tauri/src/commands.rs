@@ -186,7 +186,11 @@ pub fn list_meetings(
     search: Option<String>,
     include_archived: Option<bool>,
 ) -> Result<Vec<Meeting>> {
-    Ok(db.list_meetings(search.as_deref(), include_archived.unwrap_or(false), None)?)
+    Ok(db.list_meetings(
+        search.as_deref(),
+        include_archived.unwrap_or(false),
+        &Default::default(),
+    )?)
 }
 
 #[tauri::command(async)]
@@ -252,18 +256,22 @@ pub fn update_label(
     icon: Option<String>,
 ) -> Result<Label> {
     // The app sends every field; no icon means none rather than unchanged.
-    Ok(crate::ops::update_label(
+    let label = crate::ops::update_label(
         &db,
         &id,
         Some(&name),
         Some(&color),
         Some(icon.as_deref().unwrap_or_default()),
-    )?)
+    )?;
+    crate::share::request_share_all_sync();
+    Ok(label)
 }
 
 #[tauri::command(async)]
 pub fn delete_label(db: State<'_, DbState>, id: String) -> Result<()> {
-    Ok(db.delete_label(&id)?)
+    db.delete_label(&id)?;
+    crate::share::request_share_all_sync();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -272,7 +280,9 @@ pub fn add_meeting_label(
     meeting_id: String,
     label_id: String,
 ) -> Result<()> {
-    Ok(db.add_meeting_label(&meeting_id, &label_id)?)
+    db.add_meeting_label(&meeting_id, &label_id)?;
+    crate::share::request_share_all_sync();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -281,7 +291,9 @@ pub fn remove_meeting_label(
     meeting_id: String,
     label_id: String,
 ) -> Result<()> {
-    Ok(db.remove_meeting_label(&meeting_id, &label_id)?)
+    db.remove_meeting_label(&meeting_id, &label_id)?;
+    crate::share::request_share_all_sync();
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -497,7 +509,7 @@ pub fn search_transcripts(
     db: State<'_, DbState>,
     query: String,
 ) -> Result<Vec<TranscriptSearchResult>> {
-    Ok(db.search_transcripts(&query)?)
+    Ok(db.search_transcripts(&query, &Default::default())?)
 }
 
 #[tauri::command(async)]
@@ -2996,7 +3008,10 @@ pub async fn send_chat_message(
         crate::ops::embed_question(&mut engine, &message)?
     };
     let filters = crate::ops::AskFilters {
-        label_ids,
+        labels: crate::ops::LabelFilter {
+            any: label_ids,
+            none: Vec::new(),
+        },
         date_from,
         date_to,
         scope: scope.unwrap_or_default(),

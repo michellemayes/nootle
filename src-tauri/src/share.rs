@@ -41,6 +41,9 @@ const SHARE_ALL_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const SHARE_ALL_CONCURRENCY: usize = 4;
 const SHARE_ALL_DEBOUNCE: Duration = Duration::from_secs(3);
 static SHARE_ALL_WAKE: Notify = Notify::const_new();
+/// The connector id and list hash last uploaded, so unchanged lists aren't re-sent.
+static LAST_CONNECTOR_LIST: std::sync::Mutex<Option<(String, String)>> =
+    std::sync::Mutex::new(None);
 
 /// Encrypts `plaintext` with AES-256-GCM into the `{ iv, ciphertext }` the
 /// share page decrypts with WebCrypto (the tag rides at the ciphertext's end).
@@ -356,16 +359,24 @@ fn save_connector(db: &Database, connector: Option<&Connector>) -> Result<(), St
         .map_err(|e| e.to_string())
 }
 
-/// The list of shares the connector may read, sealed with its `key`.
-fn sealed_connector_list(db: &Database, key: &str) -> Result<serde_json::Value, String> {
+/// The list of shares the connector may read, as JSON.
+fn connector_list(db: &Database) -> Result<String, String> {
     let meetings = db
         .list_connector_meetings(share_all(db).enabled)
         .map_err(|e| e.to_string())?;
+    Ok(serde_json::json!({ "meetings": meetings }).to_string())
+}
+
+fn seal_connector_list(list: &str, key: &str) -> Result<serde_json::Value, String> {
     let key = BASE64URL
         .decode(key)
         .map_err(|e| format!("Stored connector key is corrupt: {e}"))?;
-    let list = serde_json::json!({ "meetings": meetings }).to_string();
-    Ok(seal(Key::<Aes256Gcm>::from_slice(&key), &list))
+    Ok(seal(Key::<Aes256Gcm>::from_slice(&key), list))
+}
+
+/// The list of shares the connector may read, sealed with its `key`.
+fn sealed_connector_list(db: &Database, key: &str) -> Result<serde_json::Value, String> {
+    seal_connector_list(&connector_list(db)?, key)
 }
 
 /// How to connect an AI app to the connector, if it's on.
@@ -494,12 +505,21 @@ pub async fn delete_connector(db: &Database) -> Result<(), String> {
     set_share_all(db, ShareAll::default())
 }
 
-/// Brings the connector's list up to date with the shares, if it's on.
+/// Brings the connector's list up to date with the shares, if it's on and
+/// the list changed since this app last sent it.
 async fn sync_connector(db: &Database) -> Result<(), String> {
     let Some(connector) = connector(db)? else {
         return Ok(());
     };
-    let body = sealed_connector_list(db, &connector.key)?;
+    let list = connector_list(db)?;
+    let sent = Some((
+        connector.id.clone(),
+        crate::knowledge::content_hash(list.as_bytes()),
+    ));
+    if *LAST_CONNECTOR_LIST.lock().map_err(|e| e.to_string())? == sent {
+        return Ok(());
+    }
+    let body = seal_connector_list(&list, &connector.key)?;
     let resp = send_api(
         reqwest::Method::PUT,
         &connector.path(),
@@ -517,6 +537,7 @@ async fn sync_connector(db: &Database) -> Result<(), String> {
     if !resp.status().is_success() {
         return Err(api_error(&resp, "update the AI connector"));
     }
+    *LAST_CONNECTOR_LIST.lock().map_err(|e| e.to_string())? = sent;
     Ok(())
 }
 
@@ -659,7 +680,12 @@ async fn sync_share_all(db: &Arc<Database>) -> Result<(), String> {
         .map(|c| (c.meeting_id.clone(), c))
         .collect();
     if wanted.is_empty() && copies.is_empty() {
-        return Ok(());
+        // Labels may have changed on meetings shared one by one.
+        return if crate::llm::local_only_enabled(db) {
+            Ok(())
+        } else {
+            sync_connector(db).await
+        };
     }
 
     let stale: Vec<_> = copies
@@ -670,43 +696,39 @@ async fn sync_share_all(db: &Arc<Database>) -> Result<(), String> {
     let revokes = stream::iter(stale).map(|copy| async move {
         delete_note(&copy.share_id, &copy.token, "revoke the connector's copy").await?;
         db.delete_connector_share(&copy.meeting_id)
-            .map_err(|e| e.to_string())?;
-        Ok(true)
+            .map_err(|e| e.to_string())
     });
     let uploads = stream::iter(wanted).map(|id| {
         let previous = copies.remove(&id);
         async move { upload_copy(db, &id, previous, choice.include_transcript).await }
     });
-    let results: Vec<Result<bool, String>> = revokes
+    let results: Vec<Result<(), String>> = revokes
         .buffer_unordered(SHARE_ALL_CONCURRENCY)
         .chain(uploads.buffer_unordered(SHARE_ALL_CONCURRENCY))
         .collect()
         .await;
 
-    let mut changed = false;
     let mut first_error = None;
     for result in results {
-        match result {
-            Ok(done) => changed |= done,
-            Err(e) => {
-                first_error.get_or_insert(e);
-            }
+        if let Err(e) = result {
+            first_error.get_or_insert(e);
         }
     }
-    if changed {
+    // Uploads change the list, and so can label edits.
+    if !crate::llm::local_only_enabled(db) {
         sync_connector(db).await?;
     }
     first_error.map_or(Ok(()), Err)
 }
 
 /// Uploads the meeting's copy if it's new or its notes changed since
-/// `previous`, saying whether it did.
+/// `previous`.
 async fn upload_copy(
     db: &Arc<Database>,
     meeting_id: &str,
     previous: Option<ConnectorShare>,
     include_transcript: bool,
-) -> Result<bool, String> {
+) -> Result<(), String> {
     let content = {
         let (db, id) = (db.clone(), meeting_id.to_string());
         tokio::task::spawn_blocking(move || meeting_as_markdown(&db, &id, include_transcript))
@@ -719,7 +741,7 @@ async fn upload_copy(
         .as_ref()
         .is_some_and(|c| c.content_hash == content_hash)
     {
-        return Ok(false);
+        return Ok(());
     }
     let previous = previous.as_ref().map(Upload::from);
     let upload = upload(
@@ -736,8 +758,7 @@ async fn upload_copy(
         token: upload.token,
         content_hash,
     })
-    .map_err(|e| e.to_string())?;
-    Ok(true)
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
@@ -847,6 +868,15 @@ mod tests {
         share("Standup", true);
         share("Offsite", true);
         share("1:1", false);
+        let label = crate::ops::create_label(&db, "Private", "#aa0000", None).unwrap();
+        let standup_id = db
+            .list_meetings(None, true, &Default::default())
+            .unwrap()
+            .into_iter()
+            .find(|m| m.title == "Standup")
+            .unwrap()
+            .id;
+        db.add_meeting_label(&standup_id, &label.id).unwrap();
 
         let key = Aes256Gcm::generate_key(OsRng);
         let sealed = sealed_connector_list(&db, &BASE64URL.encode(key)).unwrap();
@@ -864,6 +894,9 @@ mod tests {
             ("share-Standup", "key-Standup")
         );
         assert!(!standup.date.is_empty());
+        assert_eq!(standup.labels, ["Private"]);
+        let offsite = list.meetings.iter().find(|m| m.title == "Offsite").unwrap();
+        assert!(offsite.labels.is_empty());
     }
 
     #[test]

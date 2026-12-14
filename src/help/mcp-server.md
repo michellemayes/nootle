@@ -9,7 +9,7 @@ Add `https://nootle.ai/mcp` as a custom connector in Claude, ChatGPT, or any oth
 3. When it asks you to sign in, paste your key.
 4. In a meeting's Share menu, tick **Let AI connectors read this**, then click **Create link** or **Update link**.
 
-The connector lists only those meetings and can't change anything. Its tools are **list_shared_meetings**, **get_shared_meeting**, **search_shared_meetings**, and **read_share_link**.
+The connector lists only those meetings and can't change anything. Its tools are **list_shared_meetings**, **get_shared_meeting**, **search_shared_meetings**, and **read_share_link**. Listing and searching take `labels` and `exclude_labels`, so an AI can skip meetings with a given label.
 
 On a Claude Team or Enterprise plan, an owner adds the connector once and each member signs in with their own key. Treat the key like a password. **Reset key** signs every AI app out.
 
@@ -29,9 +29,9 @@ Add `--read-only` after `mcp` to offer only the tools that read. Anyone in a mee
 
 ### Meetings
 
-- **list_meetings**: meetings, newest first, filtered by title (`search`) or label (`label_id`); `include_archived` adds archived ones
+- **list_meetings**: meetings, newest first, filtered by title (`search`), labels to keep (`labels`) or leave out (`exclude_labels`); `include_archived` adds archived ones
 - **get_meeting**: details, notes, summaries, labels, scratch notes, Linear tickets, and transcript
-- **search_transcripts**: full-text search across every transcript
+- **search_transcripts**: full-text search across every transcript, with the same `labels` and `exclude_labels` filters
 - **update_meeting**, **delete_meeting**, **export_meeting** (Markdown, plain text, SRT, or VTT)
 - **rename_speaker**: rename "Speaker 2" everywhere in a meeting, or merge two speakers
 - **edit_transcript_segment**: fix a transcript line (`get_meeting` with `include_segment_ids` shows the IDs)

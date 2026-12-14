@@ -99,7 +99,10 @@ Options:
           Pretty-print output for human readability
 
       --label <LABEL>
-          Only meetings with this label (ID or name)
+          Only meetings with this label (ID or name); repeatable
+
+      --exclude-label <LABEL>
+          Leave out meetings with this label (ID or name); repeatable
 
   -h, --help
           Print help
@@ -672,6 +675,12 @@ Arguments:
           Search query
 
 Options:
+      --label <LABEL>
+          Only meetings with this label (ID or name); repeatable
+
+      --exclude-label <LABEL>
+          Leave out meetings with this label (ID or name); repeatable
+
       --pretty
           Pretty-print output for human readability
 
@@ -688,14 +697,17 @@ Arguments:
           
 
 Options:
-      --label <LABELS>
+      --label <LABEL>
           Only search meetings with this label (ID or name); repeatable
 
-      --from <FROM>
-          Only search meetings on or after this date (YYYY-MM-DD)
+      --exclude-label <LABEL>
+          Leave out meetings with this label (ID or name); repeatable
 
       --pretty
           Pretty-print output for human readability
+
+      --from <FROM>
+          Only search meetings on or after this date (YYYY-MM-DD)
 
       --to <TO>
           Only search meetings on or before this date (YYYY-MM-DD)
@@ -2850,14 +2862,17 @@ Arguments:
           
 
 Options:
-      --label <LABELS>
+      --label <LABEL>
           Only search meetings with this label (ID or name); repeatable
 
-      --from <FROM>
-          Only search meetings on or after this date (YYYY-MM-DD)
+      --exclude-label <LABEL>
+          Leave out meetings with this label (ID or name); repeatable
 
       --pretty
           Pretty-print output for human readability
+
+      --from <FROM>
+          Only search meetings on or after this date (YYYY-MM-DD)
 
       --to <TO>
           Only search meetings on or before this date (YYYY-MM-DD)

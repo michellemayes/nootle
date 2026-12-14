@@ -83,7 +83,7 @@ pub fn parse_date(date: Option<&str>) -> Result<NaiveDate> {
 pub fn build(db: &Database, date: NaiveDate) -> Result<DailyDigest> {
     let (since, until) = local_day(date)?;
     let mut day: Vec<_> = db
-        .list_meetings(None, false, None)?
+        .list_meetings(None, false, &Default::default())?
         .into_iter()
         .filter(|m| m.status != "recording")
         .filter_map(|m| {

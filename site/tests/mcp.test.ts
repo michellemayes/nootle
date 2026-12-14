@@ -21,10 +21,12 @@ function seal(plaintext: string, key: string) {
 
 const meeting = { id: newId(), key: newKey(), title: "Planning", date: "2026-12-01T15:00:00Z" };
 store.set(`shares/${meeting.id}.json`, { ...seal("# Planning\n\nShip the MCP update.", meeting.key), tokenHash: "x" });
+const therapy = { id: newId(), key: newKey(), title: "Therapy", date: "2026-11-30T15:00:00Z", labels: ["Personal"] };
+store.set(`shares/${therapy.id}.json`, { ...seal("# Therapy\n\nShip less, sleep more.", therapy.key), tokenHash: "x" });
 const connectorId = newId();
 const connectorKey = newKey();
 store.set(`connectors/${connectorId}.json`, {
-  ...seal(JSON.stringify({ meetings: [meeting] }), connectorKey),
+  ...seal(JSON.stringify({ meetings: [meeting, therapy] }), connectorKey),
   tokenHash: "x",
 });
 const credential = `${connectorId}.${connectorKey}`;
@@ -81,6 +83,18 @@ describe("MCP 2026-07-28 (stateless)", () => {
     const { body } = await call(modern("tools/call", { name: "get_shared_meeting", arguments: { id: meeting.id } }));
     assert.equal(body.result.resultType, "complete");
     assert.match(body.result.content[0].text, /Ship the MCP update/);
+  });
+
+  it("filters meetings by label", async () => {
+    const titles = async (name: string, args: Record<string, unknown>) => {
+      const { body } = await call(modern("tools/call", { name, arguments: args }));
+      return (JSON.parse(body.result.content[0].text) as { title: string }[]).map((m) => m.title);
+    };
+    assert.deepEqual(await titles("list_shared_meetings", {}), ["Planning", "Therapy"]);
+    assert.deepEqual(await titles("list_shared_meetings", { exclude_labels: ["personal"] }), ["Planning"]);
+    assert.deepEqual(await titles("list_shared_meetings", { labels: "Personal" }), ["Therapy"]);
+    assert.deepEqual(await titles("search_shared_meetings", { query: "ship" }), ["Planning", "Therapy"]);
+    assert.deepEqual(await titles("search_shared_meetings", { query: "ship", exclude_labels: ["Personal"] }), ["Planning"]);
   });
 
   it("accepts a base64-encoded Mcp-Name", async () => {
@@ -170,6 +184,13 @@ describe("MCP 2025-11-25 and earlier (handshake)", () => {
     const { body } = await call(post({ jsonrpc: "2.0", id: 3, method: "tools/list" }, headers));
     assert.equal(body.result.tools.length, 4);
     assert.equal((await call(post({ jsonrpc: "2.0", method: "notifications/initialized" }))).status, 202);
+  });
+
+  it("filters meetings by label", async () => {
+    const params = { name: "list_shared_meetings", arguments: { exclude_labels: ["Personal"] } };
+    const request = post({ jsonrpc: "2.0", id: 4, method: "tools/call", params }, { "mcp-protocol-version": "2025-11-25" });
+    const { body } = await call(request);
+    assert.deepEqual(JSON.parse(body.result.content[0].text).map((m: { title: string }) => m.title), ["Planning"]);
   });
 
   it("treats a request without a version header as 2025-03-26", async () => {

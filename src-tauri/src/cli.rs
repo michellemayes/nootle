@@ -37,6 +37,12 @@ enum Commands {
     Search {
         /// Search query
         query: String,
+        /// Only meetings with this label (ID or name); repeatable
+        #[arg(long = "label", value_name = "LABEL")]
+        labels: Vec<String>,
+        /// Leave out meetings with this label (ID or name); repeatable
+        #[arg(long = "exclude-label", value_name = "LABEL")]
+        exclude_labels: Vec<String>,
     },
     /// Ask a question answered from all meetings' transcripts (LLM)
     Ask {
@@ -201,8 +207,11 @@ struct LlmArgs {
 #[derive(clap::Args)]
 struct AskFilterArgs {
     /// Only search meetings with this label (ID or name); repeatable
-    #[arg(long = "label")]
+    #[arg(long = "label", value_name = "LABEL")]
     labels: Vec<String>,
+    /// Leave out meetings with this label (ID or name); repeatable
+    #[arg(long = "exclude-label", value_name = "LABEL")]
+    exclude_labels: Vec<String>,
     /// Only search meetings on or after this date (YYYY-MM-DD)
     #[arg(long)]
     from: Option<String>,
@@ -230,9 +239,12 @@ enum MeetingsAction {
         /// Include archived meetings
         #[arg(long)]
         archived: bool,
-        /// Only meetings with this label (ID or name)
-        #[arg(long)]
-        label: Option<String>,
+        /// Only meetings with this label (ID or name); repeatable
+        #[arg(long = "label", value_name = "LABEL")]
+        labels: Vec<String>,
+        /// Leave out meetings with this label (ID or name); repeatable
+        #[arg(long = "exclude-label", value_name = "LABEL")]
+        exclude_labels: Vec<String>,
     },
     /// Get a meeting by ID
     Get {
@@ -1106,7 +1118,7 @@ fn ask(
     llm_args: &LlmArgs,
 ) -> CliResult<serde_json::Value> {
     let filters = ops::AskFilters {
-        label_ids: ops::find_label_ids(db, &filters.labels)?,
+        labels: ops::label_filter(db, &filters.labels, &filters.exclude_labels)?,
         date_from: filters.from.clone(),
         date_to: filters.to.clone(),
         scope: match (filters.meetings_only, filters.knowledge_only) {
@@ -1156,7 +1168,14 @@ pub fn main() {
 fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
     match command {
         Commands::Meetings { action } => run_meetings(db, action, pretty)?,
-        Commands::Search { query } => print_json(&db.search_transcripts(query)?, pretty),
+        Commands::Search {
+            query,
+            labels,
+            exclude_labels,
+        } => {
+            let labels = ops::label_filter(db, labels, exclude_labels)?;
+            print_json(&db.search_transcripts(query, &labels)?, pretty);
+        }
         Commands::Ask {
             question,
             filters,
@@ -1679,13 +1698,11 @@ fn run_meetings(db: &Database, action: &MeetingsAction, pretty: bool) -> CliResu
         MeetingsAction::List {
             search,
             archived,
-            label,
+            labels,
+            exclude_labels,
         } => {
-            let label_id = match label {
-                Some(label) => Some(ops::find_label(&db.list_labels()?, label)?.id.clone()),
-                None => None,
-            };
-            let meetings = db.list_meetings(search.as_deref(), *archived, label_id.as_deref())?;
+            let labels = ops::label_filter(db, labels, exclude_labels)?;
+            let meetings = db.list_meetings(search.as_deref(), *archived, &labels)?;
             print_json(&meetings, pretty);
         }
         MeetingsAction::Get { id, full } => {

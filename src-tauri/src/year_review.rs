@@ -196,7 +196,7 @@ fn top(counts: HashMap<String, usize>) -> Vec<(String, usize)> {
 pub fn build(db: &Database, year: i32) -> Result<YearInReview> {
     let (since, until) = local_year(year)?;
     let meetings: Vec<(DateTime<Local>, Meeting)> = db
-        .list_meetings(None, false, None)?
+        .list_meetings(None, false, &Default::default())?
         .into_iter()
         .filter(|m| m.status != "recording")
         .filter_map(|m| {

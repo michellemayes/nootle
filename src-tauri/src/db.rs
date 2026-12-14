@@ -330,18 +330,9 @@ fn push_meeting_filters(
     params: &mut Vec<Box<dyn rusqlite::types::ToSql>>,
     filters: &AskFilters,
 ) {
-    let label_ids = &filters.label_ids;
-    if !label_ids.is_empty() {
-        let placeholders: Vec<String> = (0..label_ids.len())
-            .map(|i| format!("?{}", params.len() + i + 1))
-            .collect();
-        sql.push_str(&format!(
-            " AND m.id IN (SELECT meeting_id FROM meeting_labels WHERE label_id IN ({}))",
-            placeholders.join(", ")
-        ));
-        for label_id in label_ids {
-            params.push(Box::new(label_id.clone()));
-        }
+    for condition in filters.labels.conditions("m.id", params) {
+        sql.push_str(" AND ");
+        sql.push_str(&condition);
     }
     if let Some(from) = &filters.date_from {
         sql.push_str(&format!(" AND m.start_time >= ?{}", params.len() + 1));
@@ -440,11 +431,49 @@ fn bytes_to_f32s(bytes: &[u8]) -> Vec<f32> {
     chunks.iter().map(|b| f32::from_le_bytes(*b)).collect()
 }
 
+/// Meetings carrying any label in `any`, and none in `none`, by label ID.
+#[derive(Debug, Default, Clone)]
+pub struct LabelFilter {
+    pub any: Vec<String>,
+    pub none: Vec<String>,
+}
+
+impl LabelFilter {
+    pub fn is_empty(&self) -> bool {
+        self.any.is_empty() && self.none.is_empty()
+    }
+
+    /// SQL conditions on the meeting ID column `column`, binding the label IDs to `params`.
+    fn conditions(
+        &self,
+        column: &str,
+        params: &mut Vec<Box<dyn rusqlite::types::ToSql>>,
+    ) -> Vec<String> {
+        [(&self.any, "IN"), (&self.none, "NOT IN")]
+            .into_iter()
+            .filter(|(ids, _)| !ids.is_empty())
+            .map(|(ids, op)| {
+                let placeholders: Vec<String> = (1..=ids.len())
+                    .map(|i| format!("?{}", params.len() + i))
+                    .collect();
+                params.extend(
+                    ids.iter()
+                        .map(|id| Box::new(id.clone()) as Box<dyn rusqlite::types::ToSql>),
+                );
+                format!(
+                    "{column} {op} (SELECT meeting_id FROM meeting_labels WHERE label_id IN ({}))",
+                    placeholders.join(", ")
+                )
+            })
+            .collect()
+    }
+}
+
 /// Filters for questions asked across all meetings and the knowledge base.
 /// Label and date filters narrow meetings; `tags` narrows documents.
 #[derive(Debug, Default)]
 pub struct AskFilters {
-    pub label_ids: Vec<String>,
+    pub labels: LabelFilter,
     pub date_from: Option<String>,
     pub date_to: Option<String>,
     pub scope: AskScope,
@@ -1131,6 +1160,9 @@ pub struct ConnectorMeeting {
     pub key: String,
     pub title: String,
     pub date: String,
+    /// Label names, so the connector can filter by them.
+    #[serde(default)]
+    pub labels: Vec<String>,
 }
 
 /// The AI connector's own copy of a meeting, uploaded while it shares every
@@ -2284,12 +2316,12 @@ impl Database {
     }
 
     /// Meetings newest first, optionally only those whose title or transcript
-    /// contains `search`, or that carry the label `label_id`.
+    /// contains `search`, narrowed by `labels`.
     pub fn list_meetings(
         &self,
         search: Option<&str>,
         include_archived: bool,
-        label_id: Option<&str>,
+        labels: &LabelFilter,
     ) -> Result<Vec<Meeting>> {
         let conn = self.lock_conn()?;
 
@@ -2324,13 +2356,7 @@ impl Database {
             param_values.push(Box::new(format!("\"{}\"*", query.replace('"', "\"\""))));
         }
 
-        if let Some(label_id) = label_id {
-            conditions.push(format!(
-                "id IN (SELECT meeting_id FROM meeting_labels WHERE label_id = ?{})",
-                param_values.len() + 1
-            ));
-            param_values.push(Box::new(label_id.to_string()));
-        }
+        conditions.extend(labels.conditions("id", &mut param_values));
 
         if !conditions.is_empty() {
             sql.push_str(" WHERE ");
@@ -2553,16 +2579,20 @@ impl Database {
     /// The shares the AI connector lists, newest meeting first: its own copy
     /// of every meeting when `all_meetings`, else the shares ticked for it.
     pub fn list_connector_meetings(&self, all_meetings: bool) -> Result<Vec<ConnectorMeeting>> {
+        let (table, condition) = if all_meetings {
+            ("connector_shares", "")
+        } else {
+            ("meeting_shares", "WHERE s.ai_access = 1")
+        };
         self.query_vec(
-            if all_meetings {
-                "SELECT s.share_id, s.key, m.title, m.start_time
-             FROM connector_shares s JOIN meetings m ON m.id = s.meeting_id
-             ORDER BY m.start_time DESC"
-            } else {
-                "SELECT s.share_id, s.key, m.title, m.start_time
-             FROM meeting_shares s JOIN meetings m ON m.id = s.meeting_id
-             WHERE s.ai_access = 1 ORDER BY m.start_time DESC"
-            },
+            &format!(
+                "SELECT s.share_id, s.key, m.title, m.start_time,
+                    (SELECT json_group_array(name) FROM (
+                        SELECT l.name FROM meeting_labels ml JOIN labels l ON l.id = ml.label_id
+                        WHERE ml.meeting_id = m.id ORDER BY l.name))
+                 FROM {table} s JOIN meetings m ON m.id = s.meeting_id
+                 {condition} ORDER BY m.start_time DESC"
+            ),
             [],
             |row| {
                 Ok(ConnectorMeeting {
@@ -2570,6 +2600,7 @@ impl Database {
                     key: row.get(1)?,
                     title: row.get(2)?,
                     date: row.get(3)?,
+                    labels: parse_tags(&row.get::<_, String>(4)?),
                 })
             },
         )
@@ -3994,30 +4025,39 @@ impl Database {
 
     // --- FTS5 Search ---
 
-    pub fn search_transcripts(&self, query: &str) -> Result<Vec<TranscriptSearchResult>> {
+    pub fn search_transcripts(
+        &self,
+        query: &str,
+        labels: &LabelFilter,
+    ) -> Result<Vec<TranscriptSearchResult>> {
         let conn = self.lock_conn()?;
         // Sanitize for FTS5: escape internal double quotes and wrap as phrase
-        let safe_query = format!("\"{}\"", query.replace('"', "\"\""));
-        query_vec(
-            &conn,
+        let mut params: Vec<Box<dyn rusqlite::types::ToSql>> =
+            vec![Box::new(format!("\"{}\"", query.replace('"', "\"\"")))];
+        let mut sql = String::from(
             "SELECT t.meeting_id, m.title, t.speaker_label, t.text, t.start_ms, t.end_ms
              FROM transcripts_fts fts
              JOIN transcripts t ON t.rowid = fts.rowid
              JOIN meetings m ON m.id = t.meeting_id
-             WHERE transcripts_fts MATCH ?1
-             ORDER BY fts.rank",
-            params![safe_query],
-            |row| {
-                Ok(TranscriptSearchResult {
-                    meeting_id: row.get(0)?,
-                    meeting_title: row.get(1)?,
-                    speaker_label: row.get(2)?,
-                    text: row.get(3)?,
-                    start_ms: row.get(4)?,
-                    end_ms: row.get(5)?,
-                })
-            },
-        )
+             WHERE transcripts_fts MATCH ?1",
+        );
+        for condition in labels.conditions("m.id", &mut params) {
+            sql.push_str(" AND ");
+            sql.push_str(&condition);
+        }
+        sql.push_str(" ORDER BY fts.rank");
+        let param_refs: Vec<&dyn rusqlite::types::ToSql> =
+            params.iter().map(|p| p.as_ref()).collect();
+        query_vec(&conn, &sql, param_refs.as_slice(), |row| {
+            Ok(TranscriptSearchResult {
+                meeting_id: row.get(0)?,
+                meeting_title: row.get(1)?,
+                speaker_label: row.get(2)?,
+                text: row.get(3)?,
+                start_ms: row.get(4)?,
+                end_ms: row.get(5)?,
+            })
+        })
     }
 
     // --- Transcript Chunks & Embeddings ---
@@ -4087,9 +4127,8 @@ impl Database {
         params.push(Box::new(f32_slice_to_bytes(query_embedding)));
         // Over-fetch 4x when filters are active so post-filter still yields enough results.
         // With strict filters on a small dataset, the caller may receive fewer than `limit` rows.
-        let filtered = !filters.label_ids.is_empty()
-            || filters.date_from.is_some()
-            || filters.date_to.is_some();
+        let filtered =
+            !filters.labels.is_empty() || filters.date_from.is_some() || filters.date_to.is_some();
         let k = if filtered { limit * 4 } else { limit };
         params.push(Box::new(k as i64));
 
@@ -5656,7 +5695,7 @@ mod tests {
         .unwrap();
 
         let mut ids: Vec<_> = db
-            .list_meetings(Some("pricing"), false, None)
+            .list_meetings(Some("pricing"), false, &Default::default())
             .unwrap()
             .into_iter()
             .map(|m| m.id)
@@ -5666,7 +5705,7 @@ mod tests {
         expected.sort();
         assert_eq!(ids, expected);
         assert!(db
-            .list_meetings(Some("100%"), false, None)
+            .list_meetings(Some("100%"), false, &Default::default())
             .unwrap()
             .is_empty());
     }
