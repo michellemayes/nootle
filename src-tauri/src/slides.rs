@@ -8,7 +8,7 @@
 //! the discussion while it was showing.
 
 use crate::db::{Database, Snapshot, TranscriptSegment};
-use crate::llm::{ChatMessage, LlmRegistry};
+use crate::llm::LlmRegistry;
 use crate::ops::truncate_at_word_boundary;
 use crate::summarization::{format_ms, format_transcript};
 use serde::Serialize;
@@ -197,21 +197,14 @@ pub async fn generate_recaps(
         .get_provider(provider_name)
         .ok_or_else(|| anyhow::anyhow!("Provider '{}' not found", provider_name))?;
     for batch in spoken.chunks(RECAP_BATCH) {
-        let messages = vec![
-            ChatMessage {
-                role: "system".into(),
-                content: "You recap a meeting slide by slide. For each slide, write 1 to 3 \
+        let messages = crate::ops::prompt(
+            "You recap a meeting slide by slide. For each slide, write 1 to 3 \
                           plain sentences on what was said while it was on screen: the \
                           points made, questions, pushback, and decisions, naming who said \
                           them. Don't describe the slide itself. Reply with one line per \
-                          slide, exactly in the form `N: recap`, and nothing else."
-                    .into(),
-            },
-            ChatMessage {
-                role: "user".into(),
-                content: recap_prompt(&slides, batch),
-            },
-        ];
+                          slide, exactly in the form `N: recap`, and nothing else.",
+            recap_prompt(&slides, batch),
+        );
         let reply = provider.chat(messages, model).await?;
         for (number, recap) in parse_recaps(&reply) {
             if let Some(&(i, _)) = batch.iter().find(|(i, _)| slides[*i].number == number) {

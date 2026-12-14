@@ -1,5 +1,5 @@
 use crate::db::{Database, MeetingEngagement, SpeakerAnalytics};
-use crate::llm::{ChatMessage, LlmRegistry};
+use crate::llm::LlmRegistry;
 use anyhow::Result;
 use futures_util::StreamExt;
 use std::collections::HashMap;
@@ -229,10 +229,7 @@ pub async fn analyze_sentiment(
     let requests: Vec<_> = windows
         .chunks(SENTIMENT_WINDOWS_PER_CALL)
         .map(|batch| {
-            let messages = vec![ChatMessage {
-                role: "user".to_string(),
-                content: sentiment_prompt(batch),
-            }];
+            let messages = crate::ops::user_prompt(sentiment_prompt(batch));
             llm_provider.chat(messages, model)
         })
         .collect();

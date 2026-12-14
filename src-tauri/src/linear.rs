@@ -52,7 +52,7 @@ struct GqlError {
 
 #[derive(Deserialize)]
 struct TeamsData {
-    teams: Nodes<TeamNode>,
+    teams: Nodes<LinearTeam>,
 }
 
 #[derive(Deserialize)]
@@ -61,21 +61,8 @@ struct Nodes<T> {
 }
 
 #[derive(Deserialize)]
-struct TeamNode {
-    id: String,
-    name: String,
-    key: String,
-}
-
-#[derive(Deserialize)]
 struct ProjectsData {
-    projects: Nodes<ProjectNode>,
-}
-
-#[derive(Deserialize)]
-struct ProjectNode {
-    id: String,
-    name: String,
+    projects: Nodes<LinearProject>,
 }
 
 #[derive(Deserialize)]
@@ -87,15 +74,7 @@ struct IssueCreateData {
 #[derive(Deserialize)]
 struct IssueCreatePayload {
     success: bool,
-    issue: Option<IssueNode>,
-}
-
-#[derive(Deserialize)]
-struct IssueNode {
-    id: String,
-    identifier: String,
-    url: String,
-    title: String,
+    issue: Option<LinearIssueResult>,
 }
 
 /// Linear over either connection: the GraphQL API with a pasted key, or
@@ -150,8 +129,7 @@ impl Linear {
         db: &crate::db::Database,
         integration: &crate::db::Integration,
     ) -> Result<Self, String> {
-        let creds: serde_json::Value = serde_json::from_str(&integration.credentials_json)
-            .map_err(|e| format!("Invalid credentials: {e}"))?;
+        let creds = crate::workflows::parse_creds(integration)?;
         if crate::connectors::is_mcp(&creds) {
             return crate::connectors::Session::open(db, integration)
                 .await
@@ -270,82 +248,45 @@ fn str_field(map: &serde_json::Map<String, serde_json::Value>, key: &str) -> Str
         .to_string()
 }
 
-fn extract_errors<T>(response: &GqlResponse<T>) -> Option<String> {
-    response.errors.as_ref().map(|errs| {
-        errs.iter()
-            .map(|e| e.message.clone())
-            .collect::<Vec<_>>()
-            .join("; ")
-    })
-}
-
-async fn list_teams(api_key: &str) -> anyhow::Result<Vec<LinearTeam>> {
-    let client = &*CLIENT;
-    let body = serde_json::json!({
-        "query": "{ teams { nodes { id name key } } }"
-    });
-
-    let resp = client
+/// Sends a GraphQL request with a pasted key and returns its data.
+async fn graphql<T: serde::de::DeserializeOwned>(
+    api_key: &str,
+    body: serde_json::Value,
+) -> anyhow::Result<T> {
+    let resp = CLIENT
         .post(LINEAR_API_URL)
         .header("Authorization", api_key)
         .json(&body)
         .send()
         .await?
-        .json::<GqlResponse<TeamsData>>()
+        .json::<GqlResponse<T>>()
         .await?;
-
-    if let Some(err) = extract_errors(&resp) {
+    if let Some(errs) = resp.errors {
+        let err = errs
+            .into_iter()
+            .map(|e| e.message)
+            .collect::<Vec<_>>()
+            .join("; ");
         anyhow::bail!("Linear API error: {}", err);
     }
+    resp.data
+        .ok_or_else(|| anyhow::anyhow!("No data in response"))
+}
 
-    let data = resp
-        .data
-        .ok_or_else(|| anyhow::anyhow!("No data in response"))?;
-    Ok(data
-        .teams
-        .nodes
-        .into_iter()
-        .map(|t| LinearTeam {
-            id: t.id,
-            name: t.name,
-            key: t.key,
-        })
-        .collect())
+async fn list_teams(api_key: &str) -> anyhow::Result<Vec<LinearTeam>> {
+    let body = serde_json::json!({
+        "query": "{ teams { nodes { id name key } } }"
+    });
+    Ok(graphql::<TeamsData>(api_key, body).await?.teams.nodes)
 }
 
 async fn list_projects(api_key: &str, team_id: &str) -> anyhow::Result<Vec<LinearProject>> {
-    let client = &*CLIENT;
     let query = r#"query ListProjects($teamId: String!) { projects(filter: { accessibleTeams: { id: { eq: $teamId } } }) { nodes { id name } } }"#;
     let body = serde_json::json!({
         "query": query,
         "variables": { "teamId": team_id }
     });
-
-    let resp = client
-        .post(LINEAR_API_URL)
-        .header("Authorization", api_key)
-        .json(&body)
-        .send()
-        .await?
-        .json::<GqlResponse<ProjectsData>>()
-        .await?;
-
-    if let Some(err) = extract_errors(&resp) {
-        anyhow::bail!("Linear API error: {}", err);
-    }
-
-    let data = resp
-        .data
-        .ok_or_else(|| anyhow::anyhow!("No data in response"))?;
-    Ok(data
-        .projects
-        .nodes
-        .into_iter()
-        .map(|p| LinearProject {
-            id: p.id,
-            name: p.name,
-        })
-        .collect())
+    Ok(graphql::<ProjectsData>(api_key, body).await?.projects.nodes)
 }
 
 /// A new issue: where it goes, what it says and when it's due.
@@ -359,74 +300,51 @@ struct IssueInput<'a> {
 
 impl IssueInput<'_> {
     fn graphql_input(&self) -> serde_json::Value {
-        let mut input = serde_json::json!({
-            "teamId": self.team_id,
-            "title": self.title,
-            "description": self.description,
-        });
-        if let Some(pid) = self.project_id {
-            input["projectId"] = serde_json::json!(pid);
-        }
-        if let Some(due) = self.due {
-            input["dueDate"] = serde_json::json!(due);
-        }
-        input
+        self.with_optional(
+            serde_json::json!({
+                "teamId": self.team_id,
+                "title": self.title,
+                "description": self.description,
+            }),
+            "projectId",
+        )
     }
 
     fn mcp_args(&self) -> serde_json::Value {
-        let mut args = serde_json::json!({
-            "title": self.title,
-            "team": self.team_id,
-            "description": self.description,
-        });
+        self.with_optional(
+            serde_json::json!({
+                "title": self.title,
+                "team": self.team_id,
+                "description": self.description,
+            }),
+            "project",
+        )
+    }
+
+    /// `fields` with the project under `project_key` and the due date, when set.
+    fn with_optional(&self, mut fields: serde_json::Value, project_key: &str) -> serde_json::Value {
         if let Some(pid) = self.project_id {
-            args["project"] = serde_json::json!(pid);
+            fields[project_key] = serde_json::json!(pid);
         }
         if let Some(due) = self.due {
-            args["dueDate"] = serde_json::json!(due);
+            fields["dueDate"] = serde_json::json!(due);
         }
-        args
+        fields
     }
 }
 
 async fn create_issue(api_key: &str, issue: &IssueInput<'_>) -> anyhow::Result<LinearIssueResult> {
-    let client = &*CLIENT;
     let body = serde_json::json!({
         "query": "mutation CreateIssue($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier url title } } }",
         "variables": { "input": issue.graphql_input() }
     });
-
-    let resp = client
-        .post(LINEAR_API_URL)
-        .header("Authorization", api_key)
-        .json(&body)
-        .send()
-        .await?
-        .json::<GqlResponse<IssueCreateData>>()
-        .await?;
-
-    if let Some(err) = extract_errors(&resp) {
-        anyhow::bail!("Linear API error: {}", err);
-    }
-
-    let data = resp
-        .data
-        .ok_or_else(|| anyhow::anyhow!("No data in response"))?;
+    let data = graphql::<IssueCreateData>(api_key, body).await?;
     if !data.issue_create.success {
         anyhow::bail!("Linear issue creation failed");
     }
-
-    let issue = data
-        .issue_create
+    data.issue_create
         .issue
-        .ok_or_else(|| anyhow::anyhow!("No issue returned"))?;
-
-    Ok(LinearIssueResult {
-        id: issue.id,
-        identifier: issue.identifier,
-        url: issue.url,
-        title: issue.title,
-    })
+        .ok_or_else(|| anyhow::anyhow!("No issue returned"))
 }
 
 #[cfg(test)]

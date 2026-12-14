@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use futures_util::StreamExt;
 
 use crate::db::{Database, TranscriptSegment};
-use crate::llm::{ChatMessage, LlmRegistry};
+use crate::llm::LlmRegistry;
 
 /// A meeting in another language.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -90,16 +90,7 @@ async fn ask(
     system: &str,
     user: &str,
 ) -> Result<String> {
-    let messages = vec![
-        ChatMessage {
-            role: "system".into(),
-            content: system.to_string(),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: user.to_string(),
-        },
-    ];
+    let messages = crate::ops::prompt(system, user);
     crate::ops::chat(llm, provider, model, messages).await
 }
 
@@ -225,7 +216,11 @@ mod tests {
         fn available_models(&self) -> Vec<crate::llm::ModelInfo> {
             Vec::new()
         }
-        async fn chat(&self, messages: Vec<ChatMessage>, _model: &str) -> Result<String> {
+        async fn chat(
+            &self,
+            messages: Vec<crate::llm::ChatMessage>,
+            _model: &str,
+        ) -> Result<String> {
             let input = &messages[1].content;
             if !messages[0].content.contains("`N| text`") {
                 return Ok(format!(" {} ", input.to_uppercase()));

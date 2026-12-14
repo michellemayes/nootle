@@ -15,6 +15,7 @@ use crate::db::{
     Database, InsightType, Integration, NewTemplate, Template, UpdateTemplate, Workflow,
 };
 use crate::error::{NootleError, Result};
+use crate::ops::non_empty;
 
 #[derive(Debug, Serialize)]
 pub struct FieldSpec {
@@ -338,10 +339,6 @@ fn validate_workflow_config(db: &Database, action: &ActionSpec, config: &Value) 
         db.get_template(template_id)?;
     }
     Ok(Value::Object(config).to_string())
-}
-
-fn non_empty(s: Option<&str>) -> Option<&str> {
-    s.map(str::trim).filter(|s| !s.is_empty())
 }
 
 fn require_name(name: &str, what: &str) -> Result<()> {

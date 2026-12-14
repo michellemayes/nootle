@@ -1,0 +1,2326 @@
+[
+  {
+    "name": "add_meeting_annotation",
+    "title": "Add meeting annotation",
+    "description": "Pin a comment, highlight, or flag to a moment (or, with end_ms, a range) of a meeting, e.g. \"this contradicts ADR-12\" at 14:32. The user sees it on the meeting's timeline, marked as added by you, and can resolve or delete it. Returns the annotation.",
+    "inputSchema": {
+      "$defs": {
+        "AnnotationKind": {
+          "oneOf": [
+            {
+              "const": "comment",
+              "description": "A remark on a moment",
+              "type": "string"
+            },
+            {
+              "const": "highlight",
+              "description": "A stretch worth rereading; give an end",
+              "type": "string"
+            },
+            {
+              "const": "flag",
+              "description": "Something wrong or risky, e.g. a contradiction",
+              "type": "string"
+            }
+          ]
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "body": {
+          "description": "Markdown, up to 4000 characters",
+          "type": "string"
+        },
+        "end_ms": {
+          "default": null,
+          "description": "End of the highlighted range, in milliseconds; omit for a moment",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "kind": {
+          "$ref": "#/$defs/AnnotationKind"
+        },
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "start_ms": {
+          "description": "Time into the meeting it refers to, in milliseconds (transcript lines'\n[HH:MM:SS.mmm] timestamps)",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "start_ms",
+        "kind",
+        "body"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "add_scratch_note",
+    "title": "Add scratch note",
+    "description": "Add a timestamped scratch note to a meeting. get_meeting lists them.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "content": {
+          "description": "Note text",
+          "type": "string"
+        },
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "timestamp_ms": {
+          "default": 0,
+          "description": "Time into the meeting the note refers to, in milliseconds",
+          "format": "int64",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "content"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "analyze_sentiment",
+    "title": "Analyze sentiment",
+    "description": "Score the sentiment of a meeting in ~30-second windows with an LLM, and save it for the meeting's analytics. Returns the segments.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "apply_dictionary",
+    "title": "Apply dictionary",
+    "description": "Rewrite a recorded meeting's transcript with the dictionary's corrections. Returns how many segments changed.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "ask_meeting",
+    "title": "Ask about a meeting",
+    "description": "Answer a question about one meeting from its full transcript, using an LLM. Nothing is saved.",
+    "inputSchema": {
+      "$defs": {
+        "HistoryMessage": {
+          "properties": {
+            "content": {
+              "description": "Message text",
+              "type": "string"
+            },
+            "role": {
+              "description": "\"user\" or \"assistant\"",
+              "type": "string"
+            }
+          },
+          "required": [
+            "role",
+            "content"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "history": {
+          "description": "Earlier turns of this conversation, oldest first",
+          "items": {
+            "$ref": "#/$defs/HistoryMessage"
+          },
+          "type": "array"
+        },
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "question": {
+          "description": "Question about the meeting",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "question"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "ask_meetings",
+    "title": "Ask across meetings",
+    "description": "Answer a question from the most relevant passages across meetings indexed with embed_meetings and the user's knowledge-base documents, citing them. Can continue or save a conversation in Nootle's Ask view.",
+    "inputSchema": {
+      "$defs": {
+        "AskScope": {
+          "description": "What a question is answered from.",
+          "enum": [
+            "all",
+            "meetings",
+            "knowledge"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "conversation_id": {
+          "default": null,
+          "description": "Continue this saved conversation (from list_conversations)",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "date_from": {
+          "default": null,
+          "description": "Only meetings starting on or after this date, e.g. \"2026-01-01\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "date_to": {
+          "default": null,
+          "description": "Only meetings starting on or before this date",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "label_ids": {
+          "default": [],
+          "description": "Only search meetings with any of these label IDs",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "question": {
+          "description": "Question to answer from all meetings",
+          "type": "string"
+        },
+        "save": {
+          "default": false,
+          "description": "Save the question and answer as a new conversation in Nootle's Ask view",
+          "type": "boolean"
+        },
+        "scope": {
+          "$ref": "#/$defs/AskScope",
+          "default": "all",
+          "description": "Answer from \"all\" (meetings and the knowledge base, the default),\n\"meetings\" or \"knowledge\""
+        },
+        "tags": {
+          "default": [],
+          "description": "Only knowledge-base documents from sources with any of these tags",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "question"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "create_insight_type",
+    "title": "Create insight type",
+    "description": "Create a custom insight type that Nootle extracts from every transcript alongside decisions and action items.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "description": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extraction_prompt": {
+          "description": "What the extractor should pull out of each transcript",
+          "type": "string"
+        },
+        "has_action_fields": {
+          "default": false,
+          "description": "Whether insights of this type carry assignee, due date, and status",
+          "type": "boolean"
+        },
+        "icon": {
+          "default": null,
+          "description": "One of the insight icons; defaults to \"lightbulb\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Display name, e.g. \"Risk\"",
+          "type": "string"
+        },
+        "slug": {
+          "default": null,
+          "description": "Stable identifier used in filters. Derived from the name when omitted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "extraction_prompt"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_integration",
+    "title": "Connect integration",
+    "description": "Connect an integration (Slack, Notion, GitHub, ...) so workflows can send to it. Credentials are stored locally and never returned.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "credentials": {
+          "default": null,
+          "description": "Credential fields from the catalog, as an object of strings"
+        },
+        "integration_type": {
+          "description": "Integration type from the automation catalog, e.g. \"slack\"",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "Display name; defaults to the integration's name, e.g. \"Slack\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "integration_type"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_recipe",
+    "title": "Create recipe",
+    "description": "Create a recipe: a reusable prompt that turns a meeting's transcript into a specific output.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "description": {
+          "default": "",
+          "description": "What the recipe produces",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name",
+          "type": "string"
+        },
+        "output_format": {
+          "default": "markdown",
+          "description": "Output format, e.g. \"markdown\"",
+          "type": "string"
+        },
+        "prompt_template": {
+          "description": "Instructions for the LLM, which also gets the meeting's transcript",
+          "type": "string"
+        },
+        "slash_command": {
+          "description": "Command that runs it in the app, e.g. \"/email\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "slash_command",
+        "prompt_template"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_template",
+    "title": "Create summary template",
+    "description": "Create a summary template. With auto_run, every new meeting is summarized with it automatically.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "auto_run": {
+          "default": false,
+          "description": "Summarize every new meeting with this template automatically",
+          "type": "boolean"
+        },
+        "description": {
+          "default": null,
+          "description": "Short description shown in the template picker",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "favorite": {
+          "default": false,
+          "description": "Pin to the top of the template picker",
+          "type": "boolean"
+        },
+        "name": {
+          "description": "Template name, e.g. \"Weekly 1:1\"",
+          "type": "string"
+        },
+        "prompt": {
+          "default": null,
+          "description": "Extra instructions for the summarizer",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sections": {
+          "description": "Section headings the summary should contain, in order",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "sections"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_workflow",
+    "title": "Create workflow",
+    "description": "Create a workflow that sends a meeting's summary or action items to a connected integration. The user runs it from a meeting's Run menu, or you can run it with run_workflow.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "action_type": {
+          "default": null,
+          "description": "Action to perform. Optional when the integration supports only one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "default": null,
+          "description": "Action config: an object of string fields. See the automation catalog\nfor each action's fields."
+        },
+        "description": {
+          "default": null,
+          "description": "Optional one-line description",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "default": null,
+          "description": "Optional emoji shown next to the workflow",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "integration_id": {
+          "description": "ID of the connected integration this workflow sends to",
+          "type": "string"
+        },
+        "name": {
+          "description": "Display name, e.g. \"Post standup notes to #eng\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "integration_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete",
+    "title": "Delete",
+    "description": "Permanently delete an item other than a meeting. Deleting an integration deletes its workflows; deleting a label removes it from meetings. Built-in templates and insight types can't be deleted.",
+    "inputSchema": {
+      "$defs": {
+        "DeleteKind": {
+          "enum": [
+            "integration",
+            "workflow",
+            "template",
+            "insight_type",
+            "recipe",
+            "label",
+            "dictionary_entry",
+            "scratch_note",
+            "snapshot",
+            "conversation"
+          ],
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "ID of the item",
+          "type": "string"
+        },
+        "kind": {
+          "$ref": "#/$defs/DeleteKind",
+          "description": "What to delete"
+        }
+      },
+      "required": [
+        "kind",
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_meeting",
+    "title": "Delete meeting",
+    "description": "Permanently delete a meeting with its transcript, summaries, insights, audio recording, and snapshots.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "ID of the item",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "delete_meeting_annotation",
+    "title": "Delete meeting annotation",
+    "description": "Permanently delete a meeting annotation.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "ID of the item",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "dismiss_insights",
+    "title": "Dismiss insights",
+    "description": "Clear insights from the insights feed so list_insights stops returning them, or bring them back with dismissed false. Their meetings keep them. Returns how many changed.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "dismissed": {
+          "default": true,
+          "description": "false brings them back",
+          "type": "boolean"
+        },
+        "ids": {
+          "description": "Insight IDs (`id` in list_insights)",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "edit_transcript_segment",
+    "title": "Edit transcript segment",
+    "description": "Correct the text of one transcript segment. With dictionary auto-learn on, word fixes join the dictionary and are applied to the rest of the meeting. Get segment IDs from get_meeting with include_segment_ids.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "segment_id": {
+          "description": "Transcript segment ID (get_meeting with include_segment_ids shows them)",
+          "type": "string"
+        },
+        "text": {
+          "description": "Corrected text for the segment",
+          "type": "string"
+        }
+      },
+      "required": [
+        "segment_id",
+        "text"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "embed_meetings",
+    "title": "Index meetings for search",
+    "description": "Index one meeting, or every meeting not yet indexed, so ask_meetings can find it. Runs locally with the search model, downloaded in Nootle's settings. Indexing everything can take minutes.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "default": null,
+          "description": "Meeting to index. Omit to index every meeting not yet indexed.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "enrich_notes",
+    "title": "Enrich notes",
+    "description": "Merge a meeting's notes with details from its transcript using an LLM, and save the result as the meeting's enriched notes. The user's notes are kept.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "export_meeting",
+    "title": "Export meeting",
+    "description": "Render a meeting as Markdown (md: summaries, notes, insights, and transcript), a plain transcript (txt), or subtitles (srt, vtt). Returns the text.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "format": {
+          "description": "md (summary, notes, and transcript), txt (transcript), srt, or vtt",
+          "type": "string"
+        },
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "format"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "extract_insights",
+    "title": "Extract insights",
+    "description": "Extract decisions, action items, and custom insight types from a meeting with an LLM, and save them. With replace, the meeting's existing insights are deleted first. Returns the meeting's insights.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replace": {
+          "default": false,
+          "description": "Delete the meeting's existing insights and action items first",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "generate_audio_recap",
+    "title": "Make audio recap",
+    "description": "Write a 2-4 minute spoken recap of a meeting with an LLM (a narrator, then each point in the voice of the person who raised it) and record it with macOS speech synthesis on this Mac, replacing any earlier one. Returns the script, with each line's speaker and timing, and the audio file's path. Mac only.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "generate_slide_recap",
+    "title": "Recap slides",
+    "description": "With an LLM, write 1 to 3 sentences on what was said while each of a meeting's slides was on screen, and save them. Slides that already have a recap are kept unless replace is set. Returns the slides.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replace": {
+          "default": false,
+          "description": "Rewrite recaps that already exist",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "get_automation_catalog",
+    "title": "Get automation catalog",
+    "description": "Describe what can be automated: each integration type with its credential fields and actions, each action's config fields, the {{placeholders}} text fields accept, and the icons insight types can use. Read this before creating integrations or workflows.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_conversation",
+    "title": "Get conversation",
+    "description": "Get a saved Ask conversation's messages, oldest first.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "Conversation ID",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "From messages.next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_daily_digest",
+    "title": "Get daily digest",
+    "description": "One day of meetings in the user's local time: each meeting (oldest first) with its decisions or, without any, the start of its summary; the open action items those meetings produced; and other open action items due by the end of that day, overdue included.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "date": {
+          "default": null,
+          "description": "The day as YYYY-MM-DD, in the user's local time. Omit for today.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_embedding_status",
+    "title": "Get search index status",
+    "description": "How many meetings are indexed for ask_meetings, out of how many, and whether the search model is downloaded.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_meeting",
+    "title": "Get meeting",
+    "description": "Get a meeting's details, notes, summaries, labels, scratch notes, Linear tickets, annotations (the user's highlights, with by_user true, and agents' notes), and transcript as \"[HH:MM:SS.mmm] Speaker: text\" lines, 300 per call.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "The meeting ID to retrieve",
+          "type": "string"
+        },
+        "include_segment_ids": {
+          "default": false,
+          "description": "Prefix each transcript line with its segment ID, for edit_transcript_segment",
+          "type": "boolean"
+        },
+        "transcript_offset": {
+          "default": 0,
+          "description": "From transcript.next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_meeting_analytics",
+    "title": "Get meeting analytics",
+    "description": "Get a meeting's speaker analytics (talk time, turns, interruptions, monologues), engagement, and the sentiment analyze_sentiment last saved.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_meeting_brief",
+    "title": "Get meeting brief",
+    "description": "A brief for an upcoming calendar meeting (macOS, with calendar access): who's coming and when the user last met each, open action items owned by attendees or from the meeting series, what was decided last time in the series, and the most related knowledge-base documents. Null when there's no such event.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "event_id": {
+          "default": null,
+          "description": "Calendar event ID (see the CLI's `calendar` command). Omit for the next event in the coming 12 hours.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "get_settings",
+    "title": "Get settings",
+    "description": "Get Nootle's settings. detection_enabled offers to record when a call starts; summarization_provider and summarization_model are the LLM automatic work uses, as picked in the app's sidebar (unset: the first available).",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_automations",
+    "title": "List automations",
+    "description": "List the user's automations: connected integrations (credentials never included), workflows, summary templates, and insight types.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_commitments",
+    "title": "List commitments",
+    "description": "List commitments: action items someone owns, newest first, with whether they were followed through in later meetings. status is open, done, slipped (a later meeting said it isn't done, or its due date passed), or dropped. meetings_since counts the meetings recorded since it was made; evidence is the later moment (meeting, timestamp_ms, quote) that showed it done or slipped.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "owner": {
+          "default": null,
+          "description": "Only this person's, matched by name or first name; \"You\" for the user's own",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "default": null,
+          "description": "Only those with this status: open, done, slipped, or dropped",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_conversations",
+    "title": "List conversations",
+    "description": "List saved Ask conversations, most recently active first.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_dictionary",
+    "title": "List dictionary",
+    "description": "List the custom dictionary: correct spellings of names and jargon, with the ways transcription mishears them.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_insights",
+    "title": "List insights",
+    "description": "List insights extracted from meetings (decisions, action items, custom types), newest first, filtered by meeting, type, action item status, or text. Action items carry action_item_id, assignee, due_date, and status. Dismissed insights are left out unless include_dismissed is true.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "include_dismissed": {
+          "default": false,
+          "description": "Also return dismissed insights",
+          "type": "boolean"
+        },
+        "insight_type": {
+          "default": null,
+          "description": "Only this insight type slug, e.g. \"action_item\" or \"decision\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "meeting_id": {
+          "default": null,
+          "description": "Only this meeting's insights",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "search": {
+          "default": null,
+          "description": "Only insights whose text contains this",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "default": null,
+          "description": "Only action items with this status: open, done, or cancelled",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_knowledge_sources",
+    "title": "List knowledge sources",
+    "description": "List the folders, files and web pages in the user's knowledge base, with their tags, indexing status and document counts.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_labels",
+    "title": "List labels",
+    "description": "List the labels meetings can be tagged with.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_llm_models",
+    "title": "List LLM models",
+    "description": "List the LLM providers and models available on this machine, and which provider automatic summaries use. Pass provider and model to the LLM tools to choose one.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_meeting_annotations",
+    "title": "List meeting annotations",
+    "description": "List the comments, highlights, and flags pinned to a meeting, in timeline order, with who added each and whether it's resolved. Those with by_user true are the user's own highlights of transcript lines, quoting the line: the moments they marked as mattering most.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_meetings",
+    "title": "List meetings",
+    "description": "List meetings, newest first, with their label names, optionally filtered by title or transcript text, or by label. Archived meetings are left out unless include_archived.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "include_archived": {
+          "default": false,
+          "description": "Include archived meetings",
+          "type": "boolean"
+        },
+        "label_id": {
+          "default": null,
+          "description": "Only meetings with this label ID (see list_labels)",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "search": {
+          "description": "Optional search query to filter meetings by title or transcript text",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_recipes",
+    "title": "List recipes",
+    "description": "List recipes: reusable prompts (like /email or /tldr) that turn a meeting into a specific output. Run one with run_recipe.",
+    "inputSchema": {
+      "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_slides",
+    "title": "List slides",
+    "description": "List a meeting's snapshots as numbered slides (what summaries cite as [slide N]), with when each was on screen (start_ms to end_ms), its headline and text, and its recap of what was said while it was up, if one was made.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_snapshots",
+    "title": "List snapshots",
+    "description": "List the screenshots of shared screens taken during a meeting, with the text read off each, in meeting order.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_workflow_runs",
+    "title": "List workflow runs",
+    "description": "List past workflow runs for a meeting, newest first.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "rename_conversation",
+    "title": "Rename conversation",
+    "description": "Rename a saved Ask conversation.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "Conversation ID",
+          "type": "string"
+        },
+        "title": {
+          "description": "New title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "rename_speaker",
+    "title": "Rename speaker",
+    "description": "Rename a speaker throughout a meeting's transcript (\"Speaker 2\" to \"Priya\"), or merge two speakers by renaming one to the other's name. Analytics and the search index are rebuilt. Returns how many segments changed.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "from": {
+          "description": "Current speaker label, e.g. \"Speaker 2\"",
+          "type": "string"
+        },
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "to": {
+          "description": "New name. If another speaker already has it, the two are merged.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "resolve_meeting_annotation",
+    "title": "Resolve meeting annotation",
+    "description": "Mark a meeting annotation resolved, or reopen it with resolved false.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "Annotation ID",
+          "type": "string"
+        },
+        "resolved": {
+          "default": true,
+          "description": "False to reopen it",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "run_recipe",
+    "title": "Run recipe",
+    "description": "Run a recipe (by ID or slash command) on a meeting with an LLM and return its output. Nothing is saved.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recipe": {
+          "description": "Recipe ID or slash command, e.g. \"/email\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "meeting_id",
+        "recipe"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "run_workflow",
+    "title": "Run workflow",
+    "description": "Run a workflow against a meeting now. This sends data to the external service (posts to Slack, opens issues, ...). Returns the run with status completed or failed and its output or error.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "llm_model": {
+          "default": null,
+          "description": "Model ID for `llm_provider`",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "llm_provider": {
+          "default": null,
+          "description": "LLM provider for LLM-backed steps (source-template summaries, issue\ndescription prompts), e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "meeting_id": {
+          "description": "Meeting to run it against",
+          "type": "string"
+        },
+        "workflow_id": {
+          "description": "Workflow ID",
+          "type": "string"
+        }
+      },
+      "required": [
+        "workflow_id",
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "save_dictionary_entry",
+    "title": "Save dictionary entry",
+    "description": "Add a term to the dictionary, or with id, change an entry. New recordings and LLM prompts use it; apply_dictionary fixes existing meetings.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "default": null,
+          "description": "Entry to update. Omit to add the term, or merge the variants into the\nterm's existing entry.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "misheard": {
+          "default": null,
+          "description": "Ways transcription gets it wrong, e.g. [\"cooper netties\"]. With id,\nreplaces the entry's variants; omit to keep them.",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "term": {
+          "description": "Correct spelling, e.g. \"Kubernetes\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "term"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "save_label",
+    "title": "Save label",
+    "description": "Create a label for tagging meetings, or with id, change a label's name, color, or icon. Omitted fields keep their value.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "color": {
+          "default": null,
+          "description": "Hex color, e.g. \"#4f46e5\"; required to create",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "icon": {
+          "default": null,
+          "description": "Icon name; \"\" removes it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "default": null,
+          "description": "Label to update. Omit to create one.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "default": null,
+          "description": "Unique name; required to create",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search_knowledge",
+    "title": "Search knowledge base",
+    "description": "Find the passages in the user's own documents (the folders, files and web pages in Nootle's knowledge base) most relevant to a query, by meaning and keyword. Each result names its document, page or slide, and file path or URL.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kinds": {
+          "default": [],
+          "description": "Only these formats: pdf, docx, pptx, xlsx, markdown, text, html, web",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "query": {
+          "description": "What to look for, in plain words",
+          "type": "string"
+        },
+        "tags": {
+          "default": [],
+          "description": "Only sources with any of these tags",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "search_transcripts",
+    "title": "Search transcripts",
+    "description": "Full-text phrase search across all meeting transcripts. Returns matching segments with their meeting's id and title, best match first.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "offset": {
+          "default": 0,
+          "description": "From next_offset",
+          "format": "uint",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Full-text search query to match against transcript segments",
+          "type": "string"
+        }
+      },
+      "required": [
+        "query"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "set_setting",
+    "title": "Set setting",
+    "description": "Change one of the settings get_settings lists, except remote_control_enabled and snapshots_enabled, which only the user changes. Switches take \"true\" or \"false\"; summarization_provider takes a provider from list_llm_models, or \"\" for automatic; summarization_model one of its model IDs.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "key": {
+          "description": "Setting key, from get_settings",
+          "type": "string"
+        },
+        "value": {
+          "description": "New value: \"true\"/\"false\" for switches, a provider name (or \"\" for\nautomatic) for summarization_provider, a model ID for\nsummarization_model",
+          "type": "string"
+        }
+      },
+      "required": [
+        "key",
+        "value"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "summarize_meeting",
+    "title": "Summarize meeting",
+    "description": "Summarize a meeting with an LLM using a summary template, and save the summary. Returns the new summaries.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "model": {
+          "default": null,
+          "description": "Model ID for the provider",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "provider": {
+          "default": null,
+          "description": "LLM provider from list_llm_models, e.g. \"anthropic\" or \"ollama\"",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "template_id": {
+          "default": null,
+          "description": "Summary template ID. Omit to do what Nootle does after a recording:\nthe meeting's chosen template, else every auto-run template, else General.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "update_action_item",
+    "title": "Update action item",
+    "description": "Mark an action item open, done, or cancelled, or change its assignee or due date. Omitted fields keep their value. Returns the updated item.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "assignee": {
+          "default": null,
+          "description": "Who owns it; \"\" clears it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "due_date": {
+          "default": null,
+          "description": "Due date, e.g. \"2026-03-31\"; \"\" clears it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Action item ID (`action_item_id` in list_insights)",
+          "type": "string"
+        },
+        "status": {
+          "default": null,
+          "description": "open, done, or cancelled",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_commitment",
+    "title": "Update commitment",
+    "description": "Mark a commitment open, done, slipped, or dropped. Done and dropped also close its action item. Returns the updated commitment.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "Commitment ID (its action item's ID)",
+          "type": "string"
+        },
+        "status": {
+          "description": "open, done, slipped, or dropped",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "status"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_insight_type",
+    "title": "Update insight type",
+    "description": "Update a custom insight type's name, prompt, icon, or action fields.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "description": {
+          "default": null,
+          "description": "New description; an empty string clears it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "extraction_prompt": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "has_action_fields": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "icon": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "ID of the item to update",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_integration",
+    "title": "Update integration",
+    "description": "Rename an integration or replace its credentials.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "credentials": {
+          "default": null,
+          "description": "Replacement credentials (every field, not just the changed ones)"
+        },
+        "id": {
+          "description": "Integration ID",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "New display name",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_meeting",
+    "title": "Update meeting",
+    "description": "Change a meeting's title, status, summary template, or notes. Omitted fields keep their value. Notes replace the user's notes entirely. Returns the updated meeting.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "notes": {
+          "default": null,
+          "description": "Replacement for the user's notes (markdown)",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "default": null,
+          "description": "New status: recording, transcribing, summarized, or archived",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "template_id": {
+          "default": null,
+          "description": "Summary template to summarize this meeting with; \"\" clears it so the\nauto-run templates apply",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title": {
+          "default": null,
+          "description": "New title",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_meeting_labels",
+    "title": "Update meeting labels",
+    "description": "Add labels to and remove labels from a meeting. Returns the meeting's labels.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "add": {
+          "default": [],
+          "description": "Label IDs to add",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "meeting_id": {
+          "description": "Meeting ID",
+          "type": "string"
+        },
+        "remove": {
+          "default": [],
+          "description": "Label IDs to remove",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "meeting_id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_recipe",
+    "title": "Update recipe",
+    "description": "Update a recipe's name, description, slash command, prompt, or output format. Omitted fields keep their value.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "description": {
+          "default": null,
+          "description": "New description",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Recipe ID",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "description": "New display name",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output_format": {
+          "default": null,
+          "description": "New output format",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt_template": {
+          "default": null,
+          "description": "New instructions for the LLM",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "slash_command": {
+          "default": null,
+          "description": "New slash command",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_template",
+    "title": "Update summary template",
+    "description": "Update a summary template, including turning auto-run on or off.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "auto_run": {
+          "default": null,
+          "description": "Summarize every new meeting with this template automatically",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "description": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "favorite": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "ID of the item to update",
+          "type": "string"
+        },
+        "name": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prompt": {
+          "default": null,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sections": {
+          "default": null,
+          "description": "Replacement section headings",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "update_workflow",
+    "title": "Update workflow",
+    "description": "Update a workflow: rename, change its config or integration, or enable/disable it.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "action_type": {
+          "default": null,
+          "description": "New action type",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "config": {
+          "default": null,
+          "description": "Replacement config (replaces the whole object, not merged)"
+        },
+        "description": {
+          "default": null,
+          "description": "New description; an empty string clears it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "enabled": {
+          "default": null,
+          "description": "Enable or disable the workflow. Disabled workflows are hidden from the\nmeeting's Run menu.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "icon": {
+          "default": null,
+          "description": "New emoji; an empty string clears it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "ID of the item to update",
+          "type": "string"
+        },
+        "integration_id": {
+          "default": null,
+          "description": "Move the workflow to another integration",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "default": null,
+          "description": "New display name",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

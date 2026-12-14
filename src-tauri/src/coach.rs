@@ -9,7 +9,7 @@
 use crate::analytics::{interrupts, turns};
 use crate::db::{Database, TranscriptSegment};
 use crate::diarization::SELF_LABEL;
-use crate::llm::{ChatMessage, LlmRegistry};
+use crate::llm::LlmRegistry;
 use anyhow::{bail, Result};
 use serde::Serialize;
 use std::collections::HashMap;
@@ -375,10 +375,7 @@ pub async fn suggest_tip(
     let Some(metrics) = metrics(&db.get_transcript(meeting_id)?) else {
         bail!("Nootle couldn't tell which parts of this meeting were you.");
     };
-    let messages = vec![ChatMessage {
-        role: "user".into(),
-        content: tip_prompt(&metrics),
-    }];
+    let messages = crate::ops::user_prompt(tip_prompt(&metrics));
     let tip = crate::ops::chat(llm, provider, model, messages).await?;
     let tip = tip.trim().trim_matches('"').trim();
     if tip.is_empty() {

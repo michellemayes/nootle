@@ -1365,17 +1365,16 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    crate::slides::generate_recaps(
-                        &self.db,
-                        &llm,
-                        &p.meeting_id,
-                        &provider,
-                        &model,
-                        p.replace,
-                    )
-                    .await?,
+                crate::slides::generate_recaps(
+                    &self.db,
+                    &llm,
+                    &p.meeting_id,
+                    &provider,
+                    &model,
+                    p.replace,
                 )
+                .await
+                .map_err(Into::into)
             }
             .await,
         )
@@ -1677,17 +1676,9 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    ops::extract_insights(
-                        &self.db,
-                        &llm,
-                        &p.meeting_id,
-                        &provider,
-                        &model,
-                        p.replace,
-                    )
-                    .await?,
-                )
+                ops::extract_insights(&self.db, &llm, &p.meeting_id, &provider, &model, p.replace)
+                    .await
+                    .map_err(Into::into)
             }
             .await,
         )
@@ -1845,20 +1836,19 @@ impl NootleMcpServer {
                     scope: p.scope,
                     tags: p.tags,
                 };
-                Ok::<_, NootleError>(
-                    ops::ask(
-                        &self.db,
-                        &llm,
-                        &embedding,
-                        &p.question,
-                        p.conversation_id.as_deref(),
-                        p.save,
-                        &provider,
-                        &model,
-                        &filters,
-                    )
-                    .await?,
+                ops::ask(
+                    &self.db,
+                    &llm,
+                    &embedding,
+                    &p.question,
+                    p.conversation_id.as_deref(),
+                    p.save,
+                    &provider,
+                    &model,
+                    &filters,
                 )
+                .await
+                .map_err(Into::into)
             }
             .await,
         )
@@ -1917,10 +1907,9 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    ops::analyze_sentiment(&self.db, &llm, &p.meeting_id, &provider, &model)
-                        .await?,
-                )
+                ops::analyze_sentiment(&self.db, &llm, &p.meeting_id, &provider, &model)
+                    .await
+                    .map_err(Into::into)
             }
             .await,
         )
@@ -1943,18 +1932,17 @@ impl NootleMcpServer {
             async {
                 self.db.get_meeting(&p.meeting_id)?;
                 let (llm, provider, model) = self.llm(&p.llm).await?;
-                Ok::<_, NootleError>(
-                    crate::room_recap::generate(
-                        &self.db,
-                        &llm,
-                        crate::room_recap::system_synth()?,
-                        &ops::recordings_dir()?,
-                        &p.meeting_id,
-                        &provider,
-                        &model,
-                    )
-                    .await?,
+                crate::room_recap::generate(
+                    &self.db,
+                    &llm,
+                    crate::room_recap::system_synth()?,
+                    &ops::recordings_dir()?,
+                    &p.meeting_id,
+                    &provider,
+                    &model,
                 )
+                .await
+                .map_err(Into::into)
             }
             .await,
         )
@@ -2294,12 +2282,9 @@ pub fn serve_stdio(db: Database, read_only: bool) -> Result<(), Box<dyn std::err
 
 /// Format milliseconds as HH:MM:SS.mmm
 fn format_ms(ms: i64) -> String {
-    let total_seconds = ms / 1000;
-    let hours = total_seconds / 3600;
-    let minutes = (total_seconds % 3600) / 60;
-    let seconds = total_seconds % 60;
-    let millis = ms % 1000;
-    format!("{:02}:{:02}:{:02}.{:03}", hours, minutes, seconds, millis)
+    let secs = ms / 1000;
+    let (hours, minutes, seconds) = (secs / 3600, (secs % 3600) / 60, secs % 60);
+    format!("{hours:02}:{minutes:02}:{seconds:02}.{:03}", ms % 1000)
 }
 
 #[cfg(test)]
@@ -2333,10 +2318,24 @@ mod tests {
         }
     }
 
+    /// The tools/list JSON, compared to a fixture so refactors can't change
+    /// any tool's name, schema, description or annotations unnoticed. Run
+    /// with UPDATE_SNAPSHOTS=1 to rewrite the fixture after a deliberate change.
+    #[test]
+    fn tool_list_matches_snapshot() {
+        let db = Arc::new(Database::new_in_memory().unwrap());
+        let tools = NootleMcpServer::new(db).tool_router.list_all();
+        let json = serde_json::to_string_pretty(&tools).unwrap() + "\n";
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/mcp_tools.json");
+        if std::env::var_os("UPDATE_SNAPSHOTS").is_some() {
+            std::fs::write(path, &json).unwrap();
+        }
+        assert_eq!(json, std::fs::read_to_string(path).unwrap());
+    }
+
     fn setup_test_db() -> Arc<Database> {
         let db = Database::new_in_memory().unwrap();
 
-        // Create a test meeting
         let meeting = db
             .create_meeting(NewMeeting {
                 title: "Test Meeting".to_string(),
@@ -2345,26 +2344,30 @@ mod tests {
             })
             .unwrap();
 
-        // Add transcript segments
-        db.create_transcript_segment(NewTranscriptSegment {
-            meeting_id: meeting.id.clone(),
-            speaker_label: "Alice".to_string(),
-            text: "Hello everyone, welcome to the test meeting.".to_string(),
-            start_ms: 0,
-            end_ms: 3000,
-            confidence: 0.95,
-        })
-        .unwrap();
-
-        db.create_transcript_segment(NewTranscriptSegment {
-            meeting_id: meeting.id.clone(),
-            speaker_label: "Bob".to_string(),
-            text: "Thanks Alice, let's discuss the project updates.".to_string(),
-            start_ms: 3000,
-            end_ms: 6000,
-            confidence: 0.92,
-        })
-        .unwrap();
+        for (speaker, text, start_ms, confidence) in [
+            (
+                "Alice",
+                "Hello everyone, welcome to the test meeting.",
+                0,
+                0.95,
+            ),
+            (
+                "Bob",
+                "Thanks Alice, let's discuss the project updates.",
+                3000,
+                0.92,
+            ),
+        ] {
+            db.create_transcript_segment(NewTranscriptSegment {
+                meeting_id: meeting.id.clone(),
+                speaker_label: speaker.to_string(),
+                text: text.to_string(),
+                start_ms,
+                end_ms: start_ms + 3000,
+                confidence,
+            })
+            .unwrap();
+        }
 
         Arc::new(db)
     }
@@ -2413,7 +2416,6 @@ mod tests {
         let result = server.list_meetings(Parameters(params)).await;
         assert!(result.is_ok());
         let result = result.unwrap();
-        // Should contain the test meeting
         let text = result.content[0].as_text().expect("Expected text content");
         assert!(text.text.contains("Test Meeting"));
     }
@@ -2445,6 +2447,31 @@ mod tests {
 
     fn meeting_id(db: &Database) -> String {
         db.list_meetings(None, true, None).unwrap()[0].id.clone()
+    }
+
+    /// Adds an insight to the test meeting, returning its ID.
+    fn add_insight(db: &Database, insight_type: &str, content: &str, at: Option<i64>) -> String {
+        db.create_insight(crate::db::NewInsight {
+            meeting_id: meeting_id(db),
+            insight_type: insight_type.into(),
+            content: content.into(),
+            context: None,
+            transcript_start_ms: at,
+            transcript_end_ms: None,
+        })
+        .unwrap()
+        .id
+    }
+
+    /// Adds an action item assigned to Alice, returning its ID.
+    fn add_action_item(db: &Database, content: &str, at: Option<i64>, due: Option<&str>) -> String {
+        db.create_action_item(crate::db::NewActionItem {
+            insight_id: add_insight(db, "action_item", content, at),
+            assignee: Some("Alice".into()),
+            due_date: due.map(Into::into),
+        })
+        .unwrap()
+        .id
     }
 
     #[test]
@@ -2633,27 +2660,11 @@ mod tests {
     fn test_update_action_item_keeps_omitted_fields() {
         let db = setup_test_db();
         let server = NootleMcpServer::new(db.clone());
-        let insight = db
-            .create_insight(crate::db::NewInsight {
-                meeting_id: meeting_id(&db),
-                insight_type: "action_item".into(),
-                content: "Write the doc".into(),
-                context: None,
-                transcript_start_ms: None,
-                transcript_end_ms: None,
-            })
-            .unwrap();
-        let item = db
-            .create_action_item(crate::db::NewActionItem {
-                insight_id: insight.id,
-                assignee: Some("Alice".into()),
-                due_date: Some("2026-01-01".into()),
-            })
-            .unwrap();
+        let item_id = add_action_item(&db, "Write the doc", None, Some("2026-01-01"));
         let update = |status: Option<&str>, assignee: Option<&str>, due_date: Option<&str>| {
             output(
                 server.update_action_item(Parameters(UpdateActionItemParams {
-                    id: item.id.clone(),
+                    id: item_id.clone(),
                     status: status.map(Into::into),
                     assignee: assignee.map(Into::into),
                     due_date: due_date.map(Into::into),
@@ -2676,19 +2687,10 @@ mod tests {
         let db = setup_test_db();
         let server = NootleMcpServer::new(db.clone());
         let meeting = meeting_id(&db);
-        let insight = db
-            .create_insight(crate::db::NewInsight {
-                meeting_id: meeting.clone(),
-                insight_type: "decision".into(),
-                content: "Ship on Friday".into(),
-                context: None,
-                transcript_start_ms: None,
-                transcript_end_ms: None,
-            })
-            .unwrap();
+        let insight_id = add_insight(&db, "decision", "Ship on Friday", None);
         let dismiss = |dismissed: bool| {
             output(server.dismiss_insights(Parameters(DismissInsightsParams {
-                ids: vec![insight.id.clone()],
+                ids: vec![insight_id.clone()],
                 dismissed,
             })))
             .1["changed"]
@@ -2715,23 +2717,7 @@ mod tests {
     fn test_commitments() {
         let db = setup_test_db();
         let server = NootleMcpServer::new(db.clone());
-        let insight = db
-            .create_insight(crate::db::NewInsight {
-                meeting_id: meeting_id(&db),
-                insight_type: "action_item".into(),
-                content: "Send the deck".into(),
-                context: None,
-                transcript_start_ms: Some(3000),
-                transcript_end_ms: None,
-            })
-            .unwrap();
-        let item = db
-            .create_action_item(crate::db::NewActionItem {
-                insight_id: insight.id,
-                assignee: Some("Alice".into()),
-                due_date: None,
-            })
-            .unwrap();
+        let item_id = add_action_item(&db, "Send the deck", Some(3000), None);
         let list = |owner: Option<&str>, status: Option<&str>| {
             output(server.list_commitments(Parameters(ListCommitmentsParams {
                 owner: owner.map(Into::into),
@@ -2741,17 +2727,17 @@ mod tests {
         };
         let (_, open) = list(Some("alice"), Some("open"));
         assert_eq!(open["total"], 1);
-        assert_eq!(open["items"][0]["id"], item.id.as_str());
+        assert_eq!(open["items"][0]["id"], item_id.as_str());
         assert_eq!(list(Some("Bob"), None).1["total"], 0);
         assert!(list(None, Some("finished")).0);
 
         let (_, updated) = output(server.update_commitment(Parameters(UpdateCommitmentParams {
-            id: item.id.clone(),
+            id: item_id.clone(),
             status: "dropped".into(),
         })));
         assert_eq!(updated["status"], "dropped");
         assert_eq!(
-            db.get_insight_by_action_item(&item.id)
+            db.get_insight_by_action_item(&item_id)
                 .unwrap()
                 .status
                 .as_deref(),

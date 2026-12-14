@@ -3,7 +3,7 @@
 //! The notes editor shows it as ghost text that Tab accepts.
 
 use crate::db::{Database, TranscriptSegment};
-use crate::llm::{ChatMessage, LlmRegistry};
+use crate::llm::LlmRegistry;
 use crate::summarization::transcript_lines;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
@@ -241,10 +241,7 @@ pub async fn suggest(
     }
     let focus = format!("{} {}", meeting.title, tail(before, 400));
     let transcript = relevant_transcript(&segments, &focus, TRANSCRIPT_CHARS);
-    let messages = vec![ChatMessage {
-        role: "user".into(),
-        content: prompt(&meeting.title, before, after, &transcript),
-    }];
+    let messages = crate::ops::user_prompt(prompt(&meeting.title, before, after, &transcript));
     let reply = crate::ops::chat(llm, provider, model, messages).await?;
     Ok(suggestion(&reply, before, after))
 }

@@ -79,11 +79,6 @@ pub fn list(db: &Database, owner: Option<&str>, status: Option<&str>) -> Result<
         .collect())
 }
 
-/// Whether a commitment is still to be done.
-pub fn is_pending(c: &Commitment) -> bool {
-    c.status == "open" || c.status == "slipped"
-}
-
 const STOP_WORDS: &[&str] = &[
     "about", "after", "again", "also", "been", "before", "could", "does", "done", "each", "from",
     "going", "have", "into", "just", "know", "like", "make", "more", "next", "over", "should",
@@ -320,20 +315,14 @@ fn prompt(check: &Check) -> Vec<ChatMessage> {
          \"quote\": \"the words that show it\"}]}\n\
          timestamp_ms is about when the words that show it were said. quote is at most 25 \
          words copied from the excerpt. Leave out commitments that stay open.";
-    vec![
-        ChatMessage {
-            role: "system".into(),
-            content: system.into(),
-        },
-        ChatMessage {
-            role: "user".into(),
-            content: format!(
-                "COMMITMENTS:\n{}\n\nEXCERPTS FROM THE NEW MEETING:\n{}",
-                commitments.join("\n"),
-                excerpts.join("\n\n")
-            ),
-        },
-    ]
+    crate::ops::prompt(
+        system,
+        format!(
+            "COMMITMENTS:\n{}\n\nEXCERPTS FROM THE NEW MEETING:\n{}",
+            commitments.join("\n"),
+            excerpts.join("\n\n")
+        ),
+    )
 }
 
 /// Reads the model's reply: verdicts for known commitments only, done or
