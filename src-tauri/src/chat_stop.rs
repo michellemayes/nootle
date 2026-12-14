@@ -48,17 +48,12 @@ impl ChatRuns {
     }
 
     pub fn stop(&self, run_id: &str) {
-        self.runs()
-            .entry(run_id.to_string())
-            .or_default()
-            .cancel();
+        self.runs().entry(run_id.to_string()).or_default().cancel();
     }
 }
 
 /// Awaits a model call, failing with [`Stopped`] if its run is stopped first.
-pub async fn until_stopped<T>(
-    call: impl Future<Output = anyhow::Result<T>>,
-) -> anyhow::Result<T> {
+pub async fn until_stopped<T>(call: impl Future<Output = anyhow::Result<T>>) -> anyhow::Result<T> {
     let Ok(token) = STOP.try_with(CancellationToken::clone) else {
         return call.await;
     };
