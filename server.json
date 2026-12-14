@@ -3,7 +3,7 @@
   "name": "ai.nootle/nootle",
   "title": "Nootle",
   "description": "Read the meetings you share from Nootle, the open-source AI meeting recorder for Mac.",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "websiteUrl": "https://nootle.ai/ai-connector",
   "repository": {
     "url": "https://github.com/michellemayes/nootle",

@@ -10,6 +10,7 @@
 // a token only while answering that client's request.
 
 import { createHash, hkdfSync } from "node:crypto";
+import { fetchClientMetadata, isMetadataClientId } from "@/lib/client-metadata";
 import { sealer } from "@/lib/seal";
 
 /** How long each sealed thing is good for, in seconds. Client ids never expire. */
@@ -62,6 +63,8 @@ export const authorizationServerMetadata = (origin: string) => ({
   grant_types_supported: ["authorization_code", "refresh_token"],
   code_challenge_methods_supported: ["S256"],
   token_endpoint_auth_methods_supported: ["none"],
+  client_id_metadata_document_supported: true,
+  authorization_response_iss_parameter_supported: true,
 });
 
 /** What the MCP server answers a request without a valid token, pointing the client at sign-in. */
@@ -86,7 +89,10 @@ const isRedirectUri = (uri: unknown): uri is string => {
   }
 };
 
-/** Dynamic client registration (RFC 7591): the client id holds its own redirect URIs. */
+/**
+ * Dynamic client registration (RFC 7591), deprecated in MCP 2026-07-28 in favour of
+ * client ID metadata documents but kept for older clients: the client id holds its own redirect URIs.
+ */
 export function registerClient(body: unknown): object | { error: string; error_description: string } {
   const { redirect_uris, client_name } = (body ?? {}) as Record<string, unknown>;
   if (!Array.isArray(redirect_uris) || redirect_uris.length === 0 || !redirect_uris.every(isRedirectUri)) {
@@ -104,9 +110,14 @@ export function registerClient(body: unknown): object | { error: string; error_d
   };
 }
 
-/** The registered client's name, if `client_id` may send people back to `redirect_uri`. */
-export function checkClient(clientId: unknown, redirectUri: unknown): { name: string } | null {
-  const client = open<Client>("client", clientId);
+/**
+ * The client's name, if `client_id` may send people back to `redirect_uri`.
+ * The client id is either a metadata document URL or one this server sealed at registration.
+ */
+export async function checkClient(clientId: unknown, redirectUri: unknown): Promise<{ name: string } | null> {
+  const client = isMetadataClientId(clientId)
+    ? await fetchClientMetadata(clientId, isRedirectUri)
+    : open<Client>("client", clientId);
   return client && typeof redirectUri === "string" && client.redirect_uris.includes(redirectUri) ? client : null;
 }
 
@@ -126,10 +137,10 @@ export interface AuthorizeRequest {
  * The sign-in request on the authorize page: OAuth's query parameters, or
  * `request`, the sealed one a failed attempt comes back with. A string says what's wrong.
  */
-export function parseAuthorizeRequest(params: Record<string, string | undefined>): AuthorizeRequest | string {
+export async function parseAuthorizeRequest(params: Record<string, string | undefined>): Promise<AuthorizeRequest | string> {
   if (params.request) return openAuthorizeRequest(params.request) ?? "This sign-in took too long.";
   const { response_type, client_id, redirect_uri, code_challenge, code_challenge_method, state } = params;
-  const client = checkClient(client_id, redirect_uri);
+  const client = await checkClient(client_id, redirect_uri);
   if (!client) return "This app isn't registered with Nootle, or sent you to the wrong place.";
   if (response_type !== "code") return "This app asked for a kind of sign-in Nootle doesn't support.";
   if (code_challenge_method !== "S256" || !code_challenge || !/^[A-Za-z0-9_-]{43}$/.test(code_challenge)) {
