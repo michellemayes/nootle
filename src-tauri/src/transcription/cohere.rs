@@ -8,7 +8,10 @@
 // on Hugging Face (melser/cohere-transcribe-2.0-onnx); keep them in step.
 
 use super::bark::{segments, Frontend};
-use super::{argmax_with_prob, build_session, TranscriptionSegment, N_FFT, N_MELS, SAMPLE_RATE};
+use super::{
+    argmax_with_prob, build_session, spread_by_length, TranscriptionSegment, N_FFT, N_MELS,
+    SAMPLE_RATE,
+};
 use anyhow::{anyhow, bail, Context};
 use ndarray::Array2;
 use ort::session::Session;
@@ -302,27 +305,7 @@ fn timed_sentences(
     }
     sentences.push(current);
     sentences.retain(|s| !s.trim().is_empty());
-
-    let total = sentences
-        .iter()
-        .map(|s| s.chars().count())
-        .sum::<usize>()
-        .max(1) as u64;
-    let span = end_ms.saturating_sub(start_ms);
-    let mut chars = 0;
-    sentences
-        .into_iter()
-        .map(|s| {
-            let from = start_ms + span * chars / total;
-            chars += s.chars().count() as u64;
-            TranscriptionSegment {
-                text: s.trim().to_string(),
-                start_ms: from,
-                end_ms: start_ms + span * chars / total,
-                confidence,
-            }
-        })
-        .collect()
+    spread_by_length(sentences, confidence, start_ms, end_ms)
 }
 
 /// Decoding for the SentencePiece-style BPE in `tokenizer.json`: `▁` marks

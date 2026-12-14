@@ -613,6 +613,36 @@ fn sentences(
         .collect()
 }
 
+/// Times each sentence by its share of the characters between `start_ms` and
+/// `end_ms`, for models that give no timings.
+pub(crate) fn spread_by_length(
+    sentences: Vec<String>,
+    confidence: f32,
+    start_ms: u64,
+    end_ms: u64,
+) -> Vec<TranscriptionSegment> {
+    let total = sentences
+        .iter()
+        .map(|s| s.chars().count())
+        .sum::<usize>()
+        .max(1) as u64;
+    let span = end_ms.saturating_sub(start_ms);
+    let mut chars = 0;
+    sentences
+        .into_iter()
+        .map(|s| {
+            let from = start_ms + span * chars / total;
+            chars += s.chars().count() as u64;
+            TranscriptionSegment {
+                text: s.trim().to_string(),
+                start_ms: from,
+                end_ms: start_ms + span * chars / total,
+                confidence,
+            }
+        })
+        .collect()
+}
+
 // ── Decoder state helpers ────────────────────────────────────────────────────
 
 /// Extract LSTM state dimensions [layers, 1, hidden] from a decoder input by name.

@@ -59,11 +59,7 @@ pub struct DiarizationEngine {
 impl DiarizationEngine {
     /// Get the directory where diarization models are stored.
     pub fn model_dir() -> PathBuf {
-        dirs::data_dir()
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Nootle")
-            .join("models")
-            .join("diarization")
+        crate::model_registry::models_root().join("diarization")
     }
 
     /// Check if diarization models are available in a given directory.
@@ -80,16 +76,11 @@ impl DiarizationEngine {
             ));
         }
 
-        let segmentation = crate::transcription::build_session(
-            &model_dir.join("segmentation.onnx"),
-            "segmentation",
-            true,
-        )?;
-        let embedding = crate::transcription::build_session(
-            &model_dir.join("embedding.onnx"),
-            "speaker embedding",
-            true,
-        )?;
+        let session = |file: &str, label: &str| {
+            crate::transcription::build_session(&model_dir.join(file), label, true)
+        };
+        let segmentation = session("segmentation.onnx", "segmentation")?;
+        let embedding = session("embedding.onnx", "speaker embedding")?;
         tracing::info!("Diarization engine loaded");
 
         Ok(Self {
@@ -489,16 +480,11 @@ fn absorb_minor_clusters(
     weights: &[i64],
     min_weight: i64,
 ) -> Vec<usize> {
-    let count = clusters.iter().max().map_or(0, |m| m + 1);
-    let dim = embeddings.first().map_or(0, |e| e.len());
     // Summed voices are enough: cosine similarity ignores their length.
-    let mut voice = vec![vec![0.0f32; dim]; count];
+    let mut voice = cluster_sums(embeddings, clusters);
+    let count = voice.len();
     let mut total = vec![0i64; count];
-    for ((e, &c), &w) in embeddings.iter().zip(clusters).zip(weights) {
-        voice[c]
-            .iter_mut()
-            .zip(e.iter())
-            .for_each(|(acc, x)| *acc += x);
+    for (&c, &w) in clusters.iter().zip(weights) {
         total[c] += w;
     }
     let mut merged_into: Vec<usize> = (0..count).collect();
@@ -547,6 +533,15 @@ fn number_by_first_appearance(ids: impl Iterator<Item = usize>) -> Vec<usize> {
 
 /// Unit-length mean voice of each cluster from [`cluster_voices`].
 pub fn centroids(embeddings: &[&[f32]], clusters: &[usize]) -> Vec<Vec<f32>> {
+    let mut sums = cluster_sums(embeddings, clusters);
+    for sum in &mut sums {
+        normalize(sum);
+    }
+    sums
+}
+
+/// The sum of each cluster's voices.
+fn cluster_sums(embeddings: &[&[f32]], clusters: &[usize]) -> Vec<Vec<f32>> {
     let count = clusters.iter().max().map_or(0, |m| m + 1);
     let dim = embeddings.first().map_or(0, |e| e.len());
     let mut sums = vec![vec![0.0f32; dim]; count];
@@ -554,9 +549,6 @@ pub fn centroids(embeddings: &[&[f32]], clusters: &[usize]) -> Vec<Vec<f32>> {
         for (acc, x) in sums[c].iter_mut().zip(e.iter()) {
             *acc += x;
         }
-    }
-    for sum in &mut sums {
-        normalize(sum);
     }
     sums
 }

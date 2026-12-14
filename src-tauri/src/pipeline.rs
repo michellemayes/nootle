@@ -108,10 +108,10 @@ impl LiveTranscriber {
 
     /// End of the stream: transcribes the utterance still in progress.
     pub fn finish(&mut self) -> Vec<Sentence> {
-        match self.endpointer.flush() {
-            Some(u) => self.transcribe(u),
-            None => Vec::new(),
-        }
+        self.endpointer
+            .flush()
+            .map(|u| self.transcribe(u))
+            .unwrap_or_default()
     }
 
     fn transcribe(&mut self, utterance: Utterance) -> Vec<Sentence> {
@@ -167,13 +167,9 @@ fn span(audio: &[f32], base: usize, from_ms: u64, to_ms: u64) -> &[f32] {
 /// `in_call`: a meeting app is already using the mic.
 pub fn live_transcriber(in_call: bool) -> Result<LiveTranscriber> {
     let engine = TranscriptionEngine::load().context("Transcription model failed to load")?;
-    let diarization = match DiarizationEngine::load() {
-        Ok(e) => Some(e),
-        Err(err) => {
-            tracing::info!("Diarization models not available, skipping: {err}");
-            None
-        }
-    };
+    let diarization = DiarizationEngine::load()
+        .inspect_err(|err| tracing::info!("Diarization models not available, skipping: {err}"))
+        .ok();
     Ok(LiveTranscriber::new(
         engine,
         SpeakerAttributor::new(diarization, in_call),
