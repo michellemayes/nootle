@@ -40,7 +40,7 @@ import { LinearTeamSetting } from "@/components/LinearTeamSetting";
 
 import { useInsightTypes } from "@/hooks/useInsightTypes";
 import { useAppVersion } from "@/hooks/useAppVersion";
-import { checkForUpdates, useUpdater } from "@/hooks/useUpdater";
+import { AUTO_UPDATE_SETTING, checkForUpdates, useUpdater } from "@/hooks/useUpdater";
 import { AccentColorPicker, BackgroundThemePicker } from "@/components/ThemePickers";
 import { VariantPicker, DownloadProgressBar } from "@/components/ModelDownload";
 import { EyeOff, Eye, Moon, Sun, Pencil, Trash2, Plus, Link, Unlink, LogIn, ExternalLink, Terminal, Loader2, RefreshCw } from "lucide-react";
@@ -1329,7 +1329,8 @@ export function SettingsPage() {
                   <CheckForUpdatesButton />
                 </CardAction>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-6">
+                <BooleanSettingRow setting={AUTO_UPDATE_SETTING} defaultValue label="Install updates automatically" />
                 <McpSetup />
               </CardContent>
             </Card>
