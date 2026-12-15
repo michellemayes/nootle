@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.77.1] - 2026-12-15
+
+### Build
+
+- Cut five dependencies (root lockfile −167 packages) (#335) ([5187bbe](https://github.com/michellemayes/nootle/commit/5187bbe39a263e45bf720473b9554e2d547aeb23))
+
 ## [0.77.0] - 2026-12-14
 
 ### Features
