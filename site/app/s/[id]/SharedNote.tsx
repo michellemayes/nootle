@@ -23,7 +23,7 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { SiClaude, SiOpenai } from "react-icons/si";
+import { SiClaude, SiOpenai } from "@/components/BrandIcons";
 import { DownloadButton } from "@/components/DownloadButton";
 import { RELEASES_URL } from "@/components/site-config";
 import { REFERRAL_DISCOUNT_PERCENT } from "@/lib/account/plans";

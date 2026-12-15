@@ -1,12 +1,11 @@
 "use client";
 
-import { useRef, type ComponentProps } from "react";
+import { useLayoutEffect, useRef, type ComponentProps } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { SplitText } from "gsap/SplitText";
-import { useGSAP } from "@gsap/react";
 
-gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText);
+gsap.registerPlugin(ScrollTrigger, SplitText);
 
 const bounce = "back.out(1.7)";
 
@@ -29,8 +28,8 @@ const bounce = "back.out(1.7)";
 export function PageMotion({ children, ...props }: ComponentProps<"main">) {
   const ref = useRef<HTMLElement>(null);
 
-  useGSAP(
-    (_, contextSafe) => {
+  useLayoutEffect(() => {
+    const ctx = gsap.context((_: gsap.Context, contextSafe?: gsap.ContextSafeFunc) => {
       const mm = gsap.matchMedia();
       mm.add("(prefers-reduced-motion: no-preference)", () => {
         const q = gsap.utils.selector(ref);
@@ -96,7 +95,7 @@ export function PageMotion({ children, ...props }: ComponentProps<"main">) {
             duration: 0.6,
             overwrite: true,
           }),
-        );
+        ) as EventListener;
         q("[data-wiggle]").forEach((el) => el.addEventListener("mouseenter", wiggle));
 
         const doodles = q("[data-doodle]");
@@ -168,9 +167,9 @@ export function PageMotion({ children, ...props }: ComponentProps<"main">) {
           q("[data-wiggle]").forEach((el) => el.removeEventListener("mouseenter", wiggle));
         };
       });
-    },
-    { scope: ref },
-  );
+    }, ref);
+    return () => ctx.revert();
+  }, []);
 
   return (
     <main ref={ref} {...props}>
