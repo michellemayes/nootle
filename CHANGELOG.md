@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.78.2] - 2026-12-16
+
+### Bug Fixes
+
+- Run automatic update installs from the backend (#338) ([33600a0](https://github.com/michellemayes/nootle/commit/33600a0239bfc3cf98455f8a12f36a4d1b7f4d23))
+
 ## [0.78.1] - 2026-12-16
 
 ### Bug Fixes
