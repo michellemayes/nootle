@@ -47,7 +47,7 @@ import { EyeOff, Eye, Moon, Sun, Pencil, Trash2, Plus, Link, Unlink, LogIn, Exte
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { formatBytes } from "@/lib/utils";
 import { useIntegrations } from "@/hooks/useIntegrations";
-import { INTEGRATION_TYPES } from "@/lib/integrations";
+import { INTEGRATION_TYPES, credentialsFilled } from "@/lib/integrations";
 import { SNAPSHOTS_SETTING } from "@/hooks/useSnapshots";
 import { COACH_SETTING } from "@/hooks/useCoach";
 import { NOTE_SUGGESTIONS_SETTING } from "@/hooks/useNoteSuggestions";
@@ -174,8 +174,7 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
       return;
     }
 
-    const hasAllRequired = intType.fields.every((f) => fields[f.key]?.trim());
-    if (!hasAllRequired) return;
+    if (!credentialsFilled(intType, fields)) return;
 
     let creds: Record<string, string> = fields;
     if (isObsidian) {
@@ -348,7 +347,7 @@ function IntegrationCard({ intType, connectedIntegration, canSignIn, quickConnec
                 <Button
                   size="sm"
                   onClick={handleConnect}
-                  disabled={saving || !intType.fields.every((f) => fields[f.key]?.trim())}
+                  disabled={saving || !credentialsFilled(intType, fields)}
                 >
                   {saving ? "Saving…" : "Save"}
                 </Button>

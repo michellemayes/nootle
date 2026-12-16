@@ -65,6 +65,17 @@ pub async fn execute_workflow(
             execute_asana(workflow, integration, context, llm, llm_provider, llm_model).await
         }
         "jira" => execute_jira(workflow, integration, context, llm, llm_provider, llm_model).await,
+        "greenhouse" => {
+            let (creds, config) = parse_creds_and_config(integration, workflow)?;
+            GreenhouseApi::from_creds(&creds)?
+                .log_notes(
+                    &context.attendees,
+                    &context.meeting_title,
+                    &render_default_summary_body(context),
+                    &note_visibility(&config)?,
+                )
+                .await
+        }
         "obsidian" => execute_obsidian(workflow, integration, context).await,
         "hubspot" | "salesforce" => {
             let crm = if integration.integration_type == "hubspot" {
@@ -1758,6 +1769,169 @@ impl SalesforceApi {
     }
 }
 
+/// Greenhouse's Harvest v3 API, signed in through the client credentials
+/// flow of a custom integration's Harvest V3 (OAuth) credentials.
+struct GreenhouseApi {
+    auth: String,
+    api: String,
+    client_id: String,
+    client_secret: String,
+    /// The Greenhouse user the notes are written as; without one they come
+    /// from the credentials' integration user.
+    user_id: Option<String>,
+}
+
+/// Who can read a Greenhouse note: `private` unless the workflow picks
+/// `public` or `admin_only`.
+fn note_visibility(config: &serde_json::Value) -> std::result::Result<String, String> {
+    let visibility = text_field(config, "visibility").unwrap_or_else(|| "private".into());
+    match visibility.as_str() {
+        "private" | "public" | "admin_only" => Ok(visibility),
+        other => Err(format!(
+            "Greenhouse note visibility must be private, public or admin_only, not {other}"
+        )),
+    }
+}
+
+impl GreenhouseApi {
+    fn from_creds(creds: &serde_json::Value) -> std::result::Result<Self, String> {
+        let field = |key: &str, label: &str| required_cred(creds, key, label, "Greenhouse");
+        Ok(Self {
+            auth: "https://auth.greenhouse.io".into(),
+            api: "https://harvest.greenhouse.io".into(),
+            client_id: field("client_id", "client ID")?,
+            client_secret: field("client_secret", "client secret")?,
+            user_id: text_field(creds, "user_id"),
+        })
+    }
+
+    async fn sign_in(&self) -> std::result::Result<String, String> {
+        let form = {
+            let mut form = url::form_urlencoded::Serializer::new(String::new());
+            form.append_pair("grant_type", "client_credentials");
+            if let Some(user) = &self.user_id {
+                form.append_pair("sub", user);
+            }
+            form.finish()
+        };
+        let body = send_api(
+            crate::http::CLIENT
+                .post(format!("{}/token", self.auth))
+                .basic_auth(&self.client_id, Some(&self.client_secret))
+                .header(
+                    reqwest::header::CONTENT_TYPE,
+                    "application/x-www-form-urlencoded",
+                )
+                .body(form),
+            "Greenhouse",
+            "Greenhouse sign-in error",
+            Some("Greenhouse turned down the client ID and secret. Check that they're Harvest V3 (OAuth) credentials."),
+        )
+        .await?;
+        body["access_token"]
+            .as_str()
+            .map(String::from)
+            .ok_or("Greenhouse sent no access token".into())
+    }
+
+    async fn send(
+        request: reqwest::RequestBuilder,
+    ) -> std::result::Result<serde_json::Value, String> {
+        send_api(
+            request,
+            "Greenhouse",
+            "Greenhouse error",
+            Some("Greenhouse turned down the request. Check that the credentials have the harvest:candidates:list and harvest:notes:create scopes."),
+        )
+        .await
+    }
+
+    /// The candidate with an attendee's email address. Attendees named
+    /// without an email aren't looked up, since names aren't unique.
+    async fn find_candidate(
+        &self,
+        token: &str,
+        attendee: &str,
+    ) -> std::result::Result<Option<CrmPerson>, String> {
+        if !attendee.contains('@') {
+            return Ok(None);
+        }
+        let found = Self::send(
+            crate::http::CLIENT
+                .get(format!("{}/v3/candidates", self.api))
+                .bearer_auth(token)
+                .query(&[
+                    ("email", attendee),
+                    ("fields", "id,first_name,last_name"),
+                    ("per_page", "1"),
+                ]),
+        )
+        .await?;
+        Ok(found.as_array().and_then(|c| c.first()).and_then(|c| {
+            let id = c["id"].as_i64()?;
+            let name = format!(
+                "{} {}",
+                c["first_name"].as_str().unwrap_or_default(),
+                c["last_name"].as_str().unwrap_or_default()
+            )
+            .trim()
+            .to_string();
+            Some(CrmPerson {
+                id: id.to_string(),
+                name: if name.is_empty() {
+                    attendee.into()
+                } else {
+                    name
+                },
+            })
+        }))
+    }
+
+    /// Adds `markdown`, headed by the meeting's title, as a note on every
+    /// attendee who is a candidate.
+    async fn log_notes(
+        &self,
+        attendees: &[String],
+        meeting_title: &str,
+        markdown: &str,
+        visibility: &str,
+    ) -> std::result::Result<WorkflowResult, String> {
+        if attendees.is_empty() {
+            return Err(no_attendees("Greenhouse"));
+        }
+        let token = self.sign_in().await?;
+        let candidates = people_on_record(
+            attendees,
+            "Greenhouse",
+            "Greenhouse candidates (matched by email)",
+            |a| {
+                let token = &token;
+                async move { self.find_candidate(token, &a).await }
+            },
+        )
+        .await?;
+        let body = format!("{meeting_title}\n\n{}", markdown.trim());
+        for candidate in &candidates {
+            Self::send(
+                crate::http::CLIENT
+                    .post(format!("{}/v3/notes", self.api))
+                    .bearer_auth(&token)
+                    .json(&serde_json::json!({
+                        "candidate_id": candidate.id.parse::<i64>().unwrap_or_default(),
+                        "note_type": "NOTE",
+                        "visibility": visibility,
+                        "body": body,
+                    })),
+            )
+            .await?;
+        }
+        Ok(WorkflowResult {
+            message: format!("Added a note in Greenhouse on {}", names(candidates)),
+            output: None,
+        })
+    }
+}
+
 pub(crate) fn sanitize_filename(name: &str) -> String {
     let sanitized: String = name
         .chars()
@@ -2408,6 +2582,100 @@ mod tests {
         )
         .unwrap();
         assert_eq!(linear_workflow_target(&db), Some(("ENG".into(), None)));
+    }
+
+    fn greenhouse(base: &str, user_id: Option<&str>) -> GreenhouseApi {
+        GreenhouseApi {
+            auth: base.into(),
+            api: base.into(),
+            client_id: "cid".into(),
+            client_secret: "secret".into(),
+            user_id: user_id.map(String::from),
+        }
+    }
+
+    #[tokio::test]
+    async fn greenhouse_notes_go_on_attendees_who_are_candidates() {
+        let (base, requests) = crate::test_http::serve(vec![
+            (
+                200,
+                r#"{"token_type": "Bearer", "access_token": "at-1", "expires_in": 3600}"#,
+            ),
+            (
+                200,
+                r#"[{"id": 41, "first_name": "Dana", "last_name": "Kim"}]"#,
+            ),
+            (200, "[]"),
+            (201, r#"{"id": 9, "candidate_id": 41}"#),
+        ])
+        .await;
+        let attendees = ["dana@example.com", "lee@acme.com", "Sam"].map(String::from);
+        let result = greenhouse(&base, Some("77"))
+            .log_notes(
+                &attendees,
+                "Onsite: system design",
+                "- Strong on caching",
+                "private",
+            )
+            .await
+            .unwrap();
+        assert_eq!(result.message, "Added a note in Greenhouse on Dana Kim");
+
+        let requests = requests.await.unwrap();
+        assert_eq!(requests.len(), 4);
+        let token = &requests[0];
+        assert!(token.starts_with("POST /token "));
+        assert!(token.contains("authorization: Basic Y2lkOnNlY3JldA=="));
+        assert!(token.ends_with("grant_type=client_credentials&sub=77"));
+        assert!(requests[1].starts_with("GET /v3/candidates?email=dana%40example.com&"));
+        assert!(requests[1].contains("authorization: Bearer at-1"));
+        let note = &requests[3];
+        assert!(note.starts_with("POST /v3/notes "));
+        assert!(note.contains(r#""candidate_id":41"#));
+        assert!(note.contains(r#""note_type":"NOTE""#));
+        assert!(note.contains(r#""visibility":"private""#));
+        assert!(note.contains(r#"Onsite: system design\n\n- Strong on caching"#));
+    }
+
+    #[tokio::test]
+    async fn greenhouse_needs_an_attendee_who_is_a_candidate() {
+        let none = greenhouse("http://127.0.0.1:9", None)
+            .log_notes(&[], "x", "x", "private")
+            .await
+            .unwrap_err();
+        assert!(none.contains("no calendar attendees"));
+
+        let (base, requests) =
+            crate::test_http::serve(vec![(200, r#"{"access_token": "at-1"}"#), (200, "[]")]).await;
+        let attendees = ["pat@example.com".to_string(), "Sam".to_string()];
+        let missing = greenhouse(&base, None)
+            .log_notes(&attendees, "x", "x", "private")
+            .await
+            .unwrap_err();
+        assert!(missing.contains("Greenhouse candidates"));
+        assert!(requests.await.unwrap()[0].ends_with("grant_type=client_credentials"));
+    }
+
+    #[tokio::test]
+    async fn greenhouse_explains_refused_credentials() {
+        let (base, _requests) =
+            crate::test_http::serve(vec![(401, r#"{"error": "invalid_client"}"#)]).await;
+        let err = greenhouse(&base, None)
+            .log_notes(&["pat@example.com".into()], "x", "x", "private")
+            .await
+            .unwrap_err();
+        assert!(err.contains("Greenhouse turned down the client ID and secret"));
+    }
+
+    #[test]
+    fn greenhouse_visibility_defaults_to_private() {
+        assert_eq!(note_visibility(&serde_json::json!({})).unwrap(), "private");
+        assert_eq!(
+            note_visibility(&serde_json::json!({ "visibility": " public " })).unwrap(),
+            "public"
+        );
+        assert!(note_visibility(&serde_json::json!({ "visibility": "everyone" })).is_err());
+        assert!(GreenhouseApi::from_creds(&serde_json::json!({ "client_id": "x" })).is_err());
     }
 
     #[tokio::test]
