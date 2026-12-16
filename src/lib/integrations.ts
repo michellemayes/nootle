@@ -79,9 +79,27 @@ export const INTEGRATION_TYPES = [
     tokenUrl: "https://developer.salesforce.com/blogs/2023/03/using-the-client-credentials-flow-for-easier-api-authentication",
     tokenHint: "In Setup → External Client App Manager, create an app with the api scope and the client credentials flow on. Under its policies, pick a run-as user who can read contacts and leads and create tasks, then copy the consumer key and secret.",
   },
+  {
+    type: "greenhouse", name: "Greenhouse",
+    fields: [
+      { key: "client_id", label: "Client ID", placeholder: "Harvest V3 (OAuth) client ID" },
+      { key: "client_secret", label: "Secret", placeholder: "Client secret" },
+      { key: "user_id", label: "User ID", placeholder: "Write notes as this user (optional)", optional: true },
+    ],
+    tokenUrl: "https://harvestdocs.greenhouse.io/docs/authentication",
+    tokenHint: "In Greenhouse's API Credentials page, create Harvest V3 (OAuth) credentials with the harvest:candidates:list and harvest:notes:create scopes, and copy the client ID and secret.",
+  },
   { type: "email", name: "Email", fields: [] },
   { type: "obsidian", name: "Obsidian", fields: [{ key: "vault_path", label: "Vault path", placeholder: "/path/to/vault" }] },
 ] as const;
+
+/** Whether every credential field the service needs has a value. */
+export function credentialsFilled(
+  intType: (typeof INTEGRATION_TYPES)[number],
+  values: Record<string, string | undefined>,
+): boolean {
+  return intType.fields.every((f) => ("optional" in f && f.optional) || values[f.key]?.trim());
+}
 
 export const ACTION_TYPES_BY_INTEGRATION: Record<string, { value: string; label: string; configFields: { key: string; label: string; placeholder: string; required: boolean }[] }[]> = {
   slack: [{ value: "post_summary", label: "Post summary", configFields: [
@@ -119,6 +137,10 @@ export const ACTION_TYPES_BY_INTEGRATION: Record<string, { value: string; label:
     { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },
   ] }],
   salesforce: [{ value: "log_tasks", label: "Log tasks on contacts and leads", configFields: [
+    { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },
+  ] }],
+  greenhouse: [{ value: "log_notes", label: "Add notes on candidates", configFields: [
+    { key: "visibility", label: "Visibility", placeholder: "private, public or admin_only (default private)", required: false },
     { key: "template_id", label: "Source template", placeholder: "Use this template's summary as {{template_summary}}", required: false },
   ] }],
   email: [{ value: "generate_draft", label: "Generate draft", configFields: [

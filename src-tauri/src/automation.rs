@@ -183,6 +183,23 @@ pub const CATALOG: &[IntegrationSpec] = &[
         }],
     },
     IntegrationSpec {
+        integration_type: "greenhouse",
+        name: "Greenhouse",
+        credential_fields: &[
+            field("client_id", "Harvest V3 (OAuth) client ID", true),
+            field("client_secret", "Harvest V3 (OAuth) client secret", true),
+            field("user_id", "Greenhouse user ID to write notes as", false),
+        ],
+        actions: &[ActionSpec {
+            action_type: "log_notes",
+            description: "Add the summary as a note on each calendar attendee who is a Greenhouse candidate, matched by email",
+            config_fields: &[
+                field("visibility", "Note visibility: private (default), public or admin_only", false),
+                TEMPLATE_ID,
+            ],
+        }],
+    },
+    IntegrationSpec {
         integration_type: "salesforce",
         name: "Salesforce",
         credential_fields: &[

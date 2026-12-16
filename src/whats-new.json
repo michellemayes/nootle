@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "greenhouse-workflow",
+      "date": "2026-12-16",
+      "title": "Send interview notes to Greenhouse",
+      "body": "A Greenhouse workflow adds your meeting summary as a note on each attendee who is a Greenhouse candidate, matched by email. Connect it in Settings with Harvest V3 (OAuth) credentials.",
+      "prs": []
+    },
+    {
       "id": "mcp-label-filters",
       "date": "2026-12-14",
       "title": "Leave labeled meetings out of AI searches",
