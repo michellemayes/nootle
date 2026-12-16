@@ -81,25 +81,41 @@ const WEB_MEETING_TITLES: &[&str] = &[
     "webex",
     "whereby",
     "jitsi",
+    "huddle",
 ];
 
-/// Whether a window of a meeting app is the meeting itself, judged by its
-/// title. Browsers and chat apps only count while a call is the visible tab
-/// or window, so ordinary browsing or chat is never captured.
-fn is_meeting_title(app: &str, title: &str) -> bool {
-    let title = title.to_lowercase();
+/// Whether a window of a meeting app is the meeting itself. Browsers and chat
+/// apps only count while a call is the visible tab or window, so ordinary
+/// browsing or chat is never captured.
+fn is_meeting_window(app: &str, w: &WindowInfo) -> bool {
+    let title = w.title.to_lowercase();
     if crate::detection::is_browser(app) {
         // Google Meet tabs are titled "Meet - abc-defg-hij".
         return title.starts_with("meet ") || WEB_MEETING_TITLES.iter().any(|t| title.contains(t));
     }
     match app {
-        "Slack" => title.contains("huddle"),
+        // The huddle window starts as "Slack - Huddle Preview" or "Huddle: #design"
+        // and is later retitled after the channel, so it's known by elimination:
+        // the chat window and its side windows end in "- Slack" whatever the
+        // language, and the border drawn round a share has no title.
+        "Slack" => {
+            title.contains("huddle")
+                || !(title.is_empty()
+                    || title == "slack"
+                    || title.ends_with(" - slack")
+                    || title.contains("mini panel"))
+        }
         // Discord's window is mostly chat; there's no reliable call title.
         "Discord" => false,
         // Zoom's home window, as opposed to the meeting.
         "Zoom" => !title.contains("workplace"),
         _ => true,
     }
+}
+
+/// A Slack window titled as the huddle, which Slack may float above others.
+fn is_named_huddle(app: &str, w: &WindowInfo) -> bool {
+    app == "Slack" && w.title.to_lowercase().contains("huddle")
 }
 
 fn is_call_app(w: &WindowInfo, call: &DetectedMeeting) -> bool {
@@ -133,11 +149,13 @@ pub fn pick_target(windows: &[WindowInfo], call: &DetectedMeeting) -> Option<Tar
     windows
         .iter()
         .enumerate()
-        .filter(|(_, w)| w.layer == 0 && w.width >= 480.0 && w.height >= 320.0)
-        .filter(|(_, w)| is_call_app(w, call) && is_meeting_title(app, &w.title))
+        .filter(|(_, w)| w.width >= 480.0 && w.height >= 320.0)
+        .filter(|(_, w)| w.layer == 0 || is_named_huddle(app, w))
+        .filter(|(_, w)| is_call_app(w, call) && is_meeting_window(app, w))
         .max_by(|(_, a), (_, b)| {
             a.on_screen
                 .cmp(&b.on_screen)
+                .then(is_named_huddle(app, a).cmp(&is_named_huddle(app, b)))
                 .then((a.width * a.height).total_cmp(&(b.width * b.height)))
         })
         .map(|(i, _)| Target::Meeting(i))
@@ -154,8 +172,7 @@ pub fn hidden_while_sharing(windows: &[WindowInfo], call: &DetectedMeeting) -> V
         .enumerate()
         .filter(|(_, w)| {
             w.is_own
-                || (is_call_app(w, call)
-                    && (!browser || w.layer != 0 || is_meeting_title(app, &w.title)))
+                || (is_call_app(w, call) && (!browser || w.layer != 0 || is_meeting_window(app, w)))
         })
         .map(|(i, _)| i)
         .collect()
@@ -507,6 +524,8 @@ pub(crate) mod platform {
     pub struct Capturer {
         // ScreenCaptureKit is async; this thread drives it.
         rt: tokio::runtime::Runtime,
+        /// The call app's windows when none was the meeting, logged on change.
+        last_miss: String,
     }
 
     impl Capturer {
@@ -514,7 +533,10 @@ pub(crate) mod platform {
             let rt = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()?;
-            Ok(Self { rt })
+            Ok(Self {
+                rt,
+                last_miss: String::new(),
+            })
         }
 
         /// The meeting window, or the display the user is sharing, as a JPEG
@@ -524,11 +546,16 @@ pub(crate) mod platform {
             call: &DetectedMeeting,
             max_edge: f64,
         ) -> anyhow::Result<Option<Capture>> {
-            self.rt.block_on(capture(call, max_edge))
+            self.rt
+                .block_on(capture(call, max_edge, &mut self.last_miss))
         }
     }
 
-    async fn capture(call: &DetectedMeeting, max_edge: f64) -> anyhow::Result<Option<Capture>> {
+    async fn capture(
+        call: &DetectedMeeting,
+        max_edge: f64,
+        last_miss: &mut String,
+    ) -> anyhow::Result<Option<Capture>> {
         let content = sc::ShareableContent::current()
             .await
             .map_err(|e| anyhow!("list windows (check Screen Recording permission): {e:?}"))?;
@@ -587,15 +614,24 @@ pub(crate) mod platform {
                 )
             }
             None => {
-                tracing::debug!(
-                    "No meeting window; {} windows: {:?}",
-                    call.display_name,
+                let seen = format!(
+                    "{:?}",
                     infos
                         .iter()
-                        .filter(|w| w.on_screen && is_call_app(w, call))
-                        .map(|w| (&w.title, w.layer))
+                        .filter(|w| is_call_app(w, call))
+                        .map(|w| (
+                            &w.title,
+                            w.layer,
+                            w.width as i32,
+                            w.height as i32,
+                            w.on_screen
+                        ))
                         .collect::<Vec<_>>()
                 );
+                if seen != *last_miss {
+                    tracing::info!("No {} meeting window among {seen}", call.display_name);
+                    *last_miss = seen;
+                }
                 return Ok(None);
             }
         };
@@ -801,23 +837,70 @@ mod tests {
         assert_eq!(pick_target(&windows, &zoom), Some(Target::Meeting(1)));
     }
 
+    const SLACK: &str = "com.tinyspeck.slackmacgap";
+
     #[test]
-    fn slack_only_in_a_huddle() {
-        let slack = call("com.tinyspeck.slackmacgap");
-        let chat = [window(
-            "com.tinyspeck.slackmacgap",
-            "general - Acme",
-            1400.0,
-            900.0,
-        )];
+    fn slack_chat_windows_are_never_the_huddle() {
+        let slack = call(SLACK);
+        let chat = [
+            window(SLACK, "general (Channel) - Acme - Slack", 1400.0, 900.0),
+            window(SLACK, "Threads - Acme - Slack", 900.0, 700.0),
+            window(SLACK, "Slack", 1400.0, 900.0),
+            window(SLACK, "Slack | mini panel", 600.0, 400.0),
+            window(SLACK, "", 1400.0, 900.0),
+        ];
         assert_eq!(pick_target(&chat, &slack), None);
-        let huddle = [window(
-            "com.tinyspeck.slackmacgap",
+    }
+
+    #[test]
+    fn slack_huddle_window_by_any_of_its_titles() {
+        let slack = call(SLACK);
+        for title in [
             "Huddle: design",
+            "Slack - Huddle",
+            "Slack - Huddle Preview",
+            "design",
+            "Sam Lee, Alex Kim",
+        ] {
+            let windows = [
+                window(SLACK, "general (Channel) - Acme - Slack", 1600.0, 1000.0),
+                window(SLACK, title, 800.0, 600.0),
+            ];
+            assert_eq!(
+                pick_target(&windows, &slack),
+                Some(Target::Meeting(1)),
+                "{title}"
+            );
+        }
+    }
+
+    #[test]
+    fn slack_huddle_window_counts_while_kept_on_top() {
+        let slack = call(SLACK);
+        let mut huddle = window(SLACK, "Huddle: design", 800.0, 600.0);
+        huddle.layer = 3;
+        let border = WindowInfo {
+            layer: 3,
+            ..window(SLACK, "", 1800.0, 1100.0)
+        };
+        let windows = [
+            border,
+            window(SLACK, "Project notes", 1200.0, 800.0),
+            huddle,
+        ];
+        assert_eq!(pick_target(&windows, &slack), Some(Target::Meeting(2)));
+    }
+
+    #[test]
+    fn slack_huddle_in_a_browser_tab() {
+        let chrome = call("com.google.Chrome.helper");
+        let windows = [window(
+            "com.google.Chrome",
+            "Huddle: design - Acme - Slack",
             1400.0,
             900.0,
         )];
-        assert_eq!(pick_target(&huddle, &slack), Some(Target::Meeting(0)));
+        assert_eq!(pick_target(&windows, &chrome), Some(Target::Meeting(0)));
     }
 
     fn floating(bundle_id: &str, title: &str) -> WindowInfo {
