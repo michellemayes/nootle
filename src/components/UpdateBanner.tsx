@@ -14,7 +14,7 @@ import {
 } from "@/hooks/useUpdater";
 
 export function updateBannerVisible(s: UpdaterState): boolean {
-  if (s.dismissed || (s.background && !s.manual)) return false;
+  if (s.dismissed) return false;
   if (s.status === "available" || s.status === "downloading" || s.status === "ready") return true;
   // Background checks stay silent unless they find something.
   return s.manual && (s.status === "checking" || s.status === "upToDate" || s.status === "error");
@@ -70,7 +70,7 @@ function BannerBody({ updater }: { updater: UpdaterState }) {
           detail={updater.progress === null ? "Downloading…" : `Downloading… ${updater.progress}%`}
         >
           <Progress percent={updater.progress} className="h-1.5" />
-          {!updater.background && <p className="text-xs text-muted-foreground">Nootle will restart when it's done.</p>}
+          <p className="text-xs text-muted-foreground">Nootle will restart when it's done.</p>
         </FloatingCardRow>
       );
     case "available":

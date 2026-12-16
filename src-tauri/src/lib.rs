@@ -2,6 +2,7 @@ pub mod account;
 pub mod analytics;
 pub mod audio;
 pub mod auto_stop;
+pub mod auto_update;
 pub mod automation;
 pub mod brief;
 pub mod brief_popup;
@@ -384,6 +385,7 @@ pub fn run() {
                 });
             }
             menu_bar::start(&app_handle);
+            auto_update::start(&app_handle);
             // Keep the knowledge base current: a pass shortly after launch,
             // then every half hour, reading only files that changed.
             {
@@ -495,6 +497,7 @@ pub fn run() {
             commands::stop_recording,
             commands::is_recording,
             relaunch::relaunch,
+            auto_update::installed_update,
             commands::current_recording,
             commands::recording_status,
             commands::set_recording_paused,
