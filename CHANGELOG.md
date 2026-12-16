@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.78.0] - 2026-12-16
+
+### Bug Fixes
+
+- **site:** Redirect the bare /s/ share path to the share-links explainer (#333) ([58c905e](https://github.com/michellemayes/nootle/commit/58c905e589ce6f2581cd83ec3fbe3acd9d9bd7a9))
+
+### Features
+
+- Add a Greenhouse workflow that notes meetings on candidates (#336) ([540aa96](https://github.com/michellemayes/nootle/commit/540aa9693dc12b5983a06da3116a2df9b4903693))
+
 ## [0.77.1] - 2026-12-15
 
 ### Build
