@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.78.1] - 2026-12-16
+
+### Bug Fixes
+
+- Capture snapshots from Slack huddle windows (#337) ([bba4a31](https://github.com/michellemayes/nootle/commit/bba4a3169f15e352932e08dcf9d61253972b8f81))
+
 ## [0.78.0] - 2026-12-16
 
 ### Bug Fixes
