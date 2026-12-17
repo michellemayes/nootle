@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.78.3] - 2026-12-17
+
+### Bug Fixes
+
+- **deps:** Patch the site's semver advisory and two yanked Rust crates (#339) ([fb43245](https://github.com/michellemayes/nootle/commit/fb432454ec6a0a1060c04acf901e3c78e9565177))
+
 ## [0.78.2] - 2026-12-16
 
 ### Bug Fixes
