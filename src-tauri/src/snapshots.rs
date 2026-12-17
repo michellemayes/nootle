@@ -161,6 +161,38 @@ pub fn pick_target(windows: &[WindowInfo], call: &DetectedMeeting) -> Option<Tar
         .map(|(i, _)| Target::Meeting(i))
 }
 
+/// Words in a meeting app's window title that name a call outright.
+const CALL_TITLE_WORDS: &[&str] = &["huddle", "meeting"];
+
+/// A desktop meeting app with a window whose title names a call, for when no
+/// meeting app is seen on the mic (muted, or its audio process unrecognised).
+fn app_with_named_call(windows: &[WindowInfo]) -> Option<DetectedMeeting> {
+    windows.iter().find_map(|w| {
+        let app = crate::detection::meeting_app_for_bundle(&w.bundle_id)?;
+        let title = w.title.to_lowercase();
+        (!crate::detection::is_browser(&app.display_name)
+            && CALL_TITLE_WORDS.iter().any(|t| title.contains(t)))
+        .then_some(app)
+    })
+}
+
+/// The call to capture and what of it: the first meeting app on the mic with
+/// a meeting window, else the call captured last, else a desktop app whose
+/// window names a call. The mic alone misses a muted Slack huddle, and picks
+/// the wrong app when a browser tab holds the mic too.
+pub fn find_call(
+    windows: &[WindowInfo],
+    on_mic: &[DetectedMeeting],
+    last: Option<&DetectedMeeting>,
+) -> Option<(DetectedMeeting, Target)> {
+    on_mic
+        .iter()
+        .chain(last)
+        .cloned()
+        .chain(app_with_named_call(windows))
+        .find_map(|call| pick_target(windows, &call).map(|t| (call, t)))
+}
+
 /// Windows to leave out of a capture of the user's own share: Nootle's, and
 /// the meeting app's own (all of them, or for a browser just the call and its
 /// floating bars, since the share may well be another tab).
@@ -359,6 +391,22 @@ struct SnapshotState {
     last_words: HashSet<String>,
     taken: usize,
     own_share: bool,
+    tally: Tally,
+}
+
+/// Why polls kept nothing, logged when the recording stops.
+#[derive(Default, Debug)]
+struct Tally {
+    no_window: u32,
+    read: u32,
+    no_share_cue: u32,
+    not_new: u32,
+}
+
+enum Examined {
+    Kept,
+    NoShareCue,
+    NotNew,
 }
 
 impl Run {
@@ -397,9 +445,10 @@ impl Run {
         }
         if jobs.snapshots {
             tracing::info!(
-                "Took {} snapshots for meeting {}",
+                "Took {} snapshots for meeting {} ({:?})",
                 snapshots.taken,
-                self.meeting_id
+                self.meeting_id,
+                snapshots.tally
             );
         }
     }
@@ -408,6 +457,7 @@ impl Run {
     /// has settled on something new, then a full one to read and keep.
     fn snapshot(&self, capturer: &mut platform::Capturer, state: &mut SnapshotState) {
         let Some(thumb) = self.capture(capturer, THUMB_EDGE) else {
+            state.tally.no_window += 1;
             state.gate.reset();
             return;
         };
@@ -426,9 +476,11 @@ impl Run {
         let Some(frame) = self.capture(capturer, SNAPSHOT_EDGE) else {
             return;
         };
+        state.tally.read += 1;
         match self.examine(&frame, &mut state.last_words) {
-            Ok(true) => state.taken += 1,
-            Ok(false) => {}
+            Ok(Examined::Kept) => state.taken += 1,
+            Ok(Examined::NoShareCue) => state.tally.no_share_cue += 1,
+            Ok(Examined::NotNew) => state.tally.not_new += 1,
             Err(e) => tracing::warn!("Snapshot failed: {e:#}"),
         }
     }
@@ -452,9 +504,9 @@ impl Run {
         if self.is_paused.load(Ordering::Acquire) {
             return None;
         }
-        let call = crate::detection::meeting_app_using_mic()?;
+        let on_mic = crate::detection::meeting_apps_using_mic();
         capturer
-            .capture_meeting_window(&call, max_edge)
+            .capture_meeting_window(&on_mic, max_edge)
             .unwrap_or_else(|e| {
                 tracing::debug!("Meeting window capture failed: {e:#}");
                 None
@@ -462,7 +514,11 @@ impl Run {
     }
 
     /// Read the frame's text and keep it if it's newly shared content.
-    fn examine(&self, frame: &Capture, last_words: &mut HashSet<String>) -> anyhow::Result<bool> {
+    fn examine(
+        &self,
+        frame: &Capture,
+        last_words: &mut HashSet<String>,
+    ) -> anyhow::Result<Examined> {
         let offset_ms = self.offset_ms();
         let path = self.dir.join(format!("{}.jpg", uuid::Uuid::new_v4()));
         std::fs::write(&path, &frame.jpeg)?;
@@ -477,7 +533,11 @@ impl Run {
         let shared = frame.own_share || shows_screen_share(&text);
         if !shared || !is_new_content(&found, last_words) {
             let _ = std::fs::remove_file(&path);
-            return Ok(false);
+            return Ok(if shared {
+                Examined::NotNew
+            } else {
+                Examined::NoShareCue
+            });
         }
 
         let snapshot =
@@ -485,7 +545,7 @@ impl Run {
                 .create_snapshot(&self.meeting_id, &path.to_string_lossy(), &text, offset_ms)?;
         *last_words = found;
         let _ = self.app.emit("snapshot-taken", &snapshot);
-        Ok(true)
+        Ok(Examined::Kept)
     }
 }
 
@@ -513,9 +573,7 @@ pub struct Capture {
 
 #[cfg(all(target_os = "macos", feature = "system-audio"))]
 pub(crate) mod platform {
-    use super::{
-        hidden_while_sharing, is_call_app, pick_target, Capture, Target, TextLine, WindowInfo,
-    };
+    use super::{find_call, hidden_while_sharing, Capture, Target, TextLine, WindowInfo};
     use crate::detection::DetectedMeeting;
     use anyhow::{anyhow, Context};
     use cidre::{cf, cg, ns, sc, ut, vn};
@@ -524,8 +582,15 @@ pub(crate) mod platform {
     pub struct Capturer {
         // ScreenCaptureKit is async; this thread drives it.
         rt: tokio::runtime::Runtime,
-        /// The call app's windows when none was the meeting, logged on change.
+        seen: Seen,
+    }
+
+    #[derive(Default)]
+    struct Seen {
+        /// What was on screen when no window was the meeting, logged on change.
         last_miss: String,
+        /// The call captured last, kept while its app is off the mic.
+        last_call: Option<DetectedMeeting>,
     }
 
     impl Capturer {
@@ -535,7 +600,7 @@ pub(crate) mod platform {
                 .build()?;
             Ok(Self {
                 rt,
-                last_miss: String::new(),
+                seen: Seen::default(),
             })
         }
 
@@ -543,18 +608,17 @@ pub(crate) mod platform {
         /// no larger than `max_edge` pixels; None when neither is on screen.
         pub fn capture_meeting_window(
             &mut self,
-            call: &DetectedMeeting,
+            on_mic: &[DetectedMeeting],
             max_edge: f64,
         ) -> anyhow::Result<Option<Capture>> {
-            self.rt
-                .block_on(capture(call, max_edge, &mut self.last_miss))
+            self.rt.block_on(capture(on_mic, max_edge, &mut self.seen))
         }
     }
 
     async fn capture(
-        call: &DetectedMeeting,
+        on_mic: &[DetectedMeeting],
         max_edge: f64,
-        last_miss: &mut String,
+        seen: &mut Seen,
     ) -> anyhow::Result<Option<Capture>> {
         let content = sc::ShareableContent::current()
             .await
@@ -582,14 +646,41 @@ pub(crate) mod platform {
             })
             .collect();
 
-        let (filter, w, h, own_share) = match pick_target(&infos, call) {
-            Some(Target::Meeting(i)) => (
+        let Some((call, target)) = find_call(&infos, on_mic, seen.last_call.as_ref()) else {
+            let miss = format!(
+                "on the mic: {:?}; meeting app windows: {:?}",
+                on_mic.iter().map(|m| &m.display_name).collect::<Vec<_>>(),
+                infos
+                    .iter()
+                    .filter(|w| crate::detection::meeting_app_for_bundle(&w.bundle_id).is_some())
+                    .map(|w| (
+                        &w.bundle_id,
+                        &w.title,
+                        w.layer,
+                        w.width as i32,
+                        w.height as i32,
+                        w.on_screen
+                    ))
+                    .collect::<Vec<_>>()
+            );
+            if miss != seen.last_miss {
+                tracing::info!("No meeting window to capture; {miss}");
+                seen.last_miss = miss;
+            }
+            return Ok(None);
+        };
+        if seen.last_call.as_ref() != Some(&call) {
+            tracing::info!("Capturing the {} call window", call.display_name);
+            seen.last_call = Some(call.clone());
+        }
+        let (filter, w, h, own_share) = match target {
+            Target::Meeting(i) => (
                 sc::ContentFilter::with_desktop_independent_window(windows[i]),
                 infos[i].width,
                 infos[i].height,
                 false,
             ),
-            Some(Target::OwnShare(i)) => {
+            Target::OwnShare(i) => {
                 // The display under the sharing toolbar, else the main one.
                 let displays = content.displays();
                 let bar = windows[i].frame().origin;
@@ -600,7 +691,7 @@ pub(crate) mod platform {
                 else {
                     return Ok(None);
                 };
-                let hidden: Vec<&sc::Window> = hidden_while_sharing(&infos, call)
+                let hidden: Vec<&sc::Window> = hidden_while_sharing(&infos, &call)
                     .into_iter()
                     .map(|i| windows[i])
                     .collect();
@@ -612,27 +703,6 @@ pub(crate) mod platform {
                     frame.size.height,
                     true,
                 )
-            }
-            None => {
-                let seen = format!(
-                    "{:?}",
-                    infos
-                        .iter()
-                        .filter(|w| is_call_app(w, call))
-                        .map(|w| (
-                            &w.title,
-                            w.layer,
-                            w.width as i32,
-                            w.height as i32,
-                            w.on_screen
-                        ))
-                        .collect::<Vec<_>>()
-                );
-                if seen != *last_miss {
-                    tracing::info!("No {} meeting window among {seen}", call.display_name);
-                    *last_miss = seen;
-                }
-                return Ok(None);
             }
         };
 
@@ -738,7 +808,7 @@ pub(crate) mod platform {
 
         pub fn capture_meeting_window(
             &mut self,
-            _call: &DetectedMeeting,
+            _on_mic: &[DetectedMeeting],
             _max_edge: f64,
         ) -> anyhow::Result<Option<Capture>> {
             Ok(None)
@@ -901,6 +971,52 @@ mod tests {
             900.0,
         )];
         assert_eq!(pick_target(&windows, &chrome), Some(Target::Meeting(0)));
+    }
+
+    fn huddle_with_chrome_open() -> [WindowInfo; 3] {
+        [
+            window("com.google.Chrome", "Inbox - Gmail", 1600.0, 1000.0),
+            window(SLACK, "general (Channel) - Acme - Slack", 1400.0, 900.0),
+            window(SLACK, "Huddle with Megan Lambert", 1900.0, 1150.0),
+        ]
+    }
+
+    #[test]
+    fn huddle_found_when_a_browser_also_holds_the_mic() {
+        let windows = huddle_with_chrome_open();
+        let on_mic = [call("com.google.Chrome.helper"), call(SLACK)];
+        assert_eq!(
+            find_call(&windows, &on_mic, None),
+            Some((call(SLACK), Target::Meeting(2)))
+        );
+    }
+
+    #[test]
+    fn huddle_found_with_nothing_on_the_mic() {
+        let windows = huddle_with_chrome_open();
+        assert_eq!(
+            find_call(&windows, &[], None),
+            Some((call(SLACK), Target::Meeting(2)))
+        );
+    }
+
+    #[test]
+    fn last_call_kept_while_its_app_is_off_the_mic() {
+        let windows = [window(SLACK, "design", 1400.0, 900.0)];
+        assert_eq!(find_call(&windows, &[], None), None);
+        assert_eq!(
+            find_call(&windows, &[], Some(&call(SLACK))),
+            Some((call(SLACK), Target::Meeting(0)))
+        );
+    }
+
+    #[test]
+    fn no_call_without_the_mic_or_a_named_call_window() {
+        let windows = [
+            window(SLACK, "general (Channel) - Acme - Slack", 1400.0, 900.0),
+            window("com.google.Chrome", "Zoom Meeting", 1400.0, 900.0),
+        ];
+        assert_eq!(find_call(&windows, &[], None), None);
     }
 
     fn floating(bundle_id: &str, title: &str) -> WindowInfo {
