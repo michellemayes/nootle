@@ -49,23 +49,44 @@ pub fn is_browser(display_name: &str) -> bool {
 
 /// A meeting app currently capturing the microphone, if any. Merely having
 /// Chrome or Slack open says nothing about a meeting; holding the mic does.
-#[cfg(all(target_os = "macos", feature = "system-audio"))]
 pub fn meeting_app_using_mic() -> Option<DetectedMeeting> {
+    meeting_apps_using_mic().into_iter().next()
+}
+
+/// Every meeting app capturing the microphone, e.g. a Slack huddle while a
+/// browser tab also holds the mic.
+#[cfg(all(target_os = "macos", feature = "system-audio"))]
+pub fn meeting_apps_using_mic() -> Vec<DetectedMeeting> {
     use cidre::core_audio as ca;
 
     let own_pid = std::process::id() as i32;
-    ca::System::processes()
-        .ok()?
-        .into_iter()
-        .filter(|p| p.is_running_input().unwrap_or(false) && p.pid().ok() != Some(own_pid))
-        .find_map(|p| meeting_app_for_bundle(&p.bundle_id().ok()?.to_string()))
+    let Ok(processes) = ca::System::processes() else {
+        return Vec::new();
+    };
+    let mut apps: Vec<DetectedMeeting> = Vec::new();
+    for p in processes.into_iter() {
+        if !p.is_running_input().unwrap_or(false) || p.pid().ok() == Some(own_pid) {
+            continue;
+        }
+        let Some(app) = p
+            .bundle_id()
+            .ok()
+            .and_then(|b| meeting_app_for_bundle(&b.to_string()))
+        else {
+            continue;
+        };
+        if !apps.contains(&app) {
+            apps.push(app);
+        }
+    }
+    apps
 }
 
 #[cfg(not(all(target_os = "macos", feature = "system-audio")))]
-pub fn meeting_app_using_mic() -> Option<DetectedMeeting> {
+pub fn meeting_apps_using_mic() -> Vec<DetectedMeeting> {
     // Keeps the bundle-ID table compiled (and tested) on every platform.
     let _ = meeting_app_for_bundle;
-    None
+    Vec::new()
 }
 
 /// How long the mic must stay free before a meeting counts as over, so that
