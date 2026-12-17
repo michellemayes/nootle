@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.78.4] - 2026-12-17
+
+### Bug Fixes
+
+- Find the call window without relying on one mic holder (#341) ([dd34c46](https://github.com/michellemayes/nootle/commit/dd34c4622fc4d01526d78b52570e0b9bf8e2c1c3))
+
 ## [0.78.3] - 2026-12-17
 
 ### Bug Fixes
