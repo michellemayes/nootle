@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.78.5] - 2026-12-18
+
+### Bug Fixes
+
+- **deps:** Patch the critical Vite dev-server advisory and semver ReDoS (#342) ([c8fa6fe](https://github.com/michellemayes/nootle/commit/c8fa6fe8351b2f8078abf953ba5fc066d8929757))
+
 ## [0.78.4] - 2026-12-17
 
 ### Bug Fixes
