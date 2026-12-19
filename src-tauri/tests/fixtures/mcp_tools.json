@@ -393,40 +393,6 @@
     }
   },
   {
-    "name": "create_integration",
-    "title": "Connect integration",
-    "description": "Connect an integration (Slack, Notion, GitHub, ...) so workflows can send to it. Credentials are stored locally and never returned.",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "credentials": {
-          "default": null,
-          "description": "Credential fields from the catalog, as an object of strings"
-        },
-        "integration_type": {
-          "description": "Integration type from the automation catalog, e.g. \"slack\"",
-          "type": "string"
-        },
-        "name": {
-          "default": null,
-          "description": "Display name; defaults to the integration's name, e.g. \"Slack\"",
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "integration_type"
-      ],
-      "type": "object"
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "openWorldHint": false
-    }
-  },
-  {
     "name": "create_recipe",
     "title": "Create recipe",
     "description": "Create a recipe: a reusable prompt that turns a meeting's transcript into a specific output.",
@@ -1492,6 +1458,34 @@
     }
   },
   {
+    "name": "rename_integration",
+    "title": "Rename integration",
+    "description": "Rename a connected integration. Connecting one, or changing its credentials, is done by the user in Nootle's Settings → Integrations.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "id": {
+          "description": "Integration ID",
+          "type": "string"
+        },
+        "name": {
+          "description": "New display name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
     "name": "rename_speaker",
     "title": "Rename speaker",
     "description": "Rename a speaker throughout a meeting's transcript (\"Speaker 2\" to \"Priya\"), or merge two speakers by renaming one to the other's name. Analytics and the search index are rebuilt. Returns how many segments changed.",
@@ -2001,41 +1995,6 @@
         },
         "name": {
           "default": null,
-          "type": [
-            "string",
-            "null"
-          ]
-        }
-      },
-      "required": [
-        "id"
-      ],
-      "type": "object"
-    },
-    "annotations": {
-      "destructiveHint": false,
-      "idempotentHint": true,
-      "openWorldHint": false
-    }
-  },
-  {
-    "name": "update_integration",
-    "title": "Update integration",
-    "description": "Rename an integration or replace its credentials.",
-    "inputSchema": {
-      "$schema": "https://json-schema.org/draft/2020-12/schema",
-      "properties": {
-        "credentials": {
-          "default": null,
-          "description": "Replacement credentials (every field, not just the changed ones)"
-        },
-        "id": {
-          "description": "Integration ID",
-          "type": "string"
-        },
-        "name": {
-          "default": null,
-          "description": "New display name",
           "type": [
             "string",
             "null"
