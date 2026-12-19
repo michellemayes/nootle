@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.79.0] - 2026-12-19
+
+### Features
+
+- @mention people in meeting notes (#343) ([f5fba24](https://github.com/michellemayes/nootle/commit/f5fba24e7061cdc5e33d562df1fba69ebec93452))
+
 ## [0.78.5] - 2026-12-18
 
 ### Bug Fixes
