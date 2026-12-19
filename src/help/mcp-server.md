@@ -74,7 +74,7 @@ These send the transcript to an LLM, like the same buttons in the app. Each take
 - **get_settings**, **set_setting**: noise reduction, call detection, dictionary auto-learn, and the provider automatic summaries use
 - **get_automation_catalog**: integration types, their fields and actions, and `{{placeholders}}`
 - **list_automations**
-- **create_integration**, **update_integration**: Slack, Notion, GitHub, and the rest; credentials are never returned
+- **rename_integration**: integrations are connected in Settings → Integrations, never by an agent
 - **create_workflow**, **update_workflow**, **run_workflow**, **list_workflow_runs**
 - **create_template**, **update_template**: summary templates, including auto-run
 - **create_insight_type**, **update_insight_type**

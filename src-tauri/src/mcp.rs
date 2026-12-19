@@ -94,27 +94,11 @@ pub struct SearchTranscriptsParams {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
-pub struct CreateIntegrationParams {
-    /// Integration type from the automation catalog, e.g. "slack"
-    pub integration_type: String,
-    /// Display name; defaults to the integration's name, e.g. "Slack"
-    #[serde(default)]
-    pub name: Option<String>,
-    /// Credential fields from the catalog, as an object of strings
-    #[serde(default)]
-    pub credentials: serde_json::Value,
-}
-
-#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
-pub struct UpdateIntegrationParams {
+pub struct RenameIntegrationParams {
     /// Integration ID
     pub id: String,
     /// New display name
-    #[serde(default)]
-    pub name: Option<String>,
-    /// Replacement credentials (every field, not just the changed ones)
-    #[serde(default)]
-    pub credentials: Option<serde_json::Value>,
+    pub name: String,
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
@@ -904,41 +888,27 @@ impl NootleMcpServer {
         })())
     }
 
+    // Connecting an integration, or changing where one sends, happens only in
+    // the app: an agent that read a poisoned transcript could otherwise point
+    // a workflow at someone else's workspace and send meetings there.
     #[tool(
-        title = "Connect integration",
-        description = "Connect an integration (Slack, Notion, GitHub, ...) so workflows can send to it. Credentials are stored locally and never returned.",
-        annotations(destructive_hint = false, open_world_hint = false)
-    )]
-    fn create_integration(
-        &self,
-        Parameters(p): Parameters<CreateIntegrationParams>,
-    ) -> Result<CallToolResult, McpError> {
-        respond(automation::create_integration(
-            &self.db,
-            &p.integration_type,
-            p.name.as_deref(),
-            &p.credentials,
-        ))
-    }
-
-    #[tool(
-        title = "Update integration",
-        description = "Rename an integration or replace its credentials.",
+        title = "Rename integration",
+        description = "Rename a connected integration. Connecting one, or changing its credentials, is done by the user in Nootle's Settings → Integrations.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    fn update_integration(
+    fn rename_integration(
         &self,
-        Parameters(p): Parameters<UpdateIntegrationParams>,
+        Parameters(p): Parameters<RenameIntegrationParams>,
     ) -> Result<CallToolResult, McpError> {
         respond(automation::update_integration(
             &self.db,
             &p.id,
-            p.name.as_deref(),
-            p.credentials.as_ref(),
+            Some(&p.name),
+            None,
         ))
     }
 
