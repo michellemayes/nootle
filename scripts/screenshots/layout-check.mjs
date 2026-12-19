@@ -176,7 +176,7 @@ const PAGES = [
       const input = page.getByPlaceholder("Ask about this meeting…");
       await input.fill("File a Linear issue for Karen to write the explainer copy");
       await input.press("Enter");
-      await page.getByText("Filed PRD-142").waitFor();
+      await page.getByRole("list", { name: "Ready to send" }).waitFor();
     },
   },
   { route: "/insights", ready: "text=Draft two copy variants for the permissions explainer" },

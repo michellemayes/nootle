@@ -1370,9 +1370,7 @@ pub async fn send_chat_message(
         }
     })?;
     let (response, actions) = match guide {
-        Some(_) => {
-            crate::meeting_chat::send_requested(db, &response, &sources_note(&sources)).await
-        }
+        Some(_) => crate::meeting_chat::send_requested(&response, &sources_note(&sources)),
         None => (response, Vec::new()),
     };
 

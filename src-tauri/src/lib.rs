@@ -525,6 +525,7 @@ pub fn run() {
             commands::cancel_summary,
             commands::get_summary_job,
             commands::chat_with_meeting,
+            commands::resolve_chat_action,
             commands::stop_chat,
             commands::get_meeting_chat,
             commands::clear_meeting_chat,

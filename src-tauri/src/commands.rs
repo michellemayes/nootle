@@ -2181,6 +2181,17 @@ pub async fn catch_up(
     Ok(crate::ops::catch_up(&db, &llm, &meeting_id, minutes.unwrap_or(5).clamp(1, 60)).await?)
 }
 
+/// Sends (`send`) or dismisses what Ask Nootle prepared for another tool.
+/// Returns how the send went; nothing for a dismissal.
+#[tauri::command]
+pub async fn resolve_chat_action(
+    db: State<'_, DbState>,
+    id: String,
+    send: bool,
+) -> Result<Option<crate::meeting_chat::ActionOutcome>> {
+    Ok(crate::meeting_chat::resolve_pending(&db, &id, send).await?)
+}
+
 /// Ask Nootle in a meeting: answers, and makes the changes the user asks
 /// for, telling the open views what to refresh.
 #[tauri::command]
