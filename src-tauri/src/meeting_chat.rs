@@ -40,7 +40,7 @@ const SUMMARIES: &[&str] = &["summaries-updated"];
 const TRANSCRIPT: &[&str] = &["transcript-replaced", "analytics-ready"];
 
 /// A change the model asked for, scoped to the open meeting.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
 pub enum ChatAction {
     AddToNotes {
@@ -102,6 +102,61 @@ pub enum ChatAction {
     },
 }
 
+impl ChatAction {
+    /// Whether it sends meeting content to another tool. Those wait for the
+    /// user to press Send: what a model asks for can be steered by anything
+    /// said in the meeting, and a send can't be taken back.
+    fn is_outbound(&self) -> bool {
+        self.destination().is_some()
+    }
+
+    /// What pressing Send will do, such as "File “Fix login” in Linear".
+    fn destination(&self) -> Option<String> {
+        Some(match self {
+            ChatAction::CreateLinearIssue { title, .. } => {
+                format!("File “{}” in Linear", title.trim())
+            }
+            ChatAction::CreateJiraIssue { title, .. } => format!("File “{}” in Jira", title.trim()),
+            ChatAction::CreateNotionPage { title, .. } => {
+                format!("Add “{}” to Notion", title.trim())
+            }
+            ChatAction::CreateConfluencePage { title, .. } => {
+                format!("Add “{}” to Confluence", title.trim())
+            }
+            ChatAction::LogHubspotNote { .. } => "Log a note in HubSpot".into(),
+            ChatAction::LogSalesforceTask { .. } => "Log a task in Salesforce".into(),
+            _ => return None,
+        })
+    }
+}
+
+/// Something Ask Nootle prepared to send to another tool, kept with its reply
+/// until the user sends or dismisses it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PendingSend {
+    pub id: String,
+    action: ChatAction,
+    /// Where it came from, signed onto what's sent.
+    note: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    meeting_id: Option<String>,
+}
+
+fn pending(action: ChatAction, note: &str, meeting_id: Option<&str>) -> ActionOutcome {
+    ActionOutcome {
+        ok: true,
+        summary: action.destination().unwrap_or_default(),
+        url: None,
+        fix: None,
+        pending: Some(PendingSend {
+            id: uuid::Uuid::new_v4().simple().to_string(),
+            action,
+            note: note.to_string(),
+            meeting_id: meeting_id.map(str::to_string),
+        }),
+    }
+}
+
 /// One change's result, worded for the user: "Added to your notes", or why
 /// it failed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -114,6 +169,9 @@ pub struct ActionOutcome {
     /// The in-app page where a failure can be fixed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fix: Option<String>,
+    /// Set while this is waiting for the user to press Send.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pending: Option<PendingSend>,
 }
 
 const INTEGRATION_SETTINGS: &str = "/settings?tab=integrations";
@@ -157,6 +215,7 @@ impl From<Done> for ActionOutcome {
             summary: done.summary,
             url: done.url,
             fix: None,
+            pending: None,
         }
     }
 }
@@ -212,7 +271,12 @@ impl ChatTurn {
                 .actions
                 .iter()
                 .map(|a| {
-                    if a.ok {
+                    if a.pending.is_some() {
+                        format!(
+                            "Not sent yet, waiting for the user to press Send: {}",
+                            a.summary
+                        )
+                    } else if a.ok {
                         a.summary.clone()
                     } else {
                         format!("Failed: {}", a.summary)
@@ -301,6 +365,11 @@ pub async fn chat(
     let mut linear = None;
     for action in requested {
         let result = match action {
+            Ok(action) if action.is_outbound() => {
+                let note = source_note(db, meeting_id)?;
+                out.actions.push(pending(action, &note, Some(meeting_id)));
+                continue;
+            }
             Ok(action) => {
                 run(
                     db,
@@ -338,25 +407,83 @@ fn outcome(result: Result<Done>) -> ActionOutcome {
             summary: e.to_string(),
             url: None,
             fix: e.downcast_ref::<FixOn>().map(|f| f.page.to_string()),
+            pending: None,
         },
     }
 }
 
-/// Sends what a library-wide Ask reply asks for (Linear issues, Notion or
-/// Confluence pages), each signed with `note`. Returns the reply without its
-/// block and the outcome of each.
-pub async fn send_requested(db: &Database, raw: &str, note: &str) -> (String, Vec<ActionOutcome>) {
+/// Readies what a library-wide Ask reply asks to send (Linear issues, Notion
+/// or Confluence pages), each signed with `note`, for the user to send.
+/// Returns the reply without its block and each one's outcome.
+pub fn send_requested(raw: &str, note: &str) -> (String, Vec<ActionOutcome>) {
     let (reply, requested) = split_actions(raw);
-    let mut linear = None;
-    let mut outcomes = Vec::new();
-    for action in requested {
-        let result = match action {
-            Ok(action) => send(db, &mut linear, action, note).await,
-            Err(e) => Err(e),
-        };
-        outcomes.push(outcome(result));
-    }
+    let outcomes = requested
+        .into_iter()
+        .map(|action| match action {
+            Ok(ChatAction::LogHubspotNote { .. } | ChatAction::LogSalesforceTask { .. }) => {
+                outcome(Err(anyhow!(CRM_NEEDS_A_MEETING)))
+            }
+            Ok(action) if action.is_outbound() => pending(action, note, None),
+            Ok(_) => outcome(Err(anyhow!(
+                "Changes to a meeting only work in Ask Nootle inside that meeting"
+            ))),
+            Err(e) => outcome(Err(e)),
+        })
+        .collect();
     (reply, outcomes)
+}
+
+/// Sends or dismisses what `id` is waiting on, and saves the result with its
+/// reply. A send that fails stays waiting so it can be tried again.
+pub async fn resolve_pending(
+    db: &Database,
+    id: &str,
+    send_it: bool,
+) -> Result<Option<ActionOutcome>> {
+    let (stored, mut actions) = db
+        .find_chat_actions(id)?
+        .and_then(|stored| {
+            let actions: Vec<ActionOutcome> = serde_json::from_str(&stored.actions_json).ok()?;
+            Some((stored, actions))
+        })
+        .ok_or_else(|| anyhow!("That's already been sent or dismissed"))?;
+    let at = actions
+        .iter()
+        .position(|a| a.pending.as_ref().is_some_and(|p| p.id == id))
+        .ok_or_else(|| anyhow!("That's already been sent or dismissed"))?;
+    let result = if send_it {
+        let waiting = actions[at]
+            .pending
+            .clone()
+            .expect("found by its pending id");
+        let sent = outcome(send_pending(db, waiting).await);
+        if !sent.ok {
+            return Ok(Some(sent));
+        }
+        actions[at] = sent.clone();
+        Some(sent)
+    } else {
+        actions.remove(at);
+        None
+    };
+    db.save_chat_actions(&stored, &serde_json::to_string(&actions)?)?;
+    Ok(result)
+}
+
+async fn send_pending(db: &Database, waiting: PendingSend) -> Result<Done> {
+    let crm = match &waiting.action {
+        ChatAction::LogHubspotNote { markdown } => Some((Crm::HubSpot, markdown)),
+        ChatAction::LogSalesforceTask { markdown } => Some((Crm::Salesforce, markdown)),
+        _ => None,
+    };
+    if let Some((crm, markdown)) = crm {
+        let meeting_id = waiting
+            .meeting_id
+            .as_deref()
+            .ok_or_else(|| anyhow!(CRM_NEEDS_A_MEETING))?;
+        return log_in_crm(db, crm, meeting_id, markdown).await;
+    }
+    send(db, &mut None, waiting.action, &waiting.note).await
 }
 
 const ACTIONS_GUIDE: &str = r###"## Changing this meeting
@@ -439,8 +566,11 @@ Nootle adds it to the {name} {place} their meeting workflow uses and links it un
     )
 }
 
+const CRM_NEEDS_A_MEETING: &str =
+    "CRM logging goes on a meeting's attendees, so log it from Ask Nootle inside that meeting";
+
 const ONLY_WHAT_WAS_ASKED: &str =
-    "Only send what the user asked for. Nothing else can be sent outside Nootle.";
+    "Only send what the user asked for. Nothing else can be sent outside Nootle. Each one waits under your reply for the user to press Send, so say what you prepared, never that it was sent.";
 
 fn ensure_may_act(db: &Database) -> Result<(), String> {
     crate::llm::ensure_may_send_to_integrations(db)?;
@@ -457,7 +587,7 @@ When the user asks you to send something to another tool, end your reply with on
 ]
 ```
 
-Above the block, say briefly what you sent, as done. Nootle sends each one and shows the user whether it worked, so don't repeat the content. You can't change meetings from here; if asked, say so and point the user to Ask Nootle inside the meeting."###;
+Above the block, say briefly what you prepared. Nothing is sent until the user presses Send under your reply, so never say it was sent, and don't repeat the content. You can't change meetings from here; if asked, say so and point the user to Ask Nootle inside the meeting."###;
 
 /// How to file Linear or Jira issues and add Notion or Confluence pages, for each
 /// that's set up, when meetings may leave this Mac.
@@ -801,7 +931,7 @@ async fn send(
             create_wiki_page(db, note, Wiki::Confluence, &title, &markdown).await
         }
         ChatAction::LogHubspotNote { .. } | ChatAction::LogSalesforceTask { .. } => {
-            bail!("CRM logging goes on a meeting's attendees, so log it from Ask Nootle inside that meeting")
+            bail!(CRM_NEEDS_A_MEETING)
         }
         _ => bail!("Changes to a meeting only work in Ask Nootle inside that meeting"),
     }
@@ -1316,18 +1446,34 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn library_ask_sends_nothing_but_issues_and_pages() {
+    async fn sending_waits_for_the_user_and_a_failed_send_can_be_retried() {
         let db = Database::new_in_memory().unwrap();
         let (reply, outcomes) = send_requested(
-            &db,
             "Done.\n```nootle-actions\n[{\"action\": \"add_to_notes\", \"markdown\": \"x\"}, {\"action\": \"create_notion_page\", \"title\": \"Decisions\", \"markdown\": \"x\"}]\n```",
             "---\nFrom Ask Nootle.",
-        )
-        .await;
+        );
         assert_eq!(reply, "Done.");
+        assert!(!outcomes[0].ok);
         assert!(outcomes[0].summary.contains("inside that meeting"));
-        assert!(outcomes[1].summary.contains("Notion workflow"));
-        assert!(outcomes.iter().all(|o| !o.ok));
+        assert_eq!(outcomes[1].summary, "Add “Decisions” to Notion");
+        let id = outcomes[1].pending.as_ref().unwrap().id.clone();
+
+        let meeting_id = meeting(&db);
+        let turn = ChatTurn::assistant(&reply, outcomes);
+        assert!(turn.for_model().content.contains("Not sent yet"));
+        save(&db, &meeting_id, &[turn]).unwrap();
+        let saved = |db: &Database| conversation(db, &meeting_id).unwrap()[0].actions.clone();
+
+        // No Notion workflow yet: the send fails and stays waiting.
+        let failed = resolve_pending(&db, &id, true).await.unwrap().unwrap();
+        assert!(!failed.ok);
+        assert!(failed.summary.contains("Notion workflow"));
+        assert!(saved(&db)[1].pending.is_some());
+
+        assert_eq!(resolve_pending(&db, &id, false).await.unwrap(), None);
+        assert_eq!(saved(&db).len(), 1);
+        assert!(resolve_pending(&db, &id, true).await.is_err());
+        assert!(resolve_pending(&db, "%", true).await.is_err());
     }
 
     #[test]
@@ -1377,11 +1523,9 @@ mod tests {
             .contains("no calendar attendees"));
 
         let (_, outcomes) = send_requested(
-            &db,
             "```nootle-actions\n[{\"action\": \"log_hubspot_note\", \"markdown\": \"x\"}]\n```",
             "",
-        )
-        .await;
+        );
         assert!(outcomes[0].summary.contains("CRM logging goes on"));
     }
 

@@ -1,4 +1,5 @@
-import type { KeyboardEvent, ReactNode, Ref } from "react";
+import { useState, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   ArrowUpRight,
@@ -75,48 +76,114 @@ function grouped(actions: ChatActionOutcome[]) {
   return [...groups.values()];
 }
 
-/** What the assistant changed, one line per change, failures included. */
+/** What the assistant changed, one line per change, failures included, then what waits to be sent. */
 function ChatActions({ actions, hasContent }: { actions: ChatActionOutcome[]; hasContent: boolean }) {
-  const navigate = useNavigate();
+  const waiting = actions.filter((a) => a.pending);
+  const made = actions.filter((a) => !a.pending);
   return (
-    <ul
-      aria-label="Changes made"
-      className={cn("space-y-1 text-xs", hasContent && "mt-2 border-t border-border/60 pt-2")}
-    >
-      {grouped(actions).map(({ action, count }, i) => {
-        const Icon = action.ok ? CircleCheck : CircleAlert;
-        return (
-          <li
-            key={i}
-            className={cn("flex items-start gap-1.5", action.ok ? "text-muted-foreground" : "text-destructive")}
+    <div className={cn("space-y-2 text-xs", hasContent && "mt-2 border-t border-border/60 pt-2")}>
+      {made.length > 0 && (
+        <ul aria-label="Changes made" className="space-y-1">
+          {grouped(made).map(({ action, count }, i) => (
+            <li key={i}>
+              <Outcome action={action} count={count} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {waiting.length > 0 && (
+        <ul aria-label="Ready to send" className="space-y-1.5">
+          {waiting.map((action) => (
+            <PendingSend key={action.pending!.id} action={action} />
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Outcome({ action, count = 1 }: { action: ChatActionOutcome; count?: number }) {
+  const navigate = useNavigate();
+  const Icon = action.ok ? CircleCheck : CircleAlert;
+  return (
+    <div className={cn("flex items-start gap-1.5", action.ok ? "text-muted-foreground" : "text-destructive")}>
+      <Icon className={cn("mt-px h-3.5 w-3.5 shrink-0", action.ok && "text-success")} aria-hidden />
+      <span>
+        <span className="sr-only">{action.ok ? "Done: " : "Failed: "}</span>
+        {action.url || action.fix ? (
+          <button
+            type="button"
+            onClick={() => (action.url ? openUrl(action.url) : navigate(action.fix!))}
+            className="text-left underline-offset-2 hover:text-foreground hover:underline"
           >
-            <Icon className={cn("mt-px h-3.5 w-3.5 shrink-0", action.ok && "text-success")} aria-hidden />
-            <span>
-              <span className="sr-only">{action.ok ? "Done: " : "Failed: "}</span>
-              {action.url || action.fix ? (
-                <button
-                  type="button"
-                  onClick={() => (action.url ? openUrl(action.url) : navigate(action.fix!))}
-                  className="text-left underline-offset-2 hover:text-foreground hover:underline"
-                >
-                  {action.summary}
-                  {action.url ? (
-                    <ArrowUpRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
-                  ) : (
-                    <ChevronRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
-                  )}
-                </button>
-              ) : (
-                action.summary
-              )}
-              {count > 1 && (
-                <span className="ml-1.5 rounded-sm bg-current/10 px-1 font-medium tabular-nums">×{count}</span>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ul>
+            {action.summary}
+            {action.url ? (
+              <ArrowUpRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
+            ) : (
+              <ChevronRight className="ml-0.5 inline h-3 w-3 align-[-2px]" aria-hidden />
+            )}
+          </button>
+        ) : (
+          action.summary
+        )}
+        {count > 1 && (
+          <span className="ml-1.5 rounded-sm bg-current/10 px-1 font-medium tabular-nums">×{count}</span>
+        )}
+      </span>
+    </div>
+  );
+}
+
+/** Something prepared for another tool. Nothing leaves Nootle until Send is pressed. */
+function PendingSend({ action }: { action: ChatActionOutcome }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<ChatActionOutcome | "dismissed" | null>(null);
+
+  async function resolve(send: boolean) {
+    setBusy(true);
+    try {
+      const outcome = await invoke<ChatActionOutcome | null>("resolve_chat_action", { id: action.pending!.id, send });
+      setResult(outcome ?? "dismissed");
+    } catch (err) {
+      setResult({ ok: false, summary: String(err) });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (result === "dismissed") return null;
+  if (result?.ok) {
+    return (
+      <li>
+        <Outcome action={result} />
+      </li>
+    );
+  }
+  return (
+    <li className="space-y-2 rounded-md border border-border bg-background p-2.5">
+      <p className="font-medium text-foreground">{action.summary}</p>
+      {result && (
+        <div role="alert">
+          <Outcome action={result} />
+        </div>
+      )}
+      <div className="flex justify-end gap-1.5">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          disabled={busy}
+          aria-label={`Dismiss: ${action.summary}`}
+          onClick={() => resolve(false)}
+        >
+          Dismiss
+        </Button>
+        <Button type="button" size="xs" disabled={busy} aria-label={`Send: ${action.summary}`} onClick={() => resolve(true)}>
+          <Send aria-hidden />
+          {busy ? "Sending…" : result ? "Try again" : "Send"}
+        </Button>
+      </div>
+    </li>
   );
 }
 

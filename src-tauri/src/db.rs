@@ -1182,6 +1182,17 @@ pub struct ConnectorMeeting {
 
 /// The AI connector's own copy of a meeting, uploaded while it shares every
 /// meeting. `content_hash` is the SHA-256 of the Markdown last uploaded.
+pub enum ChatActionsRow {
+    Meeting(i64),
+    Library(String),
+}
+
+/// A saved chat reply's actions, and the row they came from.
+pub struct StoredChatActions {
+    pub row: ChatActionsRow,
+    pub actions_json: String,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConnectorShare {
     pub meeting_id: String,
@@ -5340,6 +5351,56 @@ impl Database {
                 })
             },
         )
+    }
+
+    /// The saved reply, in a meeting's chat or the library-wide one, whose
+    /// actions hold the pending send `id`.
+    pub fn find_chat_actions(&self, id: &str) -> Result<Option<StoredChatActions>> {
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+            return Ok(None);
+        }
+        let holds = format!("%\"id\":\"{id}\"%");
+        let conn = self.lock_conn()?;
+        let in_meeting = conn
+            .query_row(
+                "SELECT id, actions_json FROM meeting_chat_messages WHERE actions_json LIKE ?1",
+                params![holds],
+                |row| {
+                    Ok(StoredChatActions {
+                        row: ChatActionsRow::Meeting(row.get(0)?),
+                        actions_json: row.get(1)?,
+                    })
+                },
+            )
+            .optional()?;
+        if in_meeting.is_some() {
+            return Ok(in_meeting);
+        }
+        Ok(conn
+            .query_row(
+                "SELECT id, actions_json FROM chat_messages WHERE actions_json LIKE ?1",
+                params![holds],
+                |row| {
+                    Ok(StoredChatActions {
+                        row: ChatActionsRow::Library(row.get(0)?),
+                        actions_json: row.get(1)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn save_chat_actions(&self, stored: &StoredChatActions, actions_json: &str) -> Result<()> {
+        match &stored.row {
+            ChatActionsRow::Meeting(id) => self.exec(
+                "UPDATE meeting_chat_messages SET actions_json = ?1 WHERE id = ?2",
+                params![actions_json, id],
+            ),
+            ChatActionsRow::Library(id) => self.exec(
+                "UPDATE chat_messages SET actions_json = ?1 WHERE id = ?2",
+                params![actions_json, id],
+            ),
+        }
     }
 
     pub fn clear_meeting_chat(&self, meeting_id: &str) -> Result<()> {

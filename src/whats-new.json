@@ -2,6 +2,13 @@
   "skip": {},
   "entries": [
     {
+      "id": "ask-send-confirm",
+      "date": "2026-12-19",
+      "title": "Ask Nootle asks before it sends",
+      "body": "Issues, pages and CRM notes that Ask Nootle prepares now wait under its reply with a Send button. Nothing leaves Nootle until you press it.",
+      "prs": []
+    },
+    {
       "id": "note-mentions",
       "date": "2026-12-19",
       "title": "@mention people in your notes",

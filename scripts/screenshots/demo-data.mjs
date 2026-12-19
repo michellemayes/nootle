@@ -1420,14 +1420,19 @@ export const FIXTURES = {
   get_linear_tickets: [],
   get_meeting_chat: [],
   chat_with_meeting: {
-    reply: "Filed it in Linear for Karen, with both copy variants and the Thursday deadline.",
+    reply: "Here's the Linear issue for Karen, with both copy variants and the Thursday deadline.",
     actions: [
       {
         ok: true,
-        summary: "Filed PRD-142 “Write the inline permissions explainer copy”",
-        url: "https://linear.app/example/issue/PRD-142",
+        summary: "File “Write the inline permissions explainer copy” in Linear",
+        pending: { id: "demo" },
       },
     ],
+  },
+  resolve_chat_action: {
+    ok: true,
+    summary: "Filed PRD-142 “Write the inline permissions explainer copy”",
+    url: "https://linear.app/example/issue/PRD-142",
   },
   list_linear_teams: [],
   list_linear_projects: [],
