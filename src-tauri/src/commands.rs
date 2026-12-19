@@ -199,9 +199,9 @@ pub fn get_meeting(db: State<'_, DbState>, id: String) -> Result<Meeting> {
 }
 
 #[tauri::command(async)]
-pub fn delete_meeting(db: State<'_, DbState>, id: String) -> Result<()> {
+pub fn delete_meeting(app: tauri::AppHandle, db: State<'_, DbState>, id: String) -> Result<()> {
     crate::ops::delete_meeting(&db, &id)?;
-    crate::share::revoke_after_delete(db.inner());
+    crate::share::revoke_after_delete(db.inner(), app);
     Ok(())
 }
 

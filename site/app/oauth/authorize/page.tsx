@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import { ChevronDown } from "lucide-react";
-import { parseAuthorizeRequest, sealAuthorizeRequest } from "@/lib/oauth";
+import { ChevronDown, TriangleAlert } from "lucide-react";
+import { isKnownRedirect, parseAuthorizeRequest, sealAuthorizeRequest } from "@/lib/oauth";
 
 export const metadata: Metadata = {
   title: "Connect to Nootle",
@@ -40,6 +40,19 @@ export default async function AuthorizePage({
               <span className="font-mono text-sm">({new URL(request.redirect_uri).host})</span> wants to read the meetings your
               Nootle AI connector shares. It can&apos;t change anything.
             </p>
+            {!isKnownRedirect(request.redirect_uri) && (
+              <p
+                role="alert"
+                className="flex gap-3 rounded-xl border border-[var(--color-sponsor)]/40 bg-[var(--color-sponsor)]/10 px-4 py-3 text-sm leading-relaxed text-[var(--color-text)]"
+              >
+                <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[var(--color-sponsor)]" />
+                <span>
+                  Nootle doesn&apos;t recognise{" "}
+                  <strong className="font-mono font-semibold break-words">{new URL(request.redirect_uri).host}</strong>. Any app
+                  can call itself anything. Connect only if you started this yourself, from an app you trust.
+                </span>
+              </p>
+            )}
             <a href={`nootle://connector/authorize?request=${encodeURIComponent(sealed)}`} className={primary}>
               Open Nootle to connect
             </a>
