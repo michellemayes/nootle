@@ -193,6 +193,16 @@ body.popup {
   pointer-events: none;
   height: 0;
 }
+/* An @mention: a link to someone's People page, shown as a chip. */
+.prose a[href^="/people?person="] {
+  color: var(--primary);
+  background: color-mix(in oklch, var(--primary) 10%, transparent);
+  border-radius: 0.25rem;
+  padding: 0 0.2em;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+}
 .note-ghost {
   color: var(--muted-foreground);
   opacity: 0.7;

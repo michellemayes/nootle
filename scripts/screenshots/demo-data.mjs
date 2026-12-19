@@ -1342,6 +1342,7 @@ export const FIXTURES = {
   get_person: {
     name: "Priya Shah",
     meetings: ["m2", "m4", "m5", "m9"].map((id) => MEETINGS.find((m) => m.id === id)),
+    mentioned_in: ["m1", "m6"].map((id) => MEETINGS.find((m) => m.id === id)),
     // Her action items, as the Insights page lists them.
     action_items: COMMITMENTS.filter((c) => c.owner === "Priya Shah").map((c) =>
       insight({

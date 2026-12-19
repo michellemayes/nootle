@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "note-mentions",
+      "date": "2026-12-19",
+      "title": "@mention people in your notes",
+      "body": "Type @ in a meeting's notes to pick someone from People. The mention links to their page, and each person's page lists the meetings whose notes mention them.",
+      "to": "/people",
+      "prs": []
+    },
+    {
       "id": "greenhouse-workflow",
       "date": "2026-12-16",
       "title": "Send interview notes to Greenhouse",

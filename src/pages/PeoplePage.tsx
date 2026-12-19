@@ -36,6 +36,8 @@ interface PersonDetail {
   name: string;
   meetings: Meeting[];
   action_items: InsightWithActionItem[];
+  /** Meetings whose notes @mention them. */
+  mentioned_in: Meeting[];
 }
 
 function minutes(ms: number): string {
@@ -49,6 +51,8 @@ function minutes(ms: number): string {
 export function PeoplePage() {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [searchParams] = useSearchParams();
+  // An @mention in notes links here with ?person=.
+  const wanted = searchParams.get("person");
   // "you" is your coaching trends, listed first while Meeting Coach is on.
   const [selected, setSelected] = useState<Person | "you" | null>(
     searchParams.has("coach") ? "you" : null,
@@ -72,11 +76,13 @@ export function PeoplePage() {
       .then((list) => {
         setPeople(list);
         setSelected((current) =>
-          current === "you" ? current : list.find((p) => p.name === current?.name) ?? list[0] ?? null,
+          current === "you"
+            ? current
+            : list.find((p) => p.name === current?.name) ?? list.find((p) => p.name === wanted) ?? list[0] ?? null,
         );
       })
       .catch(() => setPeople([]));
-  }, []);
+  }, [wanted]);
 
   useEffect(() => {
     refreshPeople();
@@ -258,23 +264,15 @@ export function PeoplePage() {
                     </ul>
                   )}
                 </section>
+                {detail.mentioned_in.length > 0 && (
+                  <section>
+                    <SectionHeading className="mb-2">Mentioned in</SectionHeading>
+                    <MeetingLinks meetings={detail.mentioned_in} />
+                  </section>
+                )}
                 <section>
                   <SectionHeading className="mb-2">Meetings</SectionHeading>
-                  <ul className="divide-y">
-                    {detail.meetings.map((m) => (
-                      <li key={m.id}>
-                        <Link
-                          to={`/meeting/${m.id}`}
-                          className="flex items-center justify-between py-2 text-sm hover:underline"
-                        >
-                          <span className="truncate">{m.title}</span>
-                          <span className="shrink-0 text-xs text-muted-foreground">
-                            {formatDate(m.start_time)}
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
+                  <MeetingLinks meetings={detail.meetings} />
                 </section>
               </div>
             )}
@@ -282,5 +280,20 @@ export function PeoplePage() {
         </div>
       )}
     </div>
+  );
+}
+
+function MeetingLinks({ meetings }: { meetings: Meeting[] }) {
+  return (
+    <ul className="divide-y">
+      {meetings.map((m) => (
+        <li key={m.id}>
+          <Link to={`/meeting/${m.id}`} className="flex items-center justify-between py-2 text-sm hover:underline">
+            <span className="truncate">{m.title}</span>
+            <span className="shrink-0 text-xs text-muted-foreground">{formatDate(m.start_time)}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
