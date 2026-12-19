@@ -123,6 +123,11 @@ pub fn save(
 ) -> Result<Endpoint> {
     let base_url = normalize_base_url(base_url)?;
     let models = normalize_models(kind, models)?;
+    // A key belongs to the server it was entered for, and mustn't follow the URL to another.
+    let moved = load(db, kind).is_some_and(|old| host_of(&old.base_url) != host_of(&base_url));
+    if moved && api_key.is_none() {
+        db.delete_api_key(kind.key_name())?;
+    }
     let stored = Stored { base_url, models };
     db.set_setting(kind.setting(), &serde_json::to_string(&stored)?)?;
     match api_key.map(str::trim) {
@@ -131,6 +136,15 @@ pub fn save(
         None => {}
     }
     load(db, kind).ok_or_else(|| anyhow!("The endpoint didn't save"))
+}
+
+fn host_of(base_url: &str) -> Option<String> {
+    let url = reqwest::Url::parse(base_url).ok()?;
+    Some(format!(
+        "{}:{}",
+        url.host_str()?,
+        url.port_or_known_default()?
+    ))
 }
 
 pub fn delete(db: &Database, kind: Kind) -> Result<()> {
@@ -200,6 +214,22 @@ pub fn error_message(body: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stored_key_does_not_follow_the_endpoint_to_another_host() {
+        let db = Database::new_in_memory().unwrap();
+        let models = ["m".to_string()];
+        let save = |url, key| save(&db, Kind::Chat, url, &models, key).unwrap();
+
+        assert!(save("https://openrouter.ai/api/v1", Some("sk-1"))
+            .api_key
+            .is_some());
+        assert!(save("https://openrouter.ai/v2", None).api_key.is_some());
+        assert!(save("https://evil.example/v1", None).api_key.is_none());
+        assert!(save("https://evil.example/v1", Some("sk-2"))
+            .api_key
+            .is_some());
+    }
 
     #[test]
     fn base_url_drops_trailing_slash_and_pasted_paths() {

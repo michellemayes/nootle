@@ -32,8 +32,8 @@ export function SafeLink({ href, children, node: _node, ...props }: ComponentPro
   let safe = false;
   if (href) {
     try {
-      const url = new URL(href, "https://placeholder.invalid");
-      safe = SAFE_PROTOCOLS.includes(url.protocol);
+      // No base: a relative or //host link would resolve against the app itself.
+      safe = SAFE_PROTOCOLS.includes(new URL(href).protocol);
     } catch {
       safe = false;
     }

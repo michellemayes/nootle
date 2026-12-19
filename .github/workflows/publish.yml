@@ -94,8 +94,10 @@ jobs:
       # action's output capture uses GNU stat, which fails on macOS runners
       # and leaves its outputs empty (every release fell back to a patch bump
       # with blank notes).
+      # Pinned: this job later holds the signing keys, so a new PyPI release
+      # mustn't run here unreviewed.
       - name: Install git-cliff
-        run: pipx install git-cliff
+        run: pipx install git-cliff==2.14.2
 
       # Next version comes from the conventional commits since the latest v*
       # tag; the rules live in cliff.toml's [bump] section. Written into the
@@ -224,7 +226,7 @@ jobs:
       # changelog that would miss the commit that just landed.
       - name: Regenerate CHANGELOG.md, bump the Homebrew cask, and push
         run: |
-          pipx install git-cliff
+          pipx install git-cliff==2.14.2
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           VERSION="${TAG#v}"

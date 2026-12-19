@@ -2143,6 +2143,12 @@ impl Database {
                  created_at TEXT NOT NULL
              );
              CREATE INDEX idx_meeting_chat_meeting ON meeting_chat_messages(meeting_id, id);",
+            // 19: share links of deleted meetings that nootle.ai hasn't been
+            // told to delete yet, kept until it has.
+            "CREATE TABLE share_revocations (
+                 share_id TEXT PRIMARY KEY,
+                 token TEXT NOT NULL
+             );",
         ];
 
         let current: usize =
@@ -2478,6 +2484,13 @@ impl Database {
     pub fn delete_meeting(&self, id: &str) -> Result<()> {
         let conn = self.lock_conn()?;
 
+        // The token is the only way to take the link down, so it outlives
+        // the row until nootle.ai confirms. First, as deleting the meeting can cascade.
+        conn.execute(
+            "INSERT OR IGNORE INTO share_revocations (share_id, token)
+             SELECT share_id, token FROM meeting_shares WHERE meeting_id = ?1",
+            params![id],
+        )?;
         conn.execute("DELETE FROM meetings WHERE id = ?1", params![id])?;
         conn.execute(
             "DELETE FROM meeting_calendar_context WHERE meeting_id = ?1",
@@ -2678,6 +2691,20 @@ impl Database {
         self.exec(
             "DELETE FROM connector_shares WHERE meeting_id = ?1",
             params![meeting_id],
+        )
+    }
+
+    /// `(share_id, token)` of each deleted meeting's link still up on nootle.ai.
+    pub fn list_share_revocations(&self) -> Result<Vec<(String, String)>> {
+        self.query_vec("SELECT share_id, token FROM share_revocations", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+    }
+
+    pub fn delete_share_revocation(&self, share_id: &str) -> Result<()> {
+        self.exec(
+            "DELETE FROM share_revocations WHERE share_id = ?1",
+            params![share_id],
         )
     }
 
@@ -5942,6 +5969,7 @@ mod tests {
                  DROP TABLE speaker_renames;
                  DROP TABLE removed_people;
                  DROP TABLE meeting_chat_messages;
+                 DROP TABLE share_revocations;
                  PRAGMA user_version = 10;",
             )
             .unwrap();
