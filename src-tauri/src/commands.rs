@@ -2982,6 +2982,17 @@ pub fn get_remote_control_token(db: State<'_, DbState>) -> Result<String> {
 }
 
 #[tauri::command(async)]
+pub fn get_key_protection(db: State<'_, DbState>) -> bool {
+    db.keys_protected()
+}
+
+/// Seals stored credentials with a key in the Keychain, or puts them back as plain text.
+#[tauri::command(async)]
+pub fn set_key_protection(db: State<'_, DbState>, on: bool) -> Result<()> {
+    Ok(db.set_keys_protected(on)?)
+}
+
+#[tauri::command(async)]
 pub fn create_chat_conversation(db: State<'_, DbState>) -> Result<ChatConversation> {
     Ok(db.create_chat_conversation()?)
 }

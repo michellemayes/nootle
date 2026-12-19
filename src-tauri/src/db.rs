@@ -1205,6 +1205,30 @@ pub struct ConnectorShare {
 pub struct Database {
     conn: Mutex<Connection>,
     pub(crate) account: crate::account::Cache,
+    keys: Box<dyn crate::vault::KeyStore>,
+    vault: std::sync::OnceLock<crate::vault::Vault>,
+}
+
+const PROTECT_KEYS_SETTING: &str = "protect_keys";
+
+/// Every column that holds a credential: table, row id, value, and which rows.
+const SECRET_COLUMNS: [(&str, &str, &str, &str); 4] = [
+    ("api_keys", "provider", "key_value", "1"),
+    ("integrations", "id", "credentials_json", "1"),
+    ("linear_settings", "key", "value", "key = 'api_key'"),
+    (
+        "app_settings",
+        "key",
+        "value",
+        "key IN ('account_token', 'remote_control_token', 'ai_connector')",
+    ),
+];
+
+fn is_secret_setting(key: &str) -> bool {
+    matches!(
+        key,
+        "account_token" | "remote_control_token" | "ai_connector"
+    )
 }
 
 impl Database {
@@ -1255,7 +1279,10 @@ impl Database {
 
     pub fn new(path: &str) -> Result<Self> {
         Self::ensure_vec_extension();
-        let conn = Connection::open(path)?;
+        Self::with_keys(Connection::open(path)?, crate::vault::system_keys())
+    }
+
+    fn with_keys(conn: Connection, keys: Box<dyn crate::vault::KeyStore>) -> Result<Self> {
         // WAL lets readers (the CLI, MCP server) run alongside the app's
         // writes, and NORMAL sync skips an fsync per commit, which matters
         // when live transcription inserts a segment every few seconds.
@@ -1269,6 +1296,8 @@ impl Database {
         let db = Self {
             conn: Mutex::new(conn),
             account: Default::default(),
+            keys,
+            vault: Default::default(),
         };
         db.initialize()?;
         Ok(db)
@@ -1276,13 +1305,122 @@ impl Database {
 
     pub fn new_in_memory() -> Result<Self> {
         Self::ensure_vec_extension();
-        let conn = Connection::open_in_memory()?;
-        let db = Self {
-            conn: Mutex::new(conn),
-            account: Default::default(),
+        Self::with_keys(
+            Connection::open_in_memory()?,
+            Box::<crate::vault::MemoryKeys>::default(),
+        )
+    }
+
+    // --- Key protection ---
+
+    fn vault(&self) -> Result<&crate::vault::Vault> {
+        if let Some(vault) = self.vault.get() {
+            return Ok(vault);
+        }
+        let key = self.keys.load()?.ok_or_else(|| {
+            NootleError::Other(
+                "Nootle's Keychain entry is missing. Turn off Keychain protection in Settings, then enter your keys again."
+                    .into(),
+            )
+        })?;
+        Ok(self.vault.get_or_init(|| crate::vault::Vault::new(&key)))
+    }
+
+    pub fn keys_protected(&self) -> bool {
+        self.get_bool_setting(PROTECT_KEYS_SETTING, false)
+    }
+
+    /// `value` as it should be stored. Takes the connection lock: call it before `lock_conn`.
+    fn seal(&self, value: &str) -> Result<String> {
+        if self.keys_protected() {
+            self.vault()?.seal(value)
+        } else {
+            Ok(value.to_string())
+        }
+    }
+
+    fn unseal(&self, stored: String) -> Result<String> {
+        if crate::vault::is_sealed(&stored) {
+            self.vault()?.open(&stored)
+        } else {
+            Ok(stored)
+        }
+    }
+
+    fn unsealed(&self, mut integration: Integration) -> Result<Integration> {
+        integration.credentials_json = self.unseal(integration.credentials_json)?;
+        Ok(integration)
+    }
+
+    /// Seals every stored credential with a key kept in the Keychain, or puts
+    /// them back as plain text. Turning it off always works: a credential
+    /// whose key is gone can't be read by anyone, so it is cleared for the
+    /// user to enter again.
+    pub fn set_keys_protected(&self, on: bool) -> Result<()> {
+        let vault = if on {
+            if self.keys.load()?.is_none() {
+                self.keys.save(&crate::vault::new_key())?;
+            }
+            let vault = self.vault()?;
+            // Everything sealed from here on needs the Keychain to hand this key back.
+            let stored = self.keys.load()?.map(|key| crate::vault::Vault::new(&key));
+            let kept = stored.and_then(|stored| stored.open(&vault.seal("check").ok()?).ok());
+            if kept.as_deref() != Some("check") {
+                return Err(NootleError::Other(
+                    "The Keychain didn't keep Nootle's key, so nothing was changed.".into(),
+                ));
+            }
+            Some(vault)
+        } else {
+            self.vault().ok()
         };
-        db.initialize()?;
-        Ok(db)
+
+        let conn = self.lock_conn()?;
+        let tx = conn.unchecked_transaction()?;
+        for (table, id, value, rows) in SECRET_COLUMNS {
+            let stored: Vec<(String, String)> = query_vec(
+                &tx,
+                &format!("SELECT {id}, {value} FROM {table} WHERE {rows}"),
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )?;
+            for (row, current) in stored {
+                let sealed = crate::vault::is_sealed(&current);
+                let next = match (on, sealed, vault) {
+                    (true, false, Some(vault)) => Some(vault.seal(&current)?),
+                    (false, true, Some(vault)) => vault.open(&current).ok(),
+                    (false, true, None) => None,
+                    _ => continue,
+                };
+                match next {
+                    Some(next) => tx.execute(
+                        &format!("UPDATE {table} SET {value} = ?1 WHERE {id} = ?2"),
+                        params![next, row],
+                    )?,
+                    None if table == "integrations" => tx.execute(
+                        "UPDATE integrations SET credentials_json = '{}' WHERE id = ?1",
+                        params![row],
+                    )?,
+                    None => tx.execute(
+                        &format!("DELETE FROM {table} WHERE {id} = ?1"),
+                        params![row],
+                    )?,
+                };
+            }
+        }
+        if on {
+            tx.execute(
+                "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?1, 'true')",
+                params![PROTECT_KEYS_SETTING],
+            )?;
+        } else {
+            tx.execute(
+                "DELETE FROM app_settings WHERE key = ?1",
+                params![PROTECT_KEYS_SETTING],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     fn initialize(&self) -> Result<()> {
@@ -4044,7 +4182,7 @@ impl Database {
         self.exec(
             "INSERT INTO api_keys (provider, key_value) VALUES (?1, ?2)
              ON CONFLICT(provider) DO UPDATE SET key_value = excluded.key_value",
-            params![provider, key],
+            params![provider, self.seal(key)?],
         )
     }
 
@@ -4053,7 +4191,9 @@ impl Database {
             "SELECT key_value FROM api_keys WHERE provider = ?1",
             params![provider],
             |row| row.get::<_, String>(0),
-        )
+        )?
+        .map(|stored| self.unseal(stored))
+        .transpose()
     }
 
     pub fn delete_api_key(&self, provider: &str) -> Result<()> {
@@ -4078,10 +4218,17 @@ impl Database {
             "SELECT value FROM linear_settings WHERE key = ?1",
             params![key],
             |row| row.get::<_, String>(0),
-        )
+        )?
+        .map(|stored| self.unseal(stored))
+        .transpose()
     }
 
     pub fn set_linear_setting(&self, key: &str, value: &str) -> Result<()> {
+        let value = if key == "api_key" {
+            self.seal(value)?
+        } else {
+            value.to_string()
+        };
         self.exec(
             "INSERT INTO linear_settings (key, value) VALUES (?1, ?2)
              ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -5180,7 +5327,9 @@ impl Database {
             "SELECT value FROM app_settings WHERE key = ?1",
             params![key],
             |row| row.get::<_, String>(0),
-        )
+        )?
+        .map(|stored| self.unseal(stored))
+        .transpose()
     }
 
     /// Reads a "true"/"false" setting, falling back to `default` when unset.
@@ -5192,6 +5341,11 @@ impl Database {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        let value = if is_secret_setting(key) {
+            self.seal(value)?
+        } else {
+            value.to_string()
+        };
         self.exec(
             "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?1, ?2)",
             params![key, value],
@@ -5521,6 +5675,7 @@ impl Database {
         name: &str,
         credentials_json: &str,
     ) -> Result<Integration> {
+        let stored = self.seal(credentials_json)?;
         let conn = self.lock_conn()?;
         let id = uuid::Uuid::new_v4().to_string();
         let now = chrono::Utc::now().to_rfc3339();
@@ -5528,7 +5683,7 @@ impl Database {
         conn.execute(
             "INSERT INTO integrations (id, integration_type, name, credentials_json, created_at)
              VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![id, integration_type, name, credentials_json, now],
+            params![id, integration_type, name, stored, now],
         )?;
 
         Ok(Integration {
@@ -5548,6 +5703,7 @@ impl Database {
             integration_from_row,
         )
         .or_not_found(|| format!("Integration not found: {}", id))
+        .and_then(|integration| self.unsealed(integration))
     }
 
     pub fn list_integrations(&self) -> Result<Vec<Integration>> {
@@ -5556,7 +5712,10 @@ impl Database {
              FROM integrations ORDER BY created_at DESC",
             [],
             integration_from_row,
-        )
+        )?
+        .into_iter()
+        .map(|integration| self.unsealed(integration))
+        .collect()
     }
 
     pub fn list_integrations_safe(&self) -> Result<Vec<Integration>> {
@@ -5573,19 +5732,11 @@ impl Database {
         name: &str,
         credentials_json: &str,
     ) -> Result<Integration> {
-        let conn = self.lock_conn()?;
-        conn.execute(
+        self.exec(
             "UPDATE integrations SET name = ?1, credentials_json = ?2 WHERE id = ?3",
-            params![name, credentials_json, id],
+            params![name, self.seal(credentials_json)?, id],
         )?;
-
-        conn.query_row(
-            "SELECT id, integration_type, name, credentials_json, created_at
-             FROM integrations WHERE id = ?1",
-            params![id],
-            integration_from_row,
-        )
-        .or_not_found(|| format!("Integration not found: {}", id))
+        self.get_integration(id)
     }
 
     pub fn delete_integration(&self, id: &str) -> Result<()> {
@@ -5609,7 +5760,9 @@ impl Database {
              ORDER BY created_at DESC LIMIT 1",
             params![integration_type],
             integration_from_row,
-        )
+        )?
+        .map(|integration| self.unsealed(integration))
+        .transpose()
     }
 
     /// Replaces the credentials of the integration of this type, or creates
@@ -6057,5 +6210,157 @@ mod tests {
         let template = db.get_default_template().unwrap().unwrap();
         assert_eq!(template.name, "General");
         assert!(template.is_builtin);
+    }
+
+    fn raw(db: &Database, sql: &str) -> String {
+        db.lock_conn()
+            .unwrap()
+            .query_row(sql, [], |row| row.get(0))
+            .unwrap()
+    }
+
+    fn with_credentials() -> (Database, String) {
+        let db = Database::new_in_memory().unwrap();
+        db.store_api_key("openai", "sk-live-123").unwrap();
+        db.set_linear_setting("api_key", "lin_api_456").unwrap();
+        db.set_linear_setting("team_id", "TEAM").unwrap();
+        db.set_setting("account_token", "acct-789").unwrap();
+        db.set_setting("theme", "dark").unwrap();
+        let id = db
+            .create_integration("notion", "Notion", r#"{"token":"secret_abc"}"#)
+            .unwrap()
+            .id;
+        (db, id)
+    }
+
+    const STORED: [&str; 4] = [
+        "SELECT key_value FROM api_keys",
+        "SELECT value FROM linear_settings WHERE key = 'api_key'",
+        "SELECT value FROM app_settings WHERE key = 'account_token'",
+        "SELECT credentials_json FROM integrations",
+    ];
+
+    #[test]
+    fn protected_keys_are_sealed_on_disk_and_read_back_the_same() {
+        let (db, id) = with_credentials();
+        db.set_keys_protected(true).unwrap();
+        db.store_api_key("anthropic", "sk-ant-1").unwrap();
+        db.update_integration(&id, "Notion", r#"{"token":"secret_new"}"#)
+            .unwrap();
+
+        for sql in STORED {
+            assert!(crate::vault::is_sealed(&raw(&db, sql)), "{sql}");
+        }
+        assert!(crate::vault::is_sealed(&raw(
+            &db,
+            "SELECT key_value FROM api_keys WHERE provider = 'anthropic'"
+        )));
+        assert_eq!(
+            raw(
+                &db,
+                "SELECT value FROM linear_settings WHERE key = 'team_id'"
+            ),
+            "TEAM"
+        );
+        assert_eq!(
+            raw(&db, "SELECT value FROM app_settings WHERE key = 'theme'"),
+            "dark"
+        );
+
+        assert_eq!(db.get_api_key("openai").unwrap().unwrap(), "sk-live-123");
+        assert_eq!(db.get_api_key("anthropic").unwrap().unwrap(), "sk-ant-1");
+        assert_eq!(
+            db.get_linear_setting("api_key").unwrap().unwrap(),
+            "lin_api_456"
+        );
+        assert_eq!(
+            db.get_setting("account_token").unwrap().unwrap(),
+            "acct-789"
+        );
+        let expected = r#"{"token":"secret_new"}"#;
+        assert_eq!(db.get_integration(&id).unwrap().credentials_json, expected);
+        assert_eq!(
+            db.list_integrations().unwrap()[0].credentials_json,
+            expected
+        );
+        assert_eq!(
+            db.get_integration_by_type("notion")
+                .unwrap()
+                .unwrap()
+                .credentials_json,
+            expected
+        );
+    }
+
+    #[test]
+    fn turning_protection_off_puts_keys_back_as_they_were() {
+        let (db, id) = with_credentials();
+        db.set_keys_protected(true).unwrap();
+        db.set_keys_protected(false).unwrap();
+
+        assert!(!db.keys_protected());
+        assert_eq!(raw(&db, STORED[0]), "sk-live-123");
+        assert_eq!(raw(&db, STORED[1]), "lin_api_456");
+        assert_eq!(raw(&db, STORED[2]), "acct-789");
+        assert_eq!(raw(&db, STORED[3]), r#"{"token":"secret_abc"}"#);
+        assert_eq!(
+            db.get_integration(&id).unwrap().credentials_json,
+            r#"{"token":"secret_abc"}"#
+        );
+    }
+
+    /// Keys that keep nothing, as a Mac whose Keychain entry was deleted.
+    struct LostKeys;
+    impl crate::vault::KeyStore for LostKeys {
+        fn load(&self) -> Result<Option<crate::vault::SealingKey>> {
+            Ok(None)
+        }
+        fn save(&self, _: &crate::vault::SealingKey) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn protection_stays_off_when_the_keychain_does_not_keep_the_key() {
+        let db =
+            Database::with_keys(Connection::open_in_memory().unwrap(), Box::new(LostKeys)).unwrap();
+        db.store_api_key("openai", "sk-live-123").unwrap();
+
+        assert!(db.set_keys_protected(true).is_err());
+        assert!(!db.keys_protected());
+        assert_eq!(raw(&db, STORED[0]), "sk-live-123");
+    }
+
+    #[test]
+    fn a_lost_keychain_entry_never_locks_the_user_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("nootle.db");
+        let path = path.to_str().unwrap();
+        let id = {
+            let db = Database::with_keys(
+                Connection::open(path).unwrap(),
+                Box::<crate::vault::MemoryKeys>::default(),
+            )
+            .unwrap();
+            db.store_api_key("openai", "sk-live-123").unwrap();
+            db.set_setting("account_token", "acct-789").unwrap();
+            let id = db
+                .create_integration("notion", "Notion", r#"{"token":"secret_abc"}"#)
+                .unwrap()
+                .id;
+            db.set_keys_protected(true).unwrap();
+            id
+        };
+
+        let db = Database::with_keys(Connection::open(path).unwrap(), Box::new(LostKeys)).unwrap();
+        assert!(db.get_api_key("openai").is_err());
+        assert!(db.store_api_key("openai", "sk-live-new").is_err());
+
+        db.set_keys_protected(false).unwrap();
+        assert_eq!(db.get_api_key("openai").unwrap(), None);
+        assert_eq!(db.get_setting("account_token").unwrap(), None);
+        assert_eq!(db.get_integration(&id).unwrap().credentials_json, "{}");
+        db.store_api_key("openai", "sk-live-new").unwrap();
+        assert_eq!(db.get_api_key("openai").unwrap().unwrap(), "sk-live-new");
     }
 }
