@@ -1,11 +1,9 @@
 use super::types::{ChatMessage, LlmProvider, ModelInfo};
-use std::time::Duration;
 use tokio::process::Command;
 
 const CODEX_BIN: &str = "codex";
 /// Sentinel meaning "let codex pick", i.e. pass no --model flag.
 const DEFAULT_MODEL: &str = "default";
-const CHAT_TIMEOUT: Duration = Duration::from_secs(300);
 
 pub struct CodexCliProvider;
 
@@ -41,36 +39,95 @@ impl LlmProvider for CodexCliProvider {
     }
 
     async fn chat(&self, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {
-        let prompt = messages
-            .iter()
-            .map(|m| format!("{}: {}", m.role, m.content))
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        chat_with(CODEX_BIN, messages, model).await
+    }
+}
 
-        let mut command = Command::new(CODEX_BIN);
-        command.arg("exec");
+/// What stands between a transcript that says "run this" and the user's Mac:
+/// the read-only sandbox, whatever the user's own Codex config allows, so a
+/// command the model runs can change nothing and reach no network.
+const SANDBOXED: [&str; 3] = ["--sandbox", "read-only", "--skip-git-repo-check"];
+/// Keeps the transcript out of Codex's saved sessions.
+const EPHEMERAL: &str = "--ephemeral";
+
+async fn chat_with(bin: &str, messages: Vec<ChatMessage>, model: &str) -> anyhow::Result<String> {
+    let prompt = messages
+        .iter()
+        .map(|m| format!("{}: {}", m.role, m.content))
+        .collect::<Vec<_>>()
+        .join("\n\n");
+
+    let run = |ephemeral: bool| {
+        let mut command = Command::new(bin);
+        command.arg("exec").args(SANDBOXED);
+        if ephemeral {
+            command.arg(EPHEMERAL);
+        }
         if !model.is_empty() && model != DEFAULT_MODEL {
             command.arg("--model").arg(model);
         }
-        // Without this codex waits on the terminal ("Reading additional input
-        // from stdin..."), which never arrives when it is run as a subprocess.
-        command.stdin(std::process::Stdio::null());
+        // "-" reads the prompt from stdin.
+        command.arg("-");
+        super::cli_process::run(command, prompt.clone(), "codex")
+    };
 
-        // Killed if the caller stops waiting (a timeout, or Stop in the app).
-        command.kill_on_drop(true);
+    let mut output = run(true).await?;
+    // A Codex from before `--ephemeral` rejects the flag; the sandbox still applies without it.
+    if !output.status.success() && String::from_utf8_lossy(&output.stderr).contains(EPHEMERAL) {
+        output = run(false).await?;
+    }
 
-        let output = tokio::time::timeout(
-            CHAT_TIMEOUT,
-            command.arg("--skip-git-repo-check").arg(&prompt).output(),
-        )
-        .await
-        .map_err(|_| anyhow::anyhow!("codex CLI timed out after {:?}", CHAT_TIMEOUT))??;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        anyhow::bail!("codex CLI failed: {}", stderr.trim());
+    }
 
-        if !output.status.success() {
-            let stderr = String::from_utf8_lossy(&output.stderr);
-            anyhow::bail!("codex CLI failed: {}", stderr.trim());
-        }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+}
 
-        Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    fn fake_codex(script: &str) -> (tempfile::TempDir, String) {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("codex");
+        std::fs::write(&bin, format!("#!/bin/sh\n{script}\n")).unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = bin.to_string_lossy().into_owned();
+        (dir, path)
+    }
+
+    fn ask(content: &str) -> Vec<ChatMessage> {
+        vec![ChatMessage {
+            role: "user".into(),
+            content: content.into(),
+        }]
+    }
+
+    #[tokio::test]
+    async fn runs_sandboxed_with_the_prompt_on_stdin_only() {
+        let (_dir, bin) = fake_codex(r#"echo "$@"; cat"#);
+        let reply = chat_with(&bin, ask("the transcript"), "default")
+            .await
+            .unwrap();
+        assert_eq!(
+            reply,
+            "exec --sandbox read-only --skip-git-repo-check --ephemeral -\nuser: the transcript"
+        );
+    }
+
+    #[tokio::test]
+    async fn an_older_codex_without_ephemeral_still_answers_sandboxed() {
+        let (_dir, bin) = fake_codex(
+            r#"case "$*" in *--ephemeral*) echo "error: unexpected argument '--ephemeral' found" >&2; exit 2;; esac
+cat >/dev/null; echo "$@""#,
+        );
+        let reply = chat_with(&bin, ask("hi"), "gpt-6-luna").await.unwrap();
+        assert_eq!(
+            reply,
+            "exec --sandbox read-only --skip-git-repo-check --model gpt-6-luna -"
+        );
     }
 }

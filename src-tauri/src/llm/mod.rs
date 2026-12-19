@@ -2,6 +2,7 @@ pub mod anthropic;
 mod anthropic_compat;
 pub mod bedrock;
 pub mod claude_agent;
+mod cli_process;
 pub mod codex;
 pub mod codex_cli;
 pub mod custom;
