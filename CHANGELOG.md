@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.79.1] - 2026-12-19
+
+### Bug Fixes
+
+- Revoke share links on every delete path and harden settings, keys and releases (#344) ([6d22e2b](https://github.com/michellemayes/nootle/commit/6d22e2b67f0ea6a52e24ef17e7499092c2caa1ce))
+
 ## [0.79.0] - 2026-12-19
 
 ### Features
