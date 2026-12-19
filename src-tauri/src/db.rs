@@ -383,6 +383,21 @@ fn fts_any_terms(query: &str) -> Option<String> {
     (!terms.is_empty()).then(|| terms.join(" OR "))
 }
 
+/// Where an @mention of `name` in notes links to. Matches `mentionHref` in
+/// src/lib/mentions.ts: everything but letters, digits, `-`, `_` and `.` is
+/// percent-encoded, so the link never holds a `)` that would end it early.
+pub fn mention_link(name: &str) -> String {
+    let mut out = String::from("/people?person=");
+    for b in name.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// Someone you've met: a name you gave a speaker in at least one meeting.
 #[derive(Debug, Clone, Serialize)]
 pub struct Person {
@@ -3382,6 +3397,23 @@ impl Database {
         )
     }
 
+    /// Meetings whose notes @mention someone, newest first. A mention is a
+    /// link to their People page, written as `mention_link` writes it.
+    pub fn meetings_mentioning(&self, name: &str) -> Result<Vec<Meeting>> {
+        let target = format!("]({})", mention_link(name));
+        self.query_vec(
+            &format!(
+                "SELECT {MEETING_COLUMNS} FROM meetings
+             WHERE status != 'archived'
+               AND (instr(coalesce(raw_notes, ''), ?1) > 0
+                    OR instr(coalesce(enriched_notes, ''), ?1) > 0)
+             ORDER BY start_time DESC"
+            ),
+            params![target],
+            meeting_from_row,
+        )
+    }
+
     // --- Recording consent ---
 
     /// Records that participants were told about the recording (first time
@@ -5672,6 +5704,58 @@ impl Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_meetings_whose_notes_mention_someone() {
+        let db = Database::new_in_memory().unwrap();
+        let new = |title: &str| NewMeeting {
+            title: title.into(),
+            calendar_event_id: None,
+            template_id: None,
+        };
+        let kickoff = db.create_meeting(new("Kickoff")).unwrap();
+        let review = db.create_meeting(new("Review")).unwrap();
+        let other = db.create_meeting(new("Other")).unwrap();
+        assert_eq!(
+            mention_link("Ana (PM) 50%"),
+            "/people?person=Ana%20%28PM%29%2050%25"
+        );
+        db.update_meeting_notes(
+            &kickoff.id,
+            &format!(
+                "- Ask [@Ana (PM) 50%]({}) about it",
+                mention_link("Ana (PM) 50%")
+            ),
+        )
+        .unwrap();
+        db.update_meeting_enriched_notes(
+            &review.id,
+            &format!(
+                "[@Ana (PM) 50%]({}) owns this",
+                mention_link("Ana (PM) 50%")
+            ),
+        )
+        .unwrap();
+        db.update_meeting_notes(
+            &other.id,
+            &format!(
+                "Ana (PM) 50% was there, and [@Ana]({})",
+                mention_link("Ana")
+            ),
+        )
+        .unwrap();
+
+        let mut ids: Vec<_> = db
+            .meetings_mentioning("Ana (PM) 50%")
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        ids.sort();
+        let mut want = vec![kickoff.id, review.id];
+        want.sort();
+        assert_eq!(ids, want);
+    }
 
     #[test]
     fn list_meetings_search_matches_title_or_transcript() {

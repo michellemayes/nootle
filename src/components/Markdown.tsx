@@ -3,6 +3,8 @@ import ReactMarkdown from "react-markdown";
 import type { Components, ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import rehypeSanitize from "rehype-sanitize";
+import { Link, useInRouterContext } from "react-router-dom";
+import { mentionName } from "@/lib/mentions";
 
 interface MarkdownProps {
   content: string;
@@ -15,8 +17,18 @@ export const rehypePlugins = [rehypeSanitize];
 
 const SAFE_PROTOCOLS = ["http:", "https:", "mailto:"];
 
-/** Renders links only for web and mail URLs; anything else becomes plain text. */
+/** Renders links only for web and mail URLs and @mentions, which open the
+ * person in the app; anything else becomes plain text. */
 export function SafeLink({ href, children, node: _node, ...props }: ComponentProps<"a"> & ExtraProps) {
+  const inRouter = useInRouterContext();
+  if (href && mentionName(href) !== null) {
+    if (!inRouter) return <span {...props}>{children}</span>;
+    return (
+      <Link to={href} {...props}>
+        {children}
+      </Link>
+    );
+  }
   let safe = false;
   if (href) {
     try {

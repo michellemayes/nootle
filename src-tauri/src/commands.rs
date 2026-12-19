@@ -2077,7 +2077,13 @@ pub fn get_person(db: State<'_, DbState>, name: String) -> Result<serde_json::Va
                 .is_some_and(|a| crate::commitments::same_person(a, &name))
         })
         .collect();
-    Ok(serde_json::json!({ "name": name, "meetings": meetings, "action_items": action_items }))
+    let mentioned_in = db.meetings_mentioning(&name)?;
+    Ok(serde_json::json!({
+        "name": name,
+        "meetings": meetings,
+        "action_items": action_items,
+        "mentioned_in": mentioned_in,
+    }))
 }
 
 /// Commitments (action items with an owner), filtered by owner and
