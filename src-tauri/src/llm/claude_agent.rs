@@ -1,6 +1,4 @@
 use super::types::{ChatMessage, LlmProvider, ModelInfo};
-use std::time::Duration;
-use tokio::io::AsyncWriteExt;
 use tokio::process::Command;
 
 /// Calls the locally installed `claude` CLI (Claude Agent SDK) so the user's
@@ -9,10 +7,17 @@ pub struct ClaudeAgentProvider {
     binary_path: String,
 }
 
-const DISALLOWED_TOOLS: &str =
-    "Bash Read Write Edit Glob Grep WebFetch WebSearch Task TodoWrite NotebookEdit";
-
-const CHAT_TIMEOUT: Duration = Duration::from_secs(300);
+/// What stands between a transcript that says "run this" and the user's Mac:
+/// the model gets no built-in tools and none of the user's MCP servers
+/// (Nootle's own server, launched from here, could also start this again).
+/// The deny list covers a CLI that predates `--tools`.
+const NO_TOOLS: [&str; 5] = [
+    "--tools",
+    "",
+    "--disallowed-tools",
+    "Bash Read Write Edit Glob Grep WebFetch WebSearch Task TodoWrite NotebookEdit",
+    "--strict-mcp-config",
+];
 
 impl ClaudeAgentProvider {
     pub fn detect() -> Option<Self> {
@@ -80,39 +85,13 @@ impl LlmProvider for ClaudeAgentProvider {
             .arg(model)
             .arg("--output-format")
             .arg("text")
-            .arg("--disallowed-tools")
-            .arg(DISALLOWED_TOOLS)
-            // Load none of the user's MCP servers: a prompt needs no tools, and
-            // Nootle's own server, launched from here, could start this again.
-            .arg("--strict-mcp-config");
+            .args(NO_TOOLS);
 
         if let Some(sys) = system {
             cmd.arg("--system-prompt").arg(sys);
         }
 
-        cmd.kill_on_drop(true)
-            .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped());
-
-        let mut child = cmd.spawn().map_err(|e| {
-            anyhow::anyhow!("Failed to spawn claude CLI at '{}': {e}", self.binary_path)
-        })?;
-
-        // Feed the prompt while reading the output, both under the timeout: a
-        // long transcript fills the pipe, and a CLI that stops reading would
-        // otherwise leave the write, and the summary, waiting forever.
-        let mut stdin = child.stdin.take().expect("stdin is piped");
-        let write = async move {
-            stdin.write_all(prompt.as_bytes()).await?;
-            stdin.shutdown().await
-        };
-        let (written, output) = tokio::time::timeout(CHAT_TIMEOUT, async {
-            tokio::join!(write, child.wait_with_output())
-        })
-        .await
-        .map_err(|_| anyhow::anyhow!("Claude CLI timed out after {:?}", CHAT_TIMEOUT))?;
-        let output = output?;
+        let output = super::cli_process::run(cmd, prompt, "Claude").await?;
 
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -122,7 +101,6 @@ impl LlmProvider for ClaudeAgentProvider {
                 stderr.trim()
             );
         }
-        written?;
 
         Ok(String::from_utf8_lossy(&output.stdout).trim().to_string())
     }
@@ -132,6 +110,7 @@ impl LlmProvider for ClaudeAgentProvider {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
 
     #[tokio::test]
     async fn long_prompt_does_not_deadlock_a_cli_that_writes_before_reading() {
@@ -167,5 +146,31 @@ mod tests {
         assert!(reply.starts_with('x'));
         // `wc -c` saw the whole prompt: "User: " plus the 500,000 characters.
         assert!(reply.ends_with("500006"));
+    }
+
+    #[tokio::test]
+    async fn the_model_gets_no_tools() {
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("claude");
+        std::fs::write(&bin, "#!/bin/sh\ncat >/dev/null\nprintf '[%s]' \"$@\"\n").unwrap();
+        std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let provider = ClaudeAgentProvider {
+            binary_path: bin.to_string_lossy().into_owned(),
+        };
+
+        let args = provider
+            .chat(
+                vec![ChatMessage {
+                    role: "user".into(),
+                    content: "the transcript".into(),
+                }],
+                "sonnet",
+            )
+            .await
+            .unwrap();
+
+        assert!(args.contains("[--tools][]"), "{args}");
+        assert!(args.contains("[--strict-mcp-config]"), "{args}");
+        assert!(!args.contains("the transcript"), "{args}");
     }
 }
