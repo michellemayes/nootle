@@ -294,12 +294,19 @@ pub async fn revoke_deleted(db: &Database) -> Result<(), String> {
     results.into_iter().collect()
 }
 
-/// Takes a just-deleted meeting's share link down now, not at the sync task's next pass.
-pub fn revoke_after_delete(db: &Arc<Database>) {
+/// Takes a just-deleted meeting's share link down now, not at the sync task's
+/// next pass, and says so when it couldn't: the notes are still readable at
+/// the link until a retry gets through.
+pub fn revoke_after_delete(db: &Arc<Database>, app: tauri::AppHandle) {
     let db = db.clone();
     tauri::async_runtime::spawn(async move {
         if let Err(e) = revoke_deleted(&db).await {
             tracing::warn!("Couldn't revoke a deleted meeting's share link yet: {e}");
+            crate::notify(
+                &app,
+                "Share link still up",
+                "Nootle couldn't take down the deleted meeting's share link yet. It will keep trying.",
+            );
         }
     });
 }
@@ -383,6 +390,9 @@ pub struct ConnectorSignIn {
     pub request: String,
     pub client_name: String,
     pub redirect_host: String,
+    /// Whether nootle.ai recognises where the app sends the key. Anyone can
+    /// register a client under any name, so an unknown host gets a warning.
+    pub known: bool,
 }
 
 async fn describe_sign_in(request: &str) -> Result<ConnectorSignIn, String> {
@@ -404,12 +414,15 @@ async fn describe_sign_in(request: &str) -> Result<ConnectorSignIn, String> {
     struct Described {
         client_name: String,
         redirect_host: String,
+        #[serde(default)]
+        known: bool,
     }
     let described: Described = resp.json().await.map_err(|e| e.to_string())?;
     Ok(ConnectorSignIn {
         request: request.to_string(),
         client_name: described.client_name,
         redirect_host: described.redirect_host,
+        known: described.known,
     })
 }
 

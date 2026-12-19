@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import { fetchClientMetadata, isMetadataClientId, type FetchDeps } from "@/lib/client-metadata";
 import { blobKV } from "@/lib/kv";
 import { handleMcp, PROTOCOL_VERSIONS } from "@/lib/mcp";
-import { authorizationServerMetadata } from "@/lib/oauth";
+import { authorizationServerMetadata, isKnownRedirect } from "@/lib/oauth";
 
 const store = new Map<string, unknown>();
 blobKV.get = async <T,>(key: string) => (store.get(key) as T) ?? null;
@@ -258,6 +258,17 @@ describe("OAuth client ID metadata documents", () => {
   it("won't fetch from private addresses", async () => {
     for (const address of ["127.0.0.1", "10.1.2.3", "169.254.169.254", "::1", "fd00::1", "::ffff:192.168.0.1"]) {
       assert.equal(await fetchClientMetadata("https://internal.example/meta.json", isRedirect, deps(doc, address)), null, address);
+    }
+  });
+});
+
+describe("OAuth consent", () => {
+  it("recognises only this machine and the AI apps people commonly connect", () => {
+    for (const uri of ["https://claude.ai/api/mcp/auth_callback", "https://chatgpt.com/connector/oauth/x", "http://localhost:33418/callback", "http://127.0.0.1:9/cb"]) {
+      assert.equal(isKnownRedirect(uri), true, uri);
+    }
+    for (const uri of ["https://claude.ai.evil.example/cb", "https://evil.example/claude.ai", "https://notclaude.ai/cb"]) {
+      assert.equal(isKnownRedirect(uri), false, uri);
     }
   });
 });

@@ -533,6 +533,8 @@ export interface ConnectorSignIn {
   request: string;
   client_name: string;
   redirect_host: string;
+  /** Whether nootle.ai recognises that host as an AI app people commonly connect. */
+  known: boolean;
 }
 
 export interface ShareAll {

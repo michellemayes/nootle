@@ -83,11 +83,21 @@ const isRedirectUri = (uri: unknown): uri is string => {
   try {
     const { protocol, hostname } = new URL(uri);
     // https anywhere; http only back to this machine, for desktop clients.
-    return protocol === "https:" || (protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(hostname));
+    return protocol === "https:" || (protocol === "http:" && LOOPBACK.includes(hostname));
   } catch {
     return false;
   }
 };
+
+const LOOPBACK = ["localhost", "127.0.0.1", "[::1]"];
+/** Where the AI apps people commonly connect send them back to. Anyone can register a client under any name, so the host is what tells them apart. */
+const KNOWN_REDIRECT_HOSTS = ["claude.ai", "claude.com", "chatgpt.com", "vscode.dev"];
+
+/** Whether `redirectUri` goes back to this machine or to an AI app Nootle recognises; otherwise the person is warned before connecting. */
+export function isKnownRedirect(redirectUri: string): boolean {
+  const { hostname } = new URL(redirectUri);
+  return LOOPBACK.includes(hostname) || KNOWN_REDIRECT_HOSTS.some((host) => hostname === host || hostname.endsWith(`.${host}`));
+}
 
 /**
  * Dynamic client registration (RFC 7591), deprecated in MCP 2026-07-28 in favour of
