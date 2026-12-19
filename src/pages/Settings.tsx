@@ -1007,6 +1007,7 @@ function PrivacyCard() {
           description="Only local models and transcription. Workflows send nothing out"
           control={<Switch checked={localOnly} onCheckedChange={setLocalOnly} aria-label="Local-only mode" />}
         />
+        <KeyProtection />
         <SettingRow
           label="Send crash reports"
           description={localOnly ? "Off while Local-only mode is on" : "Errors only. Never recordings, transcripts, notes or names"}
@@ -1022,6 +1023,30 @@ function PrivacyCard() {
         <ExportAllMeetings />
       </CardContent>
     </Card>
+  );
+}
+
+/** Seals saved API keys and connections with a key kept in the macOS Keychain. */
+function KeyProtection() {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    invoke<boolean>("get_key_protection").then(setOn).catch(() => {});
+  }, []);
+  const change = async (next: boolean) => {
+    setOn(next);
+    try {
+      await invoke("set_key_protection", { on: next });
+    } catch (e) {
+      setOn(!next);
+      toast(String(e));
+    }
+  };
+  return (
+    <SettingRow
+      label="Protect keys with Keychain"
+      description="API keys and connections are sealed, so a copy of Nootle's data can't use them"
+      control={<Switch checked={on} onCheckedChange={change} aria-label="Protect keys with Keychain" />}
+    />
   );
 }
 

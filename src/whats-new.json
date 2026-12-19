@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "keychain-keys",
+      "date": "2026-12-19",
+      "title": "Protect your keys with Keychain",
+      "body": "Turn it on in Settings and Nootle seals your saved API keys and connections with a key kept in the macOS Keychain. A copy of Nootle's data can't use them.",
+      "to": "/settings",
+      "prs": []
+    },
+    {
       "id": "ask-send-confirm",
       "date": "2026-12-19",
       "title": "Ask Nootle asks before it sends",

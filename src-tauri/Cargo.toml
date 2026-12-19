@@ -80,6 +80,7 @@ sentry = { version = "0.49", default-features = false, features = ["backtrace", 
 base64 = "0.22"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+security-framework = "3.7"
 block2 = "0.6"
 objc2 = "0.6"
 cidre = { version = "0.14", features = ["av"], optional = true }

@@ -1415,6 +1415,8 @@ export const FIXTURES = {
     live_assist_playbook_custom: PLAYBOOK.join("\n"),
   },
   playbook_covered: PLAYBOOK.slice(0, 3),
+  get_key_protection: false,
+  set_key_protection: null,
   check_permissions: { microphone: "granted", screen_recording: true, calendar: "granted" },
 
   get_linear_tickets: [],

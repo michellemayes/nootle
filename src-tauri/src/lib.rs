@@ -63,6 +63,7 @@ pub mod transcript_import;
 pub mod transcription;
 pub mod translation;
 pub mod vad;
+pub mod vault;
 pub mod voices;
 pub mod workflows;
 pub mod year_review;
@@ -578,6 +579,8 @@ pub fn run() {
             commands::set_app_setting,
             crash_reports::report_frontend_error,
             commands::get_remote_control_token,
+            commands::get_key_protection,
+            commands::set_key_protection,
             commands::catch_up,
             commands::list_meeting_translations,
             commands::translate_meeting,
