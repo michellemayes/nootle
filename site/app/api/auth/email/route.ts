@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { overLimit } from "@/lib/abuse";
 import { emailConfigured, sendMagicLink } from "@/lib/account/email";
 import { parseMagicRequest, sealMagicLink } from "@/lib/account/magic";
 import { defaultStore } from "@/lib/account/store";
@@ -7,6 +8,8 @@ import { MAGIC_LINK_COOLDOWN_SECONDS } from "@/lib/account/types";
 
 /** Emails a sign-in link for `{ email, next?, appState? }`, or answers `{ devLink }` in dev without Resend. */
 export async function POST(request: Request) {
+  const refused = overLimit(request, "sign-in-email");
+  if (refused) return refused;
   const magic = parseMagicRequest(await request.json().catch(() => null));
   if (!magic) return Response.json({ error: "Enter a valid email address" }, { status: 400 });
 

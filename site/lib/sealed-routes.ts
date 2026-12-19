@@ -1,6 +1,7 @@
 // The API routes the Nootle app uses to upload, replace and delete a sealed
 // blob (a shared note or a connector), shared by /api/shares and /api/connectors.
 
+import { overLimit, reportSignal, type Limit } from "@/lib/abuse";
 import { mayChange, parseSealed, type SealedStore } from "@/lib/shares";
 
 type Context = { params: Promise<{ id: string }> };
@@ -18,9 +19,11 @@ async function readBody<Extras extends object>(request: Request, store: SealedSt
   return { sealed, extras };
 }
 
-/** POST: stores a new blob and returns `{ id, token }`. */
-export const createRoute = <Extras extends object>(store: SealedStore<Extras>) =>
+/** POST: stores a new blob and returns `{ id, token }`. Anyone can call it, so `limit` caps how often. */
+export const createRoute = <Extras extends object>(store: SealedStore<Extras>, limit: Limit) =>
   async function POST(request: Request) {
+    const refused = overLimit(request, limit);
+    if (refused) return refused;
     const body = await readBody(request, store);
     if (body instanceof Response) return body;
     return Response.json(await store.create(body.sealed, body.extras), { status: 201 });
@@ -33,6 +36,7 @@ export function changeRoutes<Extras extends object>(store: SealedStore<Extras>) 
     const stored = await store.read(id);
     if (!stored) return notFound();
     if (!mayChange(stored, request)) {
+      reportSignal("share-forbidden");
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
     return { id, stored };

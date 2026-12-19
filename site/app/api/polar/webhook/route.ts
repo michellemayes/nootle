@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/nextjs";
+import { reportSignal } from "@/lib/abuse";
 import { defaultStore } from "@/lib/account/store";
 import { extendSubscription, polarConfigured, verifyWebhook } from "@/lib/billing/polar";
 import { applyEvent, productsFromEnv, type PolarEvent } from "@/lib/billing/webhook";
@@ -7,6 +8,7 @@ import { applyEvent, productsFromEnv, type PolarEvent } from "@/lib/billing/webh
 export async function POST(request: Request) {
   const body = await request.text();
   if (!verifyWebhook(body, request.headers, process.env.POLAR_WEBHOOK_SECRET ?? "")) {
+    reportSignal("webhook-bad-signature");
     return Response.json({ error: "Bad signature" }, { status: 403 });
   }
   let event: PolarEvent;
