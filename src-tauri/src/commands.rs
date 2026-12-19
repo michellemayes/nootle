@@ -200,8 +200,9 @@ pub fn get_meeting(db: State<'_, DbState>, id: String) -> Result<Meeting> {
 
 #[tauri::command(async)]
 pub fn delete_meeting(db: State<'_, DbState>, id: String) -> Result<()> {
-    crate::share::revoke_after_delete(db.inner(), &id);
-    Ok(crate::ops::delete_meeting(&db, &id)?)
+    crate::ops::delete_meeting(&db, &id)?;
+    crate::share::revoke_after_delete(db.inner());
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -2865,7 +2866,8 @@ pub fn get_mcp_command() -> Result<McpCommand> {
 
 #[tauri::command]
 pub async fn get_app_setting(db: State<'_, DbState>, key: String) -> Result<Option<String>> {
-    Ok(db.get_setting(&key)?)
+    // Other rows of the settings table hold tokens the webview has no use for.
+    Ok(crate::ops::get_setting(&db, &key).unwrap_or(None))
 }
 
 #[tauri::command]

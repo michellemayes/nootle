@@ -277,33 +277,29 @@ async fn delete_note(id: &str, token: &str, what: &str) -> Result<(), String> {
     delete_api(&format!("/shares/{id}"), token, what).await
 }
 
-/// Revokes a deleted meeting's share link in the background, so deleting a
-/// meeting never leaves its notes readable at an old link. Call before the
-/// meeting (and its share row) is deleted.
-pub fn revoke_after_delete(db: &Arc<Database>, meeting_id: &str) {
-    let Ok(Some(share)) = db.get_meeting_share(meeting_id) else {
-        return;
-    };
-    // The row goes with the meeting anyway; dropping it now keeps it out of
-    // the connector's list.
-    if let Err(e) = db.delete_meeting_share(meeting_id) {
-        tracing::warn!("Couldn't forget share link {}: {e}", share.share_id);
-    }
+/// Takes down the share links of deleted meetings, which `Database::delete_meeting`
+/// queued. One that fails stays queued for the next pass, so a link never
+/// outlives its meeting because the Mac was offline.
+pub async fn revoke_deleted(db: &Database) -> Result<(), String> {
+    let pending = db.list_share_revocations().map_err(|e| e.to_string())?;
+    let results: Vec<Result<(), String>> = stream::iter(pending)
+        .map(|(share_id, token)| async move {
+            delete_note(&share_id, &token, "delete the share link").await?;
+            db.delete_share_revocation(&share_id)
+                .map_err(|e| e.to_string())
+        })
+        .buffer_unordered(SHARE_ALL_CONCURRENCY)
+        .collect()
+        .await;
+    results.into_iter().collect()
+}
+
+/// Takes a just-deleted meeting's share link down now, not at the sync task's next pass.
+pub fn revoke_after_delete(db: &Arc<Database>) {
     let db = db.clone();
     tauri::async_runtime::spawn(async move {
-        let sync = async {
-            if share.ai_access {
-                sync_connector(&db).await
-            } else {
-                Ok(())
-            }
-        };
-        let (revoked, synced) = tokio::join!(delete_share(&share), sync);
-        if let Err(e) = revoked {
-            tracing::warn!("Couldn't revoke share link {}: {e}", share.share_id);
-        }
-        if let Err(e) = synced {
-            tracing::warn!("Couldn't update the AI connector: {e}");
+        if let Err(e) = revoke_deleted(&db).await {
+            tracing::warn!("Couldn't revoke a deleted meeting's share link yet: {e}");
         }
     });
 }
@@ -663,6 +659,9 @@ pub fn spawn_share_all_sync(db: Arc<Database>) {
 /// revokes copies the connector shouldn't hold, such as all of them once
 /// sharing every meeting is off. One meeting failing doesn't stop the rest.
 async fn sync_share_all(db: &Arc<Database>) -> Result<(), String> {
+    if let Err(e) = revoke_deleted(db).await {
+        tracing::warn!("Couldn't revoke a deleted meeting's share link yet: {e}");
+    }
     let choice = share_all(db);
     let on = choice.enabled && connector(db)?.is_some() && !crate::llm::local_only_enabled(db);
     let wanted: HashSet<String> = if on {
@@ -897,6 +896,41 @@ mod tests {
         assert_eq!(standup.labels, ["Private"]);
         let offsite = list.meetings.iter().find(|m| m.title == "Offsite").unwrap();
         assert!(offsite.labels.is_empty());
+    }
+
+    #[test]
+    fn deleting_a_meeting_queues_its_share_link_for_revoking() {
+        let db = Database::new_in_memory().unwrap();
+        let meeting = db
+            .create_meeting(crate::db::NewMeeting {
+                title: "Sync".into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap();
+        db.save_meeting_share(MeetingShare {
+            meeting_id: meeting.id.clone(),
+            share_id: "link".into(),
+            url: String::new(),
+            key: "k".into(),
+            token: "t".into(),
+            include_transcript: false,
+            ai_access: false,
+            updated_at: String::new(),
+        })
+        .unwrap();
+        assert!(db.list_share_revocations().unwrap().is_empty());
+
+        // Every delete path (app, CLI, MCP) ends here.
+        crate::ops::delete_meeting(&db, &meeting.id).unwrap();
+        assert!(db.get_meeting_share(&meeting.id).unwrap().is_none());
+        assert_eq!(
+            db.list_share_revocations().unwrap(),
+            [("link".to_string(), "t".to_string())]
+        );
+
+        db.delete_share_revocation("link").unwrap();
+        assert!(db.list_share_revocations().unwrap().is_empty());
     }
 
     #[test]
