@@ -1,3 +1,4 @@
+import { reportSignal } from "@/lib/abuse";
 import { openConnector } from "@/lib/mcp";
 import { approve, openAuthorizeRequest, parseConnectorKey } from "@/lib/oauth";
 
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
 
   const credential = parseConnectorKey(String(form.get("key") ?? ""));
   if (!(await openConnector(credential))) {
+    reportSignal("connector-bad-key");
     const retry = new URL("/oauth/authorize", origin);
     retry.searchParams.set("request", sealed);
     retry.searchParams.set("error", "key");

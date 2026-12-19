@@ -10,6 +10,7 @@
 // own key, so a request can decrypt those notes in memory to answer it.
 // Nothing decrypted, and no key, is ever stored here.
 
+import { reportSignal } from "@/lib/abuse";
 import { challenge, credentialFromBearer } from "@/lib/oauth";
 import { bearer, connectors, isId, openSealed, shares } from "@/lib/shares";
 
@@ -302,6 +303,8 @@ export async function handleMcp(request: Request, pathCredential?: string): Prom
     credential ? openConnector(credential) : null,
   ]);
   if (!meetings) {
+    // No credential is a client about to sign in; a wrong one is a revoked key or a guess.
+    if (credential) reportSignal("mcp-bad-credential");
     return Response.json(
       { error: "Sign in to Nootle again: this connector key isn't valid any more." },
       { status: 401, headers: { "WWW-Authenticate": challenge(new URL(request.url).origin) } },
