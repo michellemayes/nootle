@@ -103,7 +103,7 @@ export function NotesEditor({ content, hasHighlights, onChange, onSuggest }: Not
         placeholder: "Start typing…",
       }),
       Markdown,
-      NoteSuggestion.configure({ fetch: suggestRef }),
+      NoteSuggestion.configure({ fetch: () => suggestRef.current }),
     ],
     content: "", // set via onCreate
     editorProps: {
