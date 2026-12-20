@@ -259,13 +259,14 @@ function acceptGhost(state: EditorState, { text, bullets, pos }: Ghost): Transac
 }
 
 /** Inline AI suggestions as ghost text after the cursor: Tab accepts,
- * Escape dismisses, and typing what it says keeps the rest. */
-export const NoteSuggestion = Extension.create<{ fetch: { current: FetchSuggestion | null } }>({
+ * Escape dismisses, and typing what it says keeps the rest. `fetch` is a
+ * getter rather than a ref because TipTap deep-copies plain-object options. */
+export const NoteSuggestion = Extension.create<{ fetch: () => FetchSuggestion | null }>({
   name: "noteSuggestion",
   priority: 1000,
 
   addOptions() {
-    return { fetch: { current: null } };
+    return { fetch: () => null };
   },
 
   addKeyboardShortcuts() {
@@ -285,7 +286,7 @@ export const NoteSuggestion = Extension.create<{ fetch: { current: FetchSuggesti
   },
 
   addProseMirrorPlugins() {
-    const fetchRef = this.options.fetch;
+    const fetch = this.options.fetch;
     let runner: SuggestionRunner | null = null;
     return [
       new Plugin<SuggestionState>({
@@ -333,7 +334,7 @@ export const NoteSuggestion = Extension.create<{ fetch: { current: FetchSuggesti
             return { before: markdownBetween(doc, 0, pos), after: markdownBetween(doc, pos, doc.content.size) };
           };
           runner = new SuggestionRunner({
-            fetch: () => fetchRef.current,
+            fetch,
             read,
             show: (suggestion, _before, typed) => {
               const pos = suggestionPoint(view.state);
