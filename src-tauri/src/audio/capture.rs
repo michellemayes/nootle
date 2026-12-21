@@ -150,6 +150,7 @@ fn capture_loop(
     // 16 kHz audio not yet paired with the other stream.
     let (mut mic_pending, mut sys_pending) = (Vec::new(), Vec::new());
     let mut unflushed = 0usize;
+    let mut silent_tap = SilentTapWatch::default();
 
     while is_active.load(Ordering::Acquire) {
         // Drain everything buffered. Each pass takes a little longer than
@@ -192,6 +193,14 @@ fn capture_loop(
             (mic_16k.clone(), Vec::new(), mic_16k)
         };
 
+        if sys_audio.is_some() && silent_tap.observe(&mic_16k, &sys_16k) {
+            tracing::warn!(
+                "System audio has been all zeros through {}s of mic speech; \
+                 macOS is likely withholding call audio (check System Audio Recording permission)",
+                SILENT_TAP_SPEECH_SAMPLES / TARGET_RATE as usize
+            );
+        }
+
         if !mixed.is_empty() {
             writer.write_samples(&mixed)?;
             if let Some(stems) = stems.as_deref_mut() {
@@ -230,6 +239,38 @@ fn capture_loop(
     Ok(())
 }
 
+/// Mic speech heard while system audio stays exactly zero before a silent tap
+/// is reported. Real call audio is never exact digital zero for this long once
+/// someone has been talking, but a tap macOS won't feed is.
+const SILENT_TAP_SPEECH_SAMPLES: usize = TARGET_RATE as usize * 20;
+const SPEECH_RMS: f32 = 0.01;
+
+/// Notices a system audio tap that runs but only ever delivers zeros, which
+/// is how macOS answers a tap it hasn't been given permission to hear.
+#[derive(Default)]
+struct SilentTapWatch {
+    speech_samples: usize,
+    done: bool,
+}
+
+impl SilentTapWatch {
+    /// True once, when the tap is judged silent.
+    fn observe(&mut self, mic: &[f32], sys: &[f32]) -> bool {
+        if self.done {
+            return false;
+        }
+        if sys.iter().any(|&s| s != 0.0) {
+            self.done = true;
+            return false;
+        }
+        if rms(mic) > SPEECH_RMS {
+            self.speech_samples += mic.len();
+        }
+        self.done = self.speech_samples >= SILENT_TAP_SPEECH_SAMPLES;
+        self.done
+    }
+}
+
 /// How far one stream may run ahead of the other before the lagging one is
 /// taken to have stalled and its gap filled with silence, so neither stream
 /// is ever held back for long.
@@ -253,6 +294,30 @@ fn take_aligned(mic: &mut Vec<f32>, sys: &mut Vec<f32>) -> (Vec<f32>, Vec<f32>) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silent_tap_is_reported_once_after_enough_speech() {
+        let mut watch = SilentTapWatch::default();
+        let speech = vec![0.1; TARGET_RATE as usize];
+        let zeros = vec![0.0; TARGET_RATE as usize];
+        let fired: Vec<bool> = (0..30).map(|_| watch.observe(&speech, &zeros)).collect();
+        assert_eq!(fired.iter().filter(|&&f| f).count(), 1);
+        assert!(fired[19] && !fired[18]);
+    }
+
+    #[test]
+    fn silent_tap_ignores_quiet_rooms_and_live_taps() {
+        let zeros = vec![0.0; TARGET_RATE as usize];
+        let mut quiet = SilentTapWatch::default();
+        assert!((0..60).all(|_| !quiet.observe(&zeros, &zeros)));
+
+        let mut live = SilentTapWatch::default();
+        let speech = vec![0.1; TARGET_RATE as usize];
+        let mut sys = zeros.clone();
+        sys[5] = 0.001;
+        assert!(!live.observe(&speech, &sys));
+        assert!((0..60).all(|_| !live.observe(&speech, &zeros)));
+    }
 
     #[test]
     fn take_aligned_holds_back_the_stream_that_is_ahead() {
