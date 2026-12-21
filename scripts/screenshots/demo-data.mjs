@@ -1100,6 +1100,7 @@ const UPCOMING_EVENTS = [
     meeting_url: "https://meet.google.com/abc-defg-hij",
     attendee_count: 6,
     attendees: ["Alex Chen", "Priya Shah", "Sam Ortiz", "Jordan Lee"],
+    attendee_emails: ["alex@example.com", "priya@example.com", "sam@example.com", "jordan@example.com"],
     notes: "1. Onboarding drop-off\n2. Pricing page copy\n3. Launch checklist",
   },
   {
@@ -1112,6 +1113,7 @@ const UPCOMING_EVENTS = [
     meeting_url: "https://zoom.us/j/123456789",
     attendee_count: 2,
     attendees: ["Jordan Lee"],
+    attendee_emails: ["jordan@example.com"],
     notes: null,
   },
 ];

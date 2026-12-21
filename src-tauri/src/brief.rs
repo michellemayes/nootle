@@ -418,6 +418,7 @@ mod tests {
             meeting_url: None,
             attendee_count: attendees.len(),
             attendees: attendees.iter().map(|a| a.to_string()).collect(),
+            attendee_emails: Vec::new(),
             notes: Some("1. Pricing page\n2. Launch date".into()),
         }
     }

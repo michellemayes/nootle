@@ -20,6 +20,9 @@ pub struct CalendarEvent {
     pub attendee_count: usize,
     /// Names of invitees who have one in the calendar.
     pub attendees: Vec<String>,
+    /// Email addresses of the other invitees, you left out.
+    #[serde(default)]
+    pub attendee_emails: Vec<String>,
     /// The event's description, which usually holds the agenda.
     pub notes: Option<String>,
 }
@@ -110,6 +113,18 @@ pub fn event_by_id(id: &str) -> Option<CalendarEvent> {
     events_between(now - Duration::days(1), now + Duration::days(1))
         .into_iter()
         .find(|e| e.id == id)
+}
+
+/// The address in an invitee's `mailto:` link, as EventKit gives it.
+pub fn invite_email(url: &str) -> Option<String> {
+    let rest = url
+        .get(..7)?
+        .eq_ignore_ascii_case("mailto:")
+        .then(|| &url[7..])?;
+    let address = rest.split('?').next()?.replace("%40", "@");
+    let (user, domain) = address.split_once('@')?;
+    (!user.is_empty() && domain.contains('.') && !address.contains(char::is_whitespace))
+        .then_some(address)
 }
 
 /// Agendas past this are cut: invites often carry pages of dial-in numbers.
@@ -213,7 +228,7 @@ fn events_between(_from: DateTime<Utc>, _to: DateTime<Utc>) -> Vec<CalendarEvent
 
 #[cfg(target_os = "macos")]
 mod eventkit {
-    use super::{find_meeting_url, CalendarEvent};
+    use super::{find_meeting_url, invite_email, CalendarEvent};
     use chrono::{DateTime, TimeZone, Utc};
     use objc2::rc::{autoreleasepool, Retained};
     use objc2::runtime::{AnyClass, AnyObject, Bool};
@@ -294,6 +309,23 @@ mod eventkit {
                         .collect()
                 })
                 .unwrap_or_default();
+            let attendee_emails: Vec<String> = attendees
+                .as_ref()
+                .map(|list| {
+                    (0..attendee_count)
+                        .filter_map(|j| {
+                            let participant: *mut AnyObject = msg_send![list, objectAtIndex: j];
+                            let participant = participant.as_ref()?;
+                            let me: Bool = msg_send![participant, isCurrentUser];
+                            if me.as_bool() {
+                                return None;
+                            }
+                            let url: *mut AnyObject = msg_send![participant, URL];
+                            invite_email(&ns_string(msg_send![url.as_ref()?, absoluteString])?)
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
 
             let meeting_url = find_meeting_url(
                 [url.as_deref(), location.as_deref(), notes.as_deref()]
@@ -312,6 +344,7 @@ mod eventkit {
                 meeting_url,
                 attendee_count,
                 attendees: attendee_names,
+                attendee_emails,
                 notes,
             });
         }
@@ -353,8 +386,28 @@ mod tests {
             meeting_url: None,
             attendee_count: 0,
             attendees: Vec::new(),
+            attendee_emails: Vec::new(),
             notes: None,
         }
+    }
+
+    #[test]
+    fn reads_invitee_emails_from_mailto_links() {
+        assert_eq!(
+            invite_email("mailto:ana@example.com").as_deref(),
+            Some("ana@example.com")
+        );
+        assert_eq!(
+            invite_email("MAILTO:Sam.Ortiz%40example.com").as_deref(),
+            Some("Sam.Ortiz@example.com")
+        );
+        assert_eq!(
+            invite_email("mailto:ana@example.com?subject=hi").as_deref(),
+            Some("ana@example.com")
+        );
+        assert_eq!(invite_email("https://example.com/ana"), None);
+        assert_eq!(invite_email("mailto:not-an-address"), None);
+        assert_eq!(invite_email("mailto:"), None);
     }
 
     #[test]

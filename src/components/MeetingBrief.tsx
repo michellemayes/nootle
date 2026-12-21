@@ -1,12 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Circle, FileText, History, ListTodo, Users, Video } from "lucide-react";
+import { Circle, FileText, History, ListTodo, Mail, Users, Video } from "lucide-react";
 import { AiNote, BriefSection } from "@/components/BriefParts";
 import { Button } from "@/components/ui/button";
 import { relativeWhen } from "@/lib/momentum";
 import { formatClockTime } from "@/lib/utils";
+import { headsUpMailto } from "@/lib/headsUp";
 import type { MeetingBrief } from "@/types";
-
 
 /** "Starts in 4 min", "Started 2 min ago", or the start time when it's further off. */
 function startsIn(iso: string, now: number): string {
@@ -32,6 +32,13 @@ interface MeetingBriefViewProps {
 export function MeetingBriefView({ brief, onRecord, onOpenMeeting, recording }: MeetingBriefViewProps) {
   const { event, attendees, open_items, last_meeting, documents } = brief;
   const now = Date.now();
+  const sendHeadsUp = () =>
+    invoke<{ message: string }>("get_consent_reminder")
+      .then(({ message }) => {
+        const url = headsUpMailto(event, message);
+        if (url) return openUrl(url);
+      })
+      .catch(() => {});
   const empty =
     attendees.length === 0 && open_items.length === 0 && !last_meeting && documents.length === 0;
 
@@ -140,6 +147,17 @@ export function MeetingBriefView({ brief, onRecord, onOpenMeeting, recording }: 
       </div>
 
       <div className="flex justify-end gap-2">
+        {(event.attendee_emails?.length ?? 0) > 0 && (
+          <Button
+            size="sm"
+            variant="ghost"
+            className="mr-auto"
+            onClick={sendHeadsUp}
+            title="Email everyone invited that you'll record"
+          >
+            <Mail /> Heads-up
+          </Button>
+        )}
         {event.meeting_url && (
           <Button size="sm" variant="outline" onClick={() => openUrl(event.meeting_url!)} title={event.meeting_url}>
             <Video /> Join

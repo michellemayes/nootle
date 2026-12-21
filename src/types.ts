@@ -48,6 +48,8 @@ export interface CalendarEvent {
   attendee_count: number;
   /** Invitees with a name in the calendar. */
   attendees?: string[];
+  /** The other invitees' email addresses. */
+  attendee_emails?: string[];
   /** The event's description, usually its agenda. */
   notes?: string | null;
 }
