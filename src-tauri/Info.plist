@@ -6,6 +6,8 @@
     <string>Nootle needs microphone access to record your voice during meetings.</string>
     <key>NSScreenCaptureUsageDescription</key>
     <string>Nootle needs screen recording permission to capture system audio from meeting apps via Core Audio Process Tap.</string>
+    <key>NSAudioCaptureUsageDescription</key>
+    <string>Nootle records the meeting audio coming from your call app so everyone in the meeting is transcribed.</string>
     <key>NSCalendarsUsageDescription</key>
     <string>Nootle uses your calendar to auto-detect upcoming meetings and pre-fill meeting titles.</string>
     <key>NSCalendarsFullAccessUsageDescription</key>
