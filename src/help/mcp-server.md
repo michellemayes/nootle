@@ -1,11 +1,11 @@
-Add `https://nootle.ai/mcp` as a custom connector in Claude, ChatGPT, or any other AI app that supports MCP, and it can read the meetings you share with it.
+Add `https://nootle.ai/mcp` as a custom connector in Claude, ChatGPT, Gemini CLI, or any other AI app that supports MCP, and it can read the meetings you share with it.
 
 @embed remote
 
 ## Connect an AI app
 
 1. In Settings → Integrations → **AI connector**, click **Create connector key**.
-2. Add the server URL above as a custom connector. In Claude, that's Settings → Connectors → **Add custom connector**. In Claude Code, run the command above, then `/mcp` to sign in.
+2. Add the server URL above as a custom connector. In Claude, that's Settings → Connectors → **Add custom connector**. In Claude Code, run its command above, then `/mcp` to sign in. In Gemini CLI, run its command, then `/mcp auth nootle`.
 3. When it asks you to sign in, paste your key.
 4. In a meeting's Share menu, tick **Let AI connectors read this**, then click **Create link** or **Update link**.
 
@@ -15,7 +15,7 @@ On a Claude Team or Enterprise plan, an owner adds the connector once and each m
 
 ## Local server
 
-For full access to every meeting, including edits, summaries, and automations, run the MCP server on your Mac. It works with Claude Code, Claude Desktop, and other apps on your Mac, and Nootle doesn't need to be open.
+For full access to every meeting, including edits, summaries, and automations, run the MCP server on your Mac. It works with Claude Code, Claude Desktop, Gemini CLI, and other apps on your Mac, and Nootle doesn't need to be open.
 
 @embed local
 
