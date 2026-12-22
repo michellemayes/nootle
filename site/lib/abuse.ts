@@ -53,12 +53,14 @@ export function overLimit(request: Request, name: Limit, now = Date.now()): Resp
 }
 
 const SIGNAL_EVERY_MS = 60_000;
-const toSentry = (signal: SecuritySignal) =>
-  void Sentry.captureMessage(`Security signal: ${signal}`, {
-    level: "warning",
-    tags: { security: signal },
-    fingerprint: ["security-signal", signal],
-  });
+/** Sent as an event, not captureMessage: that attaches a stack and Sentry titles the issue "reportSignal". */
+export const signalEvent = (signal: SecuritySignal) => ({
+  message: `Security signal: ${signal}`,
+  level: "warning" as const,
+  tags: { security: signal },
+  fingerprint: ["security-signal", signal],
+});
+const toSentry = (signal: SecuritySignal) => void Sentry.captureEvent(signalEvent(signal));
 let send: (signal: SecuritySignal) => void = toSentry;
 const lastReported = new Map<SecuritySignal, number>();
 
