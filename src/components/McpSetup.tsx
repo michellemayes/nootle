@@ -15,6 +15,7 @@ const DEFAULT_COMMAND: McpCommand = {
 };
 
 const REMOTE_MCP_URL = "https://nootle.ai/mcp";
+export const GEMINI_REMOTE_COMMAND = `gemini mcp add --transport http --scope user nootle ${REMOTE_MCP_URL}`;
 
 // The command can't change while the app runs, so fetch it once.
 let commandPromise: Promise<McpCommand | null> | undefined;
@@ -37,12 +38,13 @@ export function RemoteMcpSetup() {
     <div className="space-y-4">
       <CodeSnippet title="Server URL" code={REMOTE_MCP_URL} />
       <CodeSnippet title="Claude Code" code={`claude mcp add --transport http nootle ${REMOTE_MCP_URL}`} />
+      <CodeSnippet title="Gemini CLI" code={GEMINI_REMOTE_COMMAND} />
     </div>
   );
 }
 
 /**
- * MCP client config and the Claude Code install command, filled in with this
+ * MCP client config and the Claude Code and Gemini CLI install commands, filled in with this
  * install's paths. Shown in Settings → About and Help → MCP server.
  */
 export function McpSetup() {
@@ -59,10 +61,12 @@ export function McpSetup() {
     2,
   );
   const claudeCommand = `claude mcp add --scope user nootle -- "${mcp.command}" ${mcp.args.join(" ")}`;
+  const geminiCommand = `gemini mcp add --scope user nootle "${mcp.command}" ${mcp.args.join(" ")}`;
 
   return (
     <div className="space-y-4">
       <CodeSnippet title="Claude Code" code={claudeCommand} />
+      <CodeSnippet title="Gemini CLI" code={geminiCommand} />
       <CodeSnippet title="Other MCP clients" code={mcpConfig} />
     </div>
   );
