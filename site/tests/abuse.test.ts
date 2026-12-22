@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { LIMITS, overLimit, reportSignal, resetForTests, type SecuritySignal } from "@/lib/abuse";
+import { LIMITS, overLimit, reportSignal, resetForTests, signalEvent, type SecuritySignal } from "@/lib/abuse";
 import { handleMcp } from "@/lib/mcp";
 import { createRoute } from "@/lib/sealed-routes";
 import { blobKV } from "@/lib/kv";
@@ -47,6 +47,15 @@ describe("request caps", () => {
 });
 
 describe("security signals", () => {
+  it("sends a message event Sentry titles by its signal", () => {
+    assert.deepEqual(signalEvent("mcp-bad-credential"), {
+      message: "Security signal: mcp-bad-credential",
+      level: "warning",
+      tags: { security: "mcp-bad-credential" },
+      fingerprint: ["security-signal", "mcp-bad-credential"],
+    });
+  });
+
   it("reports each kind at most once a minute", () => {
     reportSignal("share-forbidden", 0);
     reportSignal("share-forbidden", 59_000);
