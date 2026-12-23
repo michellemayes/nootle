@@ -427,7 +427,7 @@ function FollowUpRow({ commitment: c, onSeek }: { commitment: Commitment; onSeek
   );
 }
 
-function InsightsPanel({
+export function InsightsPanel({
   meetingId,
   onSeek,
 }: {

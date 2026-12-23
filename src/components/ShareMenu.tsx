@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -20,7 +20,18 @@ import type { ConnectorAccess, Meeting, MeetingAiSharing, MeetingShare } from "@
  * Creates, refreshes, or revokes a link to the meeting's notes on nootle.ai.
  * The note is encrypted on this Mac and only the link holds the key.
  */
-export function ShareMenu({ meeting }: { meeting: Meeting }) {
+export function ShareMenu({
+  meeting,
+  open,
+  onOpenChange,
+  trigger,
+}: {
+  meeting: Meeting;
+  /** Opens the menu from outside, e.g. from another menu; pair with `trigger` to anchor it. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  trigger?: ReactNode;
+}) {
   const [share, setShare] = useState<MeetingShare | null>(null);
   const [includeTranscript, setIncludeTranscript] = useState(false);
   const [aiAccess, setAiAccess] = useState(false);
@@ -59,21 +70,31 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
       setShare(null);
     });
 
+  const onOpened = () => {
+    setError(null);
+    invoke<ConnectorAccess | null>("get_ai_connector").then((access) => setHasConnector(access !== null)).catch(() => {});
+    loadAiSharing();
+  };
+  useEffect(() => {
+    if (open) onOpened();
+  }, [open]);
+
   return (
     <Popover
-      onOpenChange={(open) => {
-        if (!open) return;
-        setError(null);
-        invoke<ConnectorAccess | null>("get_ai_connector").then((access) => setHasConnector(access !== null)).catch(() => {});
-        loadAiSharing();
+      open={open}
+      onOpenChange={(next) => {
+        if (open === undefined && next) onOpened();
+        onOpenChange?.(next);
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="outline" size="sm" className="text-xs gap-1.5">
-          <Link2 className={`h-3 w-3 ${shared ? "text-success-foreground" : ""}`} />
-          <span className="@max-md/main:sr-only">{shared ? "Shared" : "Share"}</span>
-          <ChevronDown className="h-3 w-3 opacity-60" />
-        </Button>
+        {trigger ?? (
+          <Button variant="outline" size="sm" className="text-xs gap-1.5">
+            <Link2 className={`h-3 w-3 ${shared ? "text-success-foreground" : ""}`} />
+            <span className="@max-md/main:sr-only">{shared ? "Shared" : "Share"}</span>
+            <ChevronDown className="h-3 w-3 opacity-60" />
+          </Button>
+        )}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3">
         {sharesAll && aiSharing && (

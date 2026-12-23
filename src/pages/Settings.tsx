@@ -34,7 +34,7 @@ import { toast } from "@/components/Toaster";
 import { useTheme } from "@/hooks/useTheme";
 import { useBooleanSetting, useSetting } from "@/hooks/useBooleanSetting";
 import { AUTO_STOP_SETTING } from "@/components/AutoStopBanner";
-import { plural } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { SettingRow } from "@/components/SettingRow";
 import { LinearTeamSetting } from "@/components/LinearTeamSetting";
 
@@ -54,6 +54,7 @@ import { NOTE_SUGGESTIONS_SETTING } from "@/hooks/useNoteSuggestions";
 import { DAILY_DIGEST_SETTING } from "@/lib/digest";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
 import { unlistenAll } from "@/lib/events";
+import { useLayoutStyle, type LayoutStyle } from "@/lib/layoutStyle";
 
 const PROVIDERS = ["openai", "anthropic", "google", "groq", "openrouter", "bedrock", "codex"];
 
@@ -1109,6 +1110,7 @@ export function SettingsPage() {
   const { storedProviders, storeKey, deleteKey } = useApiKeys();
   const { providers: llmProviders } = useLLM();
   const { theme, toggleTheme } = useTheme();
+  const [layoutStyle] = useLayoutStyle();
   const version = useAppVersion();
   const [searchParams, setSearchParams] = useSearchParams();
   const [detectionEnabled, setDetectionEnabled] = useState(true);
@@ -1193,7 +1195,8 @@ export function SettingsPage() {
                     </Button>
                   }
                 />
-                <BackgroundThemePicker />
+                <LayoutStyleSetting />
+                {layoutStyle === "classic" && <BackgroundThemePicker />}
                 <AccentColorPicker />
                 <BooleanSettingRow setting={DAILY_DIGEST_SETTING} defaultValue label="Daily digest" />
                 <MenuBarSetting />
@@ -1744,5 +1747,41 @@ function StorageCard({ refreshKey, onCleaned }: { refreshKey: unknown; onCleaned
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+const LAYOUT_OPTIONS: { value: LayoutStyle; label: string }[] = [
+  { value: "notes", label: "Notes" },
+  { value: "classic", label: "Classic" },
+];
+
+function LayoutStyleSetting() {
+  const [style, setStyle] = useLayoutStyle();
+  return (
+    <SettingRow
+      label="Layout"
+      description="Notes shows your meetings beside the open one. Classic has the sidebar and pages"
+      control={
+        <div role="radiogroup" aria-label="Layout" className="inline-flex rounded-md bg-muted p-0.5">
+          {LAYOUT_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={style === option.value}
+              onClick={() => setStyle(option.value)}
+              className={cn(
+                "rounded-[5px] px-3 py-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+                style === option.value
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      }
+    />
   );
 }
