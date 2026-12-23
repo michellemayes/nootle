@@ -2,6 +2,74 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.83.1] - 2026-12-23
+
+### Bug Fixes
+
+- **ci:** Land the changelog and Homebrew cask bump through a pull request (#357) ([2a77e42](https://github.com/michellemayes/nootle/commit/2a77e421eddb1788d3a3c838c4c02893666ebf2b))
+- **site:** Title security-signal issues by their signal in Sentry (#356) ([298f346](https://github.com/michellemayes/nootle/commit/298f3466d072bbeab754918701d2aeb51fa74eba))
+
+## [0.83.0] - 2026-12-22
+
+### Features
+
+- Connect Gemini CLI to the AI connector and local MCP server (#355) ([785b507](https://github.com/michellemayes/nootle/commit/785b5072cd8e91fdde841f23d3ff8c65bc68fdc7))
+
+## [0.82.1] - 2026-12-21
+
+### Bug Fixes
+
+- Declare system audio capture and log when the tap only hears silence (#354) ([2ed0f27](https://github.com/michellemayes/nootle/commit/2ed0f27ded5075b4359274e58f14aa0e683f843e))
+
+## [0.82.0] - 2026-12-21
+
+### Features
+
+- Email invitees a recording heads-up from the pre-meeting brief (#353) ([7ca58e5](https://github.com/michellemayes/nootle/commit/7ca58e5e97fa6e35e3ec8b9471e5bc2168f5ad34))
+
+## [0.81.2] - 2026-12-20
+
+### Bug Fixes
+
+- Respect the note suggestions setting and model chosen after notes open (#352) ([b7f4a28](https://github.com/michellemayes/nootle/commit/b7f4a28094d4ee8cb6783dd8501c5efa37c9bec7))
+
+## [0.81.1] - 2026-12-19
+
+### Documentation
+
+- Add a security policy and a check that keeps the sweep's protections (#351) ([081cd24](https://github.com/michellemayes/nootle/commit/081cd24caf72de2853b894cff9c15260ddcb8228))
+
+## [0.81.0] - 2026-12-19
+
+### Features
+
+- Protect saved keys with a key in the macOS Keychain (#350) ([f61b2fc](https://github.com/michellemayes/nootle/commit/f61b2fcbd8eb2b44a053af57e158a443240c606f))
+
+## [0.80.2] - 2026-12-19
+
+### Bug Fixes
+
+- Run the Codex and Claude CLIs with no way to act on a transcript (#349) ([e0a180c](https://github.com/michellemayes/nootle/commit/e0a180cb86f0511b8e45dc428e5a741d2a276ee0))
+- **site:** Cap open endpoints and report security signals to Sentry (#348) ([e4d3d12](https://github.com/michellemayes/nootle/commit/e4d3d1206c7843c23e041be95dd198cffd3eb564))
+
+## [0.80.1] - 2026-12-19
+
+### Bug Fixes
+
+- Warn before connecting an AI app Nootle doesn't recognise (#347) ([a4c3896](https://github.com/michellemayes/nootle/commit/a4c38965966887e1803232d51ba5730cd0ec3452))
+
+## [0.80.0] - 2026-12-19
+
+### Features
+
+- Ask before Ask Nootle sends anything to another tool (#346) ([0437508](https://github.com/michellemayes/nootle/commit/043750889e7572f4e53a4363ca1db20fb8d9b9a0))
+
+## [0.79.2] - 2026-12-19
+
+### Bug Fixes
+
+- **mcp:** Leave connecting integrations to the app (#345) ([21954ba](https://github.com/michellemayes/nootle/commit/21954ba306a56a93690eab83a03623bcc06b4e60))
+
 ## [0.79.1] - 2026-12-19
 
 ### Bug Fixes
