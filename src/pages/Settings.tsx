@@ -1815,7 +1815,6 @@ function LayoutStyleSetting() {
   return (
     <SettingRow
       label="Layout"
-      description="Notes shows your meetings beside the open one. Classic has the sidebar and pages"
       control={
         <div role="radiogroup" aria-label="Layout" className="inline-flex rounded-md bg-muted p-0.5">
           {LAYOUT_OPTIONS.map((option) => (
