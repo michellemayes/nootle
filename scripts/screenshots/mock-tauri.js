@@ -204,9 +204,10 @@
       return null;
     }
     // Mirror the backend's title search so the palette and library filter.
-    if (cmd === "list_meetings" && args?.search) {
-      const q = args.search.toLowerCase();
-      return (fixtures.list_meetings || []).filter((m) => m.title.toLowerCase().includes(q));
+    if (cmd === "list_meetings" && (args?.search || args?.includeArchived)) {
+      const q = (args.search || "").toLowerCase();
+      const all = [...(fixtures.list_meetings || []), ...(args.includeArchived ? fixtures.archived_meetings || [] : [])];
+      return all.filter((m) => m.title.toLowerCase().includes(q));
     }
     // Today's or yesterday's digest and recap, by the date the page asks for.
     if (cmd === "get_daily_digest" || cmd === "synthesize_daily_digest") {

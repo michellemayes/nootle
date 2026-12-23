@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useIsRecording, useRecording } from "@/hooks/useRecording";
 import { cn, formatDuration } from "@/lib/utils";
+import { RecordingLevel } from "@/notes/RecordingLevel";
 
 export interface LiveRecording {
   elapsed: number;
@@ -60,12 +61,19 @@ function BackgroundRecording() {
   return <StatusRow elapsed={elapsed} paused={isPaused} stopping={false} stop={stop} />;
 }
 
-export function StatusRow({ elapsed, paused, stopping, stop, className }: LiveRecording & { className?: string }) {
+export function StatusRow({
+  elapsed,
+  paused,
+  stopping,
+  stop,
+  compact,
+  className,
+}: LiveRecording & { compact?: boolean; className?: string }) {
   return (
     <div className={cn("flex min-w-0 flex-1 items-center gap-2", className)}>
       <Link
         to="/recording"
-        title="Open the recording"
+        title={paused ? "Paused. Open the recording" : "Open the recording"}
         className={cn(
           "flex min-w-0 flex-1 items-center gap-[7px] pl-1 font-medium whitespace-nowrap tabular-nums",
           paused ? "text-muted-foreground" : "text-destructive",
@@ -73,8 +81,10 @@ export function StatusRow({ elapsed, paused, stopping, stop, className }: LiveRe
       >
         <span className={cn("size-2 shrink-0 rounded-full", paused ? "bg-muted-foreground" : "bg-destructive")} />
         <span className="truncate">
-          {paused ? "Paused" : "Recording"} {formatDuration(elapsed)}
+          <span className={cn(compact && !paused && "sr-only")}>{paused ? "Paused" : "Recording"} </span>
+          {formatDuration(elapsed)}
         </span>
+        {!paused && <RecordingLevel paused={paused || stopping} />}
       </Link>
       <button
         type="button"

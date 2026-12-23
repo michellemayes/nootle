@@ -55,6 +55,7 @@ import { DAILY_DIGEST_SETTING } from "@/lib/digest";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
 import { unlistenAll } from "@/lib/events";
 import { useLayoutStyle, type LayoutStyle } from "@/lib/layoutStyle";
+import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 
 const PROVIDERS = ["openai", "anthropic", "google", "groq", "openrouter", "bedrock", "codex"];
 
@@ -1326,6 +1327,7 @@ export function SettingsPage() {
 
         <TabsContent value="models" className="mt-0 flex-1 overflow-auto">
           <div className="flex flex-col gap-8 p-6 max-w-3xl">
+            <DefaultModelCard />
             <ModelManagementCard />
           </div>
         </TabsContent>
@@ -1745,6 +1747,59 @@ function StorageCard({ refreshKey, onCleaned }: { refreshKey: unknown; onCleaned
             {cleaning ? "Cleaning up…" : "Clean up"}
           </Button>
         </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** The provider and model chat, summaries and every automatic step use; the Classic sidebar's picker sets the same. */
+function DefaultModelCard() {
+  const { providers, filteredModels, selectedProvider, selectedModel, changeProvider, setSelectedModel } = useGlobalLLMSelection();
+  const row = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>AI model</CardTitle>
+        <CardDescription>Used for chat, summaries and everything Nootle writes for you.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {providers.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No AI provider yet. Add an API key or run a local model to choose one.
+          </p>
+        ) : (
+          <>
+            <div className={row}>
+              <span className="text-sm font-medium">Provider</span>
+              <Select
+                size="sm"
+                containerClassName="w-64 max-w-full"
+                value={selectedProvider}
+                onChange={(e) => changeProvider(e.target.value)}
+                aria-label="LLM provider"
+              >
+                {providers.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </Select>
+            </div>
+            <div className={row}>
+              <span className="text-sm font-medium">Model</span>
+              <Select
+                size="sm"
+                containerClassName="w-64 max-w-full"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="LLM model"
+              >
+                {filteredModels.length === 0 && <option value="">No models</option>}
+                {filteredModels.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </Select>
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );

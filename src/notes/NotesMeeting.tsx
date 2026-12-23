@@ -1,32 +1,50 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import ReactMarkdown, { type Components } from "react-markdown";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import {
   AlignLeft,
+  Archive,
+  ArchiveRestore,
   AudioLines,
   BarChart3,
-  ChevronLeft,
+  BookA,
+  Copy,
   FileText,
   Headphones,
+  Images,
   Languages,
   Lightbulb,
   Link2,
   ListPlus,
+  Mail,
   MoreHorizontal,
-  Pause,
-  Play,
+  NotebookPen,
+  Presentation,
+  Rows3,
+  Search,
   Square,
+  SquareArrowOutUpRight,
+  Ticket,
+  Trash2,
   Zap,
 } from "lucide-react";
 import { AskDock } from "@/notes/AskDock";
 import { NotesDocActions } from "@/notes/BackRow";
-import { InsightsPanel } from "@/pages/MeetingDetail";
-import { SafeLink, rehypePlugins, remarkPlugins } from "@/components/Markdown";
+import { CreateTicketButton, InsightsPanel, QUICK_ACTIONS, pluralLines } from "@/pages/MeetingDetail";
+import { BackToMeeting, TranscriptView } from "@/notes/TranscriptView";
+import { MeetingPlayer } from "@/notes/MeetingPlayer";
+import { MeetingLabels } from "@/notes/MeetingLabels";
+import { MeetingSlideRecap, MeetingSlideStrip } from "@/notes/MeetingSlides";
+import { MeetingSnapshots } from "@/notes/MeetingSnapshots";
+import { clock } from "@/notes/MeetingClock";
+import { Markdown, SafeLink, rehypePlugins, remarkPlugins } from "@/components/Markdown";
+import { AnnotationMarkers } from "@/components/Annotations";
+import { writeClipboard } from "@/components/CopyButton";
 import { NotesEditor } from "@/components/NotesEditor";
 import { ActionItemCheckbox } from "@/components/ActionItemCheckbox";
 import { AnalyticsPanel } from "@/components/AnalyticsPanel";
-import { AudioPlayerControls, useIsPlaying } from "@/components/AudioPlayerControls";
+import { SKIP_SECONDS, skipBy, useIsPlaying } from "@/components/AudioPlayerControls";
 import { ExportSubmenu } from "@/components/ExportMenu";
 import { ShareMenu } from "@/components/ShareMenu";
 import { ContinueInMenuItem } from "@/components/ContinueInMenuItem";
@@ -48,7 +66,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useMeeting, updateMeetingTitle } from "@/hooks/useMeetings";
+import { archiveMeeting, deleteMeeting, unarchiveMeeting, useMeeting, updateMeetingTitle } from "@/hooks/useMeetings";
 import { useTranscript } from "@/hooks/useTranscripts";
 import { useSummaries } from "@/hooks/useSummaries";
 import { useInsights } from "@/hooks/useInsights";
@@ -59,15 +77,20 @@ import { useTranslations } from "@/hooks/useTranslations";
 import { useSlides } from "@/hooks/useSlides";
 import { useWorkflows, useWorkflowRuns } from "@/hooks/useWorkflows";
 import { usePlan } from "@/hooks/usePlan";
+import { useAnnotations } from "@/hooks/useAnnotations";
+import { useSnapshots } from "@/hooks/useSnapshots";
+import { useApiKeys } from "@/hooks/useApiKeys";
+import { useLinearProjects, useLinearSettings, useLinearTeams, useLinearTickets } from "@/hooks/useLinear";
 import { useCloudTranscriptionFailures, useCustomEndpoint } from "@/hooks/useCustomEndpoint";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useCompactMode } from "@/contexts/CompactModeContext";
 import { emailSignature } from "@/lib/plan";
+import { openMailDraft, parseEmailDraft } from "@/lib/emailDraft";
 import { citedSlide, linkSlideCitations } from "@/lib/slides";
-import { cn } from "@/lib/utils";
-import type { InsightWithActionItem, Slide, TranscriptSegment } from "@/types";
+import { cn, isInteractiveTarget, statusLabel } from "@/lib/utils";
+import type { InsightWithActionItem, SegmentEditResult, Slide, TranscriptSegment } from "@/types";
 
-type View = "document" | "transcript" | "insights" | "analytics" | "listen" | "workflows";
+type View = "document" | "transcript" | "insights" | "analytics" | "listen" | "workflows" | "slides" | "snapshots";
 
 const PAGE = "mx-auto w-full max-w-[660px] px-6 @lg/main:px-12";
 const HEADING = "mt-7 mb-1.5 text-[15px] font-semibold text-foreground";
@@ -76,14 +99,6 @@ const QUIET_BUTTON =
   "rounded-sm underline decoration-border underline-offset-[3px] transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
 const DOT =
   "relative pl-5 before:absolute before:top-[0.62em] before:left-1 before:size-[5px] before:rounded-full before:bg-foreground";
-
-function clock(ms: number): string {
-  const total = Math.floor(ms / 1000);
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = String(total % 60).padStart(2, "0");
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
-}
 
 function whenLine(iso: string): string {
   const d = new Date(iso);
@@ -344,24 +359,12 @@ function StatusLine({ children }: { children: ReactNode }) {
   );
 }
 
-function BackToMeeting({ onBack }: { onBack: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onBack}
-      className="mb-4 inline-flex items-center gap-0.5 rounded-md py-1 pr-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-    >
-      <ChevronLeft className="size-4" strokeWidth={1.8} />
-      Back to meeting
-    </button>
-  );
-}
-
 /** A meeting as one calm document: your notes, then the summary. Everything else is behind "…". */
 export function NotesMeeting() {
   const { id } = useParams<{ id: string }>();
   const { meeting, loading: meetingLoading, refresh: refreshMeeting } = useMeeting(id!);
-  const { segments, loading: transcriptLoading } = useTranscript(id!);
+  const navigate = useNavigate();
+  const { segments, loading: transcriptLoading, refresh: refreshTranscript, renameSpeaker } = useTranscript(id!);
   const {
     summaries,
     loading: summariesLoading,
@@ -382,7 +385,16 @@ export function NotesMeeting() {
   const suggest = useNoteSuggestions(id!);
   const { selectedProvider, selectedModel, providers } = useGlobalLLMSelection();
   const { translations, translation, show: showLanguage, translating, translate } = useTranslations(id ?? null);
-  const { slides } = useSlides(id!);
+  const { slides, generateRecap } = useSlides(id!);
+  const annotationsState = useAnnotations(id ?? null);
+  const { snapshots, removeSnapshot } = useSnapshots(id ?? null);
+  const { storedProviders } = useApiKeys();
+  const hasLinear = storedProviders.includes("linear");
+  const { tickets, createTicket } = useLinearTickets(id!);
+  const { teams, fetchTeams } = useLinearTeams();
+  const { defaultTeamId, defaultProjectId } = useLinearSettings();
+  const [linearTeamId, setLinearTeamId] = useState<string | null>(null);
+  const { projects: linearProjects } = useLinearProjects(linearTeamId);
   const { workflows, runWorkflow } = useWorkflows();
   const { runs, refresh: refreshRuns } = useWorkflowRuns(id);
   const { pro, status: planStatus } = usePlan();
@@ -397,11 +409,24 @@ export function NotesMeeting() {
   const [titleDraft, setTitleDraft] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
   const shareRequested = useRef(false);
+  const findRequested = useRef(false);
+  const ticketRef = useRef<HTMLDivElement>(null);
   const [pickedSummaryId, setPickedSummaryId] = useState<string | null>(null);
   const [viewingSlide, setViewingSlide] = useState<Slide | null>(null);
   const [enriching, setEnriching] = useState(false);
   const [confirmingRetranscribe, setConfirmingRetranscribe] = useState(false);
   const [retranscribing, setRetranscribing] = useState(false);
+  const [showOriginalNotes, setShowOriginalNotes] = useState(false);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [findRequest, setFindRequest] = useState(0);
+  const [compactTranscript, setCompactTranscript] = useState(false);
+  const [dictionaryNotice, setDictionaryNotice] = useState<string | null>(null);
+  const [playerShown, setPlayerShown] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [recapping, setRecapping] = useState(false);
+  useEffect(() => {
+    if (ticketOpen) requestAnimationFrame(() => ticketRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  }, [ticketOpen]);
 
   const workflowLauncher = useWorkflowLauncher({
     meetingId: id!,
@@ -427,27 +452,86 @@ export function NotesMeeting() {
     const audio = audioElement;
     if (!audio) return;
     const onError = () => setFailedAudioSrc(audio.src);
+    const onPlay = () => setPlayerShown(true);
     audio.addEventListener("error", onError);
-    return () => audio.removeEventListener("error", onError);
+    audio.addEventListener("play", onPlay);
+    return () => {
+      audio.removeEventListener("error", onError);
+      audio.removeEventListener("play", onPlay);
+    };
   }, [audioElement]);
+  useEffect(() => setPlayerShown(false), [id]);
   const playFrom = useCallback(
     (ms: number) => {
       if (!audioElement) return;
       audioElement.currentTime = ms / 1000;
+      setPlayerShown(true);
       audioElement.play().catch(() => {});
     },
     [audioElement],
   );
-  const togglePlayback = () => {
+  const togglePlayback = useCallback(() => {
     if (!audioElement) return;
-    if (isPlaying) audioElement.pause();
-    else audioElement.play().catch(() => {});
+    if (audioElement.paused) {
+      setPlayerShown(true);
+      audioElement.play().catch(() => {});
+    } else audioElement.pause();
+  }, [audioElement]);
+  const closePlayer = () => {
+    audioElement?.pause();
+    setPlayerShown(false);
   };
+
+  useEffect(() => {
+    if (!audioElement || audioMissing) return;
+    const handler = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || isInteractiveTarget(e.target)) return;
+      if (e.key === " ") {
+        e.preventDefault();
+        togglePlayback();
+      } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        skipBy(audioElement, e.key === "ArrowLeft" ? -SKIP_SECONDS : SKIP_SECONDS);
+        setPlayerShown(true);
+      }
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [audioElement, audioMissing, togglePlayback]);
+
+  const openAnnotations = useMemo(
+    () => annotationsState.annotations.filter((a) => !a.resolved_at),
+    [annotationsState.annotations],
+  );
 
   const openTranscript = useCallback((ms: number | null) => {
     setFocusMs(ms);
     setView("transcript");
   }, []);
+  const jumpTo = useCallback(
+    (ms: number) => {
+      openTranscript(ms);
+      if (canPlay) playFrom(ms);
+    },
+    [openTranscript, canPlay, playFrom],
+  );
+  const markers = useCallback(
+    (duration: number) => <AnnotationMarkers annotations={openAnnotations} duration={duration} onSeek={jumpTo} />,
+    [openAnnotations, jumpTo],
+  );
+  const openFind = useCallback(() => {
+    setView("transcript");
+    setFindRequest((n) => n + 1);
+  }, []);
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "f") return;
+      e.preventDefault();
+      openFind();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [openFind]);
 
   const [searchParams, setSearchParams] = useSearchParams();
   const momentParam = searchParams.get("t");
@@ -560,6 +644,76 @@ export function NotesMeeting() {
     }
   };
 
+  const saveLine = useCallback(
+    async (seg: TranscriptSegment, text: string) => {
+      try {
+        const result = await invoke<SegmentEditResult>("update_transcript_segment", { segmentId: seg.id, text });
+        if (result.learned.length > 0) {
+          const pairs = result.learned.map((c) => `“${c.from}” → “${c.to}”`).join(", ");
+          const more = result.corrected_segments;
+          setDictionaryNotice(`Learned ${pairs}` + (more > 0 ? ` and fixed ${pluralLines(more)} more` : ""));
+        }
+        await refreshTranscript();
+      } catch (err) {
+        setDictionaryNotice(`Couldn't save the edit: ${err}`);
+      }
+    },
+    [refreshTranscript],
+  );
+
+  const applyDictionary = async () => {
+    try {
+      const changed = await invoke<number>("apply_dictionary_to_meeting", { meetingId: id });
+      setDictionaryNotice(
+        changed > 0 ? `Dictionary fixed ${pluralLines(changed)}` : "Nothing to fix, the transcript already matches your dictionary",
+      );
+      if (changed > 0) await refreshTranscript();
+    } catch (err) {
+      setDictionaryNotice(`Couldn't apply the dictionary: ${err}`);
+    }
+  };
+
+  const copy = async (text: string, what: string, markdown = false) => {
+    try {
+      await writeClipboard(text, markdown);
+      toast(`Copied ${what}`);
+    } catch (err) {
+      toast(`Couldn't copy: ${err}`);
+    }
+  };
+
+  const recapSlides = async (replace: boolean) => {
+    if (!canGenerate) return;
+    setRecapping(true);
+    try {
+      await generateRecap(selectedProvider, selectedModel, replace);
+    } catch (err) {
+      toast(`Couldn't recap slides: ${err}`);
+    } finally {
+      setRecapping(false);
+    }
+  };
+
+  const setArchived = async (archived: boolean) => {
+    if (!meeting) return;
+    const title = meeting.title;
+    try {
+      await (archived ? archiveMeeting : unarchiveMeeting)(meeting.id);
+      await refreshMeeting();
+      toast(`${archived ? "Archived" : "Restored"} "${title}"`, {
+        action: { label: "Undo", onClick: () => void setArchived(!archived) },
+      });
+    } catch (err) {
+      toast(`Couldn't ${archived ? "archive" : "restore"} the meeting: ${err}`);
+    }
+  };
+
+  const removeMeeting = async () => {
+    if (!meeting) return;
+    await deleteMeeting(meeting.id);
+    navigate("/", { replace: true });
+  };
+
   const onToggleItem = useCallback(
     (actionItemId: string, current: string) => {
       toggleActionItem(actionItemId, current).catch((err) => toast(`Couldn't update the action item: ${err}`));
@@ -617,6 +771,18 @@ export function NotesMeeting() {
   const decisions = groupedByType.decision ?? [];
   const actionItems = groupedByType.action_item ?? [];
   const notesContent = meeting.enriched_notes ?? meeting.raw_notes ?? "";
+  const canCompareNotes = !!meeting.enriched_notes && !!meeting.raw_notes;
+  const showingOriginal = showOriginalNotes && canCompareNotes;
+  const summaryText = activeSummary ? (translation?.summaries[activeSummary.id] ?? activeSummary.content) : "";
+  const existingTicket = activeSummary ? tickets.find((t) => t.summary_id === activeSummary.id) : undefined;
+  const quickActions = templates.filter(
+    (t) => t.slug && t.slug in QUICK_ACTIONS && !summaries.some((s) => s.template_id === t.id),
+  );
+  const fallbackSeconds = segments.length ? segments[segments.length - 1].end_ms / 1000 : 0;
+  const emailSummary = () => {
+    const draft = parseEmailDraft(summaryText);
+    openMailDraft(draft?.subject ?? `Recap: ${meeting.title}`, draft?.body ?? summaryText, signature);
+  };
   const summaryContent = activeSummary
     ? linkSlideCitations(translation?.summaries[activeSummary.id] ?? activeSummary.content, slides.length)
     : "";
@@ -649,6 +815,16 @@ export function NotesMeeting() {
         </>
       );
     }
+    if (meeting.status === "archived") {
+      return (
+        <>
+          This meeting is archived, so it's hidden from the list.{" "}
+          <button type="button" onClick={() => setArchived(false)} className={QUIET_BUTTON}>
+            Restore it
+          </button>
+        </>
+      );
+    }
     if (processing) return "Finishing the transcript…";
     if (generating) {
       return (
@@ -676,6 +852,22 @@ export function NotesMeeting() {
     }
     if (translating) return `Translating into ${translating}…`;
     if (summariesLoading || transcriptLoading) return null;
+    if (meeting.status !== "summarized" && meeting.status !== "idle" && segments.length === 0) {
+      return (
+        <>
+          {statusLabel(meeting.status)}: this meeting has no transcript.{" "}
+          {transcriptionEndpoint && meeting.audio_path ? (
+            <button type="button" onClick={() => setConfirmingRetranscribe(true)} className={QUIET_BUTTON}>
+              Transcribe it again
+            </button>
+          ) : (
+            <button type="button" onClick={() => setConfirmingDelete(true)} className={QUIET_BUTTON}>
+              Delete it
+            </button>
+          )}
+        </>
+      );
+    }
     if (summaries.length === 0) {
       if (segments.length === 0) {
         if (transcriptionEndpoint && meeting.audio_path) {
@@ -771,6 +963,57 @@ export function NotesMeeting() {
     return blocks;
   })();
 
+  const summaryFooter = activeSummary && (
+    <div className={cn("mt-8 space-y-1.5 text-[13px]", FAINT)}>
+      {ticketOpen && hasLinear && !existingTicket && (
+        <div ref={ticketRef} className="mb-4 max-w-sm scroll-mt-6 text-foreground">
+          <p className="mb-1 text-[13px] text-muted-foreground">Create a Linear ticket from this summary</p>
+          <CreateTicketButton
+            summaryId={activeSummary.id}
+            existingTicket={undefined}
+            teams={teams}
+            projects={linearProjects}
+            defaultTeamId={defaultTeamId}
+            defaultProjectId={defaultProjectId}
+            onFetchTeams={fetchTeams}
+            onTeamChange={setLinearTeamId}
+            onCreate={createTicket}
+            initiallyOpen
+            onClose={() => setTicketOpen(false)}
+          />
+        </div>
+      )}
+      <p>
+        Written by {activeSummary.model}
+        {existingTicket && (
+          <>
+            {" · Linear "}
+            {existingTicket.linear_issue_url.startsWith("https://") ? (
+              <a href={existingTicket.linear_issue_url} target="_blank" rel="noopener noreferrer" className={QUIET_BUTTON}>
+                {existingTicket.linear_identifier}
+              </a>
+            ) : (
+              existingTicket.linear_identifier
+            )}
+          </>
+        )}
+      </p>
+      {quickActions.length > 0 && canGenerate && !generating && (
+        <p>
+          Turn this into{" "}
+          {quickActions.map((t, i) => (
+            <span key={t.id}>
+              {i > 0 && (i === quickActions.length - 1 ? " or " : ", ")}
+              <button type="button" onClick={() => handleGenerate(t.id)} title={t.description ?? undefined} className={QUIET_BUTTON}>
+                {QUICK_ACTIONS[t.slug!].replace(/^(A|Meeting) /, (m) => m.toLowerCase())}
+              </button>
+            </span>
+          ))}
+        </p>
+      )}
+    </div>
+  );
+
   const menu = (
     <NotesDocActions>
       <div className="relative">
@@ -789,12 +1032,58 @@ export function NotesMeeting() {
             align="end"
             className="w-56"
             onCloseAutoFocus={(e) => {
+              if (findRequested.current) {
+                findRequested.current = false;
+                e.preventDefault();
+                return;
+              }
               if (!shareRequested.current) return;
               e.preventDefault();
               shareRequested.current = false;
               setShareOpen(true);
             }}
           >
+            {view === "transcript" && (
+              <>
+                <DropdownMenuItem
+                  onClick={() => {
+                    findRequested.current = true;
+                    openFind();
+                  }}
+                  disabled={segments.length === 0}
+                >
+                  <Search />
+                  Find in transcript
+                  <span className="ml-auto text-xs text-muted-foreground">⌘F</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={segments.length === 0}
+                  onClick={() =>
+                    copy(
+                      (translation
+                        ? segments.map((s) => (s.id in translation.segments ? { ...s, text: translation.segments[s.id] } : s))
+                        : segments
+                      )
+                        .map((s) => `${s.speaker_label}: ${s.text}`)
+                        .join("\n"),
+                      "the transcript",
+                    )
+                  }
+                >
+                  <Copy />
+                  Copy transcript
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={applyDictionary} disabled={segments.length === 0}>
+                  <BookA />
+                  Apply dictionary
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setCompactTranscript((v) => !v)}>
+                  <Rows3 />
+                  {compactTranscript ? "Spacious view" : "Compact view"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
             <DropdownMenuItem
               onClick={() => {
                 shareRequested.current = true;
@@ -828,13 +1117,50 @@ export function NotesMeeting() {
                 {summaryOptions.map(({ summary, label }) => (
                   <DropdownMenuItem
                     key={summary.id}
-                    onClick={() => setPickedSummaryId(summary.id)}
+                    onClick={() => {
+                      setPickedSummaryId(summary.id);
+                      setView("document");
+                    }}
                     className={cn(summary.id === activeSummary?.id && "font-medium")}
-                    title={new Date(summary.created_at).toLocaleString()}
+                    title={`${summary.provider}/${summary.model} · ${new Date(summary.created_at).toLocaleString()}`}
                   >
                     {label}
                   </DropdownMenuItem>
                 ))}
+                {activeSummary && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={emailSummary}>
+                      <Mail />
+                      Email summary
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => copy(summaryText, "the summary", true)}>
+                      <Copy />
+                      Copy summary
+                    </DropdownMenuItem>
+                    {hasLinear &&
+                      (existingTicket ? (
+                        existingTicket.linear_issue_url.startsWith("https://") && (
+                          <DropdownMenuItem asChild>
+                            <a href={existingTicket.linear_issue_url} target="_blank" rel="noopener noreferrer">
+                              <SquareArrowOutUpRight />
+                              Open {existingTicket.linear_identifier}
+                            </a>
+                          </DropdownMenuItem>
+                        )
+                      ) : (
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setView("document");
+                            setTicketOpen(true);
+                          }}
+                        >
+                          <Ticket />
+                          Create Linear ticket…
+                        </DropdownMenuItem>
+                      ))}
+                  </>
+                )}
                 {summaryOptions.length > 0 && <DropdownMenuSeparator />}
                 {generating ? (
                   <DropdownMenuItem onClick={cancelSummary}>
@@ -846,7 +1172,10 @@ export function NotesMeeting() {
                     <DropdownMenuItem
                       key={t.id}
                       disabled={!canGenerate || segments.length === 0}
-                      onClick={() => handleGenerate(t.id)}
+                      onClick={() => {
+                        setView("document");
+                        handleGenerate(t.id);
+                      }}
                       title={t.description ?? undefined}
                     >
                       Write as {t.name}
@@ -855,11 +1184,40 @@ export function NotesMeeting() {
                 )}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            {notesContent && !meeting.enriched_notes && (
-              <DropdownMenuItem disabled={enriching || !canGenerate} onClick={enrichNotes}>
-                <ListPlus />
-                {enriching ? "Enriching notes…" : "Enrich notes with AI"}
-              </DropdownMenuItem>
+            {(notesContent || meeting.raw_notes) && (
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger>
+                  <NotebookPen />
+                  Notes
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="w-56">
+                  <DropdownMenuItem
+                    onClick={() =>
+                      copy(showingOriginal ? (meeting.raw_notes ?? "") : notesContent, "your notes", true)
+                    }
+                  >
+                    <Copy />
+                    Copy notes
+                  </DropdownMenuItem>
+                  {canCompareNotes && (
+                    <DropdownMenuItem
+                      onClick={() => {
+                        setView("document");
+                        setShowOriginalNotes((v) => !v);
+                      }}
+                    >
+                      <FileText />
+                      {showingOriginal ? "Show enriched notes" : "Show original notes"}
+                    </DropdownMenuItem>
+                  )}
+                  {!meeting.enriched_notes && (
+                    <DropdownMenuItem disabled={enriching || !canGenerate} onClick={enrichNotes}>
+                      <ListPlus />
+                      {enriching ? "Enriching notes…" : "Enrich with AI"}
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
             )}
             {transcriptionEndpoint && meeting.audio_path && meeting.status !== "recording" && (
               <DropdownMenuItem disabled={retranscribing} onClick={() => setConfirmingRetranscribe(true)}>
@@ -884,12 +1242,38 @@ export function NotesMeeting() {
               <Headphones />
               Listen
             </DropdownMenuItem>
-            {runs.length > 0 && (
-              <DropdownMenuItem onClick={() => setView("workflows")}>
-                <Zap />
-                Workflow runs
+            {slides.length > 0 && (
+              <DropdownMenuItem onClick={() => setView("slides")}>
+                <Presentation />
+                Slides
               </DropdownMenuItem>
             )}
+            {snapshots.length > 0 && (
+              <DropdownMenuItem onClick={() => setView("snapshots")}>
+                <Images />
+                Snapshots
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem onClick={() => setView("workflows")}>
+              <Zap />
+              Workflow runs
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            {meeting.status === "archived" ? (
+              <DropdownMenuItem onClick={() => setArchived(false)}>
+                <ArchiveRestore />
+                Unarchive
+              </DropdownMenuItem>
+            ) : (
+              <DropdownMenuItem onClick={() => setArchived(true)} disabled={meeting.status === "recording"}>
+                <Archive />
+                Archive
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuItem variant="destructive" onClick={() => setConfirmingDelete(true)} disabled={meeting.status === "recording"}>
+              <Trash2 />
+              Delete…
+            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <ShareMenu
@@ -904,22 +1288,45 @@ export function NotesMeeting() {
 
   const back = () => setView("document");
 
+  const player = playerShown && canPlay && view !== "listen" && (
+    <MeetingPlayer
+      audio={audioElement}
+      playing={isPlaying}
+      onToggle={togglePlayback}
+      onClose={closePlayer}
+      showBar={!isCompact}
+      fallbackSeconds={fallbackSeconds}
+      markers={markers}
+    />
+  );
+
   const secondary = (() => {
     switch (view) {
       case "transcript":
         return (
           <TranscriptView
-            segments={translation ? segments.map((s) => (s.id in translation.segments ? { ...s, text: translation.segments[s.id] } : s)) : segments}
+            meetingId={meeting.id}
+            segments={segments}
+            translation={translation}
+            onShowOriginal={() => showLanguage(null)}
             loading={transcriptLoading}
             focusMs={focusMs}
+            audio={audioElement}
             onPlay={canPlay ? playFrom : undefined}
             onBack={back}
+            renameSpeaker={renameSpeaker}
+            onSaveLine={saveLine}
+            annotations={annotationsState}
+            findRequest={findRequest}
+            compact={compactTranscript}
+            notice={dictionaryNotice}
+            onDismissNotice={() => setDictionaryNotice(null)}
           />
         );
       case "insights":
         return (
           <PanelView onBack={back}>
-            <InsightsPanel meetingId={meeting.id} onSeek={(ms) => openTranscript(ms)} />
+            <InsightsPanel meetingId={meeting.id} onSeek={jumpTo} />
           </PanelView>
         );
       case "analytics":
@@ -934,6 +1341,25 @@ export function NotesMeeting() {
             <WorkflowsTab launcher={workflowLauncher} workflows={workflows} runs={runs} signature={signature} />
           </PanelView>
         );
+      case "slides":
+        return (
+          <PanelView onBack={back}>
+            <MeetingSlideRecap
+              slides={slides}
+              onOpen={setViewingSlide}
+              onSeek={canPlay ? jumpTo : undefined}
+              onGenerate={recapSlides}
+              generating={recapping}
+              canGenerate={canGenerate}
+            />
+          </PanelView>
+        );
+      case "snapshots":
+        return (
+          <PanelView onBack={back}>
+            <MeetingSnapshots snapshots={snapshots} onRemove={removeSnapshot} />
+          </PanelView>
+        );
       case "listen":
         return (
           <PanelView onBack={back}>
@@ -943,22 +1369,15 @@ export function NotesMeeting() {
               ) : !audioSrc ? (
                 <StatusLine>This meeting has no recording to play.</StatusLine>
               ) : (
-                <div className="flex items-center gap-1 rounded-[10px] bg-[var(--notes-list)] px-2 py-1.5">
-                  <button
-                    type="button"
-                    onClick={togglePlayback}
-                    aria-label={isPlaying ? "Pause" : "Play"}
-                    className="inline-flex size-8 items-center justify-center rounded-md transition-colors hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  >
-                    {isPlaying ? <Pause className="size-4" /> : <Play className="size-4" />}
-                  </button>
-                  <AudioPlayerControls
-                    audio={audioElement}
-                    showBar={!isCompact}
-                    disabled={false}
-                    fallbackDuration={segments.length ? segments[segments.length - 1].end_ms / 1000 : 0}
-                  />
-                </div>
+                <MeetingPlayer
+                  audio={audioElement}
+                  playing={isPlaying}
+                  onToggle={togglePlayback}
+                  showBar={!isCompact}
+                  fallbackSeconds={fallbackSeconds}
+                  markers={markers}
+                  className="py-1.5"
+                />
               )}
             </div>
             <ProGate feature="room" className="m-5">
@@ -971,6 +1390,9 @@ export function NotesMeeting() {
     }
   })();
 
+  const notesClass =
+    "[&_.ProseMirror]:min-h-[1.6em] [&_.notes-editor]:text-foreground [&_.notes-editor_li]:mb-1 [&_.notes-editor_li]:text-[15px] [&_.notes-editor_p]:mb-1 [&_.notes-editor_p]:text-[15px] [&_.notes-editor_p]:leading-[1.6] [&_.notes-editor_p]:text-foreground [&_.notes-editor_p.is-editor-empty]:text-[var(--notes-faint)]";
+
   return (
     <>
       {menu}
@@ -978,33 +1400,53 @@ export function NotesMeeting() {
         <AskDock meetingId={meeting.id}>
           <article className={cn(PAGE, "pt-2 pb-12 text-[15px] leading-[1.6] text-foreground")}>
             <p className={cn("mb-7 text-center text-[13px]", FAINT)}>{whenLine(meeting.start_time)}</p>
-            {editingTitle ? (
-              <input
-                autoFocus
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                onBlur={handleTitleSave}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") handleTitleSave();
-                  if (e.key === "Escape") setEditingTitle(false);
-                }}
-                aria-label="Meeting title"
-                className="mb-[22px] block w-full bg-transparent p-0 text-[24px] leading-[1.25] font-[650] tracking-[-0.015em] outline-none @lg/main:text-[28px]"
+            <div className="group/head mb-[22px]">
+              {editingTitle ? (
+                <input
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  onBlur={handleTitleSave}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") handleTitleSave();
+                    if (e.key === "Escape") setEditingTitle(false);
+                  }}
+                  aria-label="Meeting title"
+                  className="block w-full bg-transparent p-0 text-[24px] leading-[1.25] font-[650] tracking-[-0.015em] outline-none @lg/main:text-[28px]"
+                />
+              ) : (
+                <h1
+                  title="Rename"
+                  onClick={() => {
+                    setTitleDraft(meeting.title);
+                    setEditingTitle(true);
+                  }}
+                  className="cursor-text text-[24px] leading-[1.25] font-[650] tracking-[-0.015em] break-words @lg/main:text-[28px]"
+                >
+                  {meeting.title}
+                </h1>
+              )}
+              <MeetingLabels
+                meetingId={meeting.id}
+                className={cn("mt-1 rounded-sm text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50")}
+                emptyClassName="text-[var(--notes-faint)] opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
               />
-            ) : (
-              <h1
-                title="Rename"
-                onClick={() => {
-                  setTitleDraft(meeting.title);
-                  setEditingTitle(true);
-                }}
-                className="mb-[22px] cursor-text text-[24px] leading-[1.25] font-[650] tracking-[-0.015em] break-words @lg/main:text-[28px]"
-              >
-                {meeting.title}
-              </h1>
-            )}
+            </div>
 
-            <div className="[&_.ProseMirror]:min-h-[1.6em] [&_.notes-editor]:text-foreground [&_.notes-editor_li]:mb-1 [&_.notes-editor_li]:text-[15px] [&_.notes-editor_p]:mb-1 [&_.notes-editor_p]:text-[15px] [&_.notes-editor_p]:leading-[1.6] [&_.notes-editor_p]:text-foreground [&_.notes-editor_p.is-editor-empty]:text-[var(--notes-faint)]">
+            {showingOriginal && (
+              <p className={cn("mb-3 text-[13px]", FAINT)}>
+                Your original notes, before AI enrichment.{" "}
+                <button type="button" onClick={() => setShowOriginalNotes(false)} className={QUIET_BUTTON}>
+                  Show enriched
+                </button>
+              </p>
+            )}
+            {showingOriginal && (
+              <div className="[&_li]:text-[15px]! [&_p]:mb-1! [&_p]:text-[15px]! [&_p]:leading-[1.6]! [&_p]:text-foreground!">
+                <Markdown content={meeting.raw_notes ?? ""} />
+              </div>
+            )}
+            <div className={cn(notesClass, showingOriginal && "hidden")}>
               <NotesEditor
                 content={notesContent}
                 hasHighlights={!!meeting.enriched_notes}
@@ -1040,13 +1482,19 @@ export function NotesMeeting() {
               </StatusLine>
             )}
             <div className="[&>section:first-child>h3:first-child]:mt-0">{summaryBody}</div>
+            {summaryFooter}
+            <MeetingSlideStrip slides={slides} onOpen={setViewingSlide} onShowAll={() => setView("slides")} />
           </article>
+          {player && <div className="sticky bottom-0 bg-background px-4 pt-1 sm:px-12">{player}</div>}
         </AskDock>
       ) : (
-        secondary
+        <div className="flex min-h-0 flex-1 flex-col">
+          {secondary}
+          {player && <div className="shrink-0 px-4 pt-2 pb-3 sm:px-12">{player}</div>}
+        </div>
       )}
       {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" />}
-      <SlideDialog slide={viewingSlide} onClose={() => setViewingSlide(null)} onSeek={canPlay ? playFrom : undefined} />
+      <SlideDialog slide={viewingSlide} onClose={() => setViewingSlide(null)} onSeek={canPlay ? jumpTo : undefined} />
       <ConfirmDialog
         open={confirmingRetranscribe}
         onOpenChange={setConfirmingRetranscribe}
@@ -1054,6 +1502,18 @@ export function NotesMeeting() {
         description={`The recording goes to ${transcriptionEndpoint?.base_url} and its transcript replaces this one, including any edits. Speaker names carry over.`}
         confirmLabel="Transcribe again"
         onConfirm={retranscribe}
+      />
+      <ConfirmDialog
+        open={confirmingDelete}
+        onOpenChange={setConfirmingDelete}
+        title="Delete meeting?"
+        description={
+          <>
+            <span className="font-medium text-foreground">{meeting.title}</span> and its transcript, summaries,
+            insights, and audio will be permanently deleted. This can't be undone.
+          </>
+        }
+        onConfirm={removeMeeting}
       />
     </>
   );
@@ -1066,59 +1526,6 @@ function PanelView({ onBack, children }: { onBack: () => void; children: ReactNo
         <BackToMeeting onBack={onBack} />
       </div>
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
-    </div>
-  );
-}
-
-function TranscriptView({
-  segments,
-  loading,
-  focusMs,
-  onPlay,
-  onBack,
-}: {
-  segments: TranscriptSegment[];
-  loading: boolean;
-  focusMs: number | null;
-  onPlay?: (ms: number) => void;
-  onBack: () => void;
-}) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const focusId = focusMs == null || segments.length === 0 ? null : segments[segmentAt(segments, focusMs)].id;
-  useEffect(() => {
-    if (!focusId) return;
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-segment-id="${CSS.escape(focusId)}"]`)
-      ?.scrollIntoView({ block: "center" });
-  }, [focusId]);
-
-  return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-3 @lg/main:px-4">
-        <BackToMeeting onBack={onBack} />
-      </div>
-      <div className="min-h-0 flex-1 overflow-auto">
-        <div className={cn(PAGE, "pb-12 text-[15px] leading-[1.6]")}>
-          <h2 className="mb-5 text-[22px] font-semibold tracking-[-0.01em]">Transcript</h2>
-          {loading ? (
-            <StatusLine>Loading the transcript…</StatusLine>
-          ) : segments.length === 0 ? (
-            <StatusLine>There's no transcript for this meeting.</StatusLine>
-          ) : (
-            <div ref={listRef} className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-3">
-              {segments.map((seg) => (
-                <div key={seg.id} className="contents">
-                  <TimeCell ms={seg.start_ms} onPlay={onPlay} />
-                  <p data-segment-id={seg.id} className={cn("rounded-sm", seg.id === focusId && "bg-[var(--notes-list)] -mx-2 px-2")}>
-                    <b className="mr-2 font-semibold">{seg.speaker_label}</b>
-                    {seg.text}
-                  </p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </div>
     </div>
   );
 }

@@ -333,6 +333,85 @@ const NOTES_PAGES = [
       await page.getByRole("menuitem", { name: "Settings" }).waitFor();
     },
   },
+  {
+    name: "notes-home-digest-yesterday",
+    route: "/today",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "Yesterday" }).click();
+      await page.getByText("Split the transcription worker refactor into two tickets").waitFor();
+    },
+  },
+  {
+    name: "notes-year-in-review",
+    route: "/today",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await reloadAt(page, "2026-12-10T17:00:00Z", "role=button[name='Your 2026 in meetings']");
+      await page.getByRole("button", { name: "Your 2026 in meetings" }).click();
+      await page.getByText("Busiest:").waitFor();
+    },
+  },
+  {
+    name: "notes-context-menu",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Pin to top" }).waitFor();
+    },
+  },
+  {
+    name: "notes-row-labels",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Labels…" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    name: "notes-menu-model",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: /^Model/ }).click();
+      await page.getByRole("menuitem", { name: "Manage models…" }).waitFor();
+    },
+  },
+  {
+    name: "notes-label-filter",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: "Filter by label" }).click();
+      await page.locator("[role='menu'] [role='menu'] [role='menuitem']").first().click();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Clear label filter" }).waitFor();
+    },
+  },
+  {
+    name: "notes-archived",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: "Show archived" }).click();
+      await page.getByRole("button", { name: "Archived" }).waitFor();
+    },
+  },
+  {
+    name: "notes-upcoming-brief",
+    route: "/upcoming/ev-sync",
+    ready: "main >> text=Weekly Product Sync",
+    async prepare(page) {
+      await page.getByText("What to cover").waitFor();
+    },
+  },
   { name: "notes-meeting", route: "/meeting/m1", ready: NOTES_MEETING_READY },
   {
     name: "notes-recording",
@@ -348,6 +427,16 @@ const NOTES_PAGES = [
   { name: "notes-settings", route: "/settings", ready: "text=Layout" },
   { name: "notes-help", route: "/help", ready: "h1" },
   { name: "notes-whats-new", route: "/whats-new", ready: "h1" },
+  // Last: hiding the list is remembered for the rest of the run.
+  {
+    name: "notes-list-hidden",
+    route: "/meeting/m1",
+    ready: NOTES_MEETING_READY,
+    async prepare(page) {
+      const hide = page.getByRole("button", { name: "Hide sidebar" });
+      if (await hide.isVisible()) await hide.click();
+    },
+  },
 ];
 
 /**

@@ -20,7 +20,7 @@ interface CopyButtonProps {
   className?: string;
 }
 
-async function writeClipboard(text: string, markdown: boolean) {
+export async function writeClipboard(text: string, markdown: boolean) {
   if (markdown && typeof ClipboardItem !== "undefined") {
     try {
       const html = markdownToHtml(text);

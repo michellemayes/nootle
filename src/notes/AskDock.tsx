@@ -5,13 +5,24 @@ import { useGlobalChat } from "@/hooks/useGlobalChat";
 import { useChatComposer, type ChatComposerState } from "@/hooks/useChatComposer";
 import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 import { useRecipes } from "@/hooks/useRecipes";
+import { useLabels } from "@/hooks/useLabels";
+import { MEETING_PROMPTS, LIBRARY_PROMPTS } from "@/components/SuggestedPrompts";
+import {
+  ALL_TIME,
+  AskPrompts,
+  AskRecipeMenu,
+  AskScope,
+  matchRecipes,
+  presetFrom,
+  recipeCommand,
+} from "@/notes/AskSuggestions";
 import { ChatActions } from "@/components/ChatMessage";
 import { Markdown } from "@/components/Markdown";
 import { ThinkingDots } from "@/components/ThinkingDots";
 import { openKnowledgeDocument } from "@/components/SourceCitation";
 import { toast } from "@/components/Toaster";
 import { cn, momentLink } from "@/lib/utils";
-import type { ChatActionOutcome, ChatSource, EmbeddingStatus } from "@/types";
+import type { ChatActionOutcome, ChatSource, EmbeddingStatus, Recipe } from "@/types";
 
 /** Window event that focuses the Ask box on screen (⌘J in the Notes layout). */
 export const FOCUS_ASK_EVENT = "nootle:focus-ask";
@@ -64,7 +75,7 @@ function MeetingAsk({ meetingId, children }: { meetingId: string; children: Reac
   const composer = useChatComposer({
     send: async (text) => {
       if (!selectedProvider || !selectedModel) return;
-      const recipe = recipes.find((r) => text.trim() === `/${r.slash_command}`);
+      const recipe = recipes.find((r) => text.trim() === recipeCommand(r));
       if (recipe) return askRecipe(recipe.id, text.trim());
       return sendMessage(text, selectedProvider, selectedModel);
     },
@@ -92,6 +103,9 @@ function MeetingAsk({ meetingId, children }: { meetingId: string; children: Reac
       error={error}
       composer={composer}
       onStartOver={startOver}
+      prompts={MEETING_PROMPTS}
+      recipes={recipes}
+      promptsFooter={recipes.length > 0 ? "Type / for a recipe." : undefined}
     >
       {children}
     </AskColumn>
@@ -99,9 +113,22 @@ function MeetingAsk({ meetingId, children }: { meetingId: string; children: Reac
 }
 
 function LibraryAsk({ children }: { children: ReactNode }) {
-  const { messages, loading, error, sendMessage, stop, clearMessages, embeddingStatus, embedAllMeetings } =
-    useGlobalChat();
+  const {
+    messages,
+    loading,
+    error,
+    sendMessage,
+    stop,
+    clearMessages,
+    setFilters,
+    embeddingStatus,
+    refreshEmbeddingStatus,
+    embedAllMeetings,
+  } = useGlobalChat();
   const { selectedProvider, selectedModel } = useGlobalLLMSelection();
+  const { labels } = useLabels();
+  const [labelId, setLabelId] = useState("");
+  const [preset, setPreset] = useState<number>(ALL_TIME);
   const composer = useChatComposer({
     send: async (text) => {
       if (!selectedProvider || !selectedModel) return;
@@ -111,6 +138,12 @@ function LibraryAsk({ children }: { children: ReactNode }) {
   });
 
   const searchMissing = !!embeddingStatus && !embeddingStatus.model_available;
+  const changeScope = (nextLabel: string, nextPreset: number) => {
+    setLabelId(nextLabel);
+    setPreset(nextPreset);
+    composer.clearQueue();
+    setFilters(nextLabel ? [nextLabel] : [], presetFrom(nextPreset), null);
+  };
 
   return (
     <AskColumn
@@ -131,7 +164,12 @@ function LibraryAsk({ children }: { children: ReactNode }) {
           </>
         )
       }
-      after={<IndexRest status={embeddingStatus} onIndex={embedAllMeetings} />}
+      after={<IndexRest status={embeddingStatus} onIndex={embedAllMeetings} className="mt-10" />}
+      prompts={LIBRARY_PROMPTS}
+      promptsFooter={<IndexRest status={embeddingStatus} onIndex={embedAllMeetings} />}
+      onFocus={refreshEmbeddingStatus}
+      resetKey={`${labelId}|${preset}`}
+      scope={<AskScope labels={labels} labelId={labelId} preset={preset} onChange={changeScope} />}
     >
       {children}
     </AskColumn>
@@ -139,15 +177,25 @@ function LibraryAsk({ children }: { children: ReactNode }) {
 }
 
 /** Meetings recorded before search was set up can't be asked about until they're indexed. */
-function IndexRest({ status, onIndex }: { status: EmbeddingStatus | null; onIndex: () => Promise<void> }) {
+function IndexRest({
+  status,
+  onIndex,
+  className,
+}: {
+  status: EmbeddingStatus | null;
+  onIndex: () => Promise<void>;
+  className?: string;
+}) {
   const [indexing, setIndexing] = useState(false);
   if (!status?.model_available || status.embedded >= status.total) return null;
+  const left = status.total - status.embedded;
   return (
-    <p className="mt-10 text-[13px] text-(--notes-faint)">
-      Some meetings aren't searchable yet.{" "}
+    <p className={cn("text-[13px] text-(--notes-faint)", className)}>
+      {left} of {status.total} {status.total === 1 ? "meeting isn't" : "meetings aren't"} searchable yet.{" "}
       <button
         type="button"
         disabled={indexing}
+        onMouseDown={(e) => e.preventDefault()}
         onClick={async () => {
           setIndexing(true);
           await onIndex();
@@ -172,6 +220,12 @@ function AskColumn({
   onStartOver,
   missing,
   after,
+  prompts,
+  promptsFooter,
+  recipes,
+  scope,
+  onFocus,
+  resetKey,
   children,
 }: {
   placeholder: string;
@@ -184,11 +238,19 @@ function AskColumn({
   onStartOver?: () => void;
   missing?: ReactNode;
   after?: ReactNode;
+  prompts?: string[];
+  promptsFooter?: ReactNode;
+  recipes?: Recipe[];
+  scope?: ReactNode;
+  onFocus?: () => void;
+  resetKey?: string;
   children: ReactNode;
 }) {
   const navigate = useNavigate();
   const { providers, selectedProvider, selectedModel, loading: modelsLoading } = useGlobalLLMSelection();
   const [open, setOpen] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [slashIndex, setSlashIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const latestRef = useRef<HTMLHeadingElement>(null);
@@ -197,6 +259,16 @@ function AskColumn({
   const shown = turns.filter((t) => t.role === "user" || t.role === "assistant");
   const questions = shown.filter((t) => t.role === "user").length;
   const noModel = !modelsLoading && (!selectedModel || !providers.includes(selectedProvider));
+  const slashMatches = recipes ? matchRecipes(composer.input, recipes) : [];
+  const slashOpen = focused && slashMatches.length > 0;
+  const promptsOpen = focused && !open && questions === 0 && !composer.input && !!prompts?.length;
+
+  useEffect(() => setSlashIndex(0), [composer.input]);
+
+  useEffect(() => {
+    if (resetKey === undefined) return;
+    setOpen(false);
+  }, [resetKey]);
 
   useEffect(() => {
     const focus = () => inputRef.current?.focus();
@@ -229,7 +301,40 @@ function AskColumn({
     composer.submit();
   };
 
+  const ask = (text: string) => {
+    openConversation();
+    composer.submit(text);
+  };
+
+  const runRecipe = (recipe: Recipe) => {
+    composer.setInput("");
+    ask(recipeCommand(recipe));
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (slashOpen) {
+      const n = slashMatches.length;
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setSlashIndex((i) => (e.key === "ArrowDown" ? (i + 1) % n : (i - 1 + n) % n));
+        return;
+      }
+      if (e.key === "Tab") {
+        e.preventDefault();
+        composer.setInput(recipeCommand(slashMatches[Math.min(slashIndex, n - 1)]));
+        return;
+      }
+      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+        e.preventDefault();
+        runRecipe(slashMatches[Math.min(slashIndex, n - 1)]);
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        composer.setInput("");
+        return;
+      }
+    }
     const empty = !composer.input.trim();
     const last = composer.queued[composer.queued.length - 1];
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -336,16 +441,38 @@ function AskColumn({
             )}
           </p>
         ) : (
-          <input
-            ref={inputRef}
-            value={composer.input}
-            onChange={(e) => composer.setInput(e.target.value)}
-            onKeyDown={onKeyDown}
-            onFocus={() => questions > 0 && openConversation()}
-            placeholder={placeholder}
-            aria-label={placeholder}
-            className="mx-auto block h-10 w-full max-w-[564px] rounded-[10px] border-0 bg-(--notes-ask) px-3.5 text-[15px] text-foreground outline-none placeholder:text-(--notes-faint) focus-visible:ring-1 focus-visible:ring-ring/30"
-          />
+          <div className="mx-auto max-w-[564px]">
+            {slashOpen ? (
+              <AskRecipeMenu
+                recipes={slashMatches}
+                selected={Math.min(slashIndex, slashMatches.length - 1)}
+                onHover={setSlashIndex}
+                onRun={runRecipe}
+              />
+            ) : (
+              promptsOpen && <AskPrompts prompts={prompts!} onPick={ask} footer={promptsFooter} />
+            )}
+            <div className="relative flex items-center rounded-[10px] bg-(--notes-ask) focus-within:ring-1 focus-within:ring-ring/30">
+              <input
+                ref={inputRef}
+                value={composer.input}
+                onChange={(e) => composer.setInput(e.target.value)}
+                onKeyDown={onKeyDown}
+                onFocus={() => {
+                  setFocused(true);
+                  onFocus?.();
+                  if (questions > 0) openConversation();
+                }}
+                onBlur={() => setFocused(false)}
+                placeholder={placeholder}
+                aria-label={placeholder}
+                aria-expanded={slashOpen}
+                aria-autocomplete={recipes ? "list" : undefined}
+                className="block h-10 min-w-0 flex-1 border-0 bg-transparent px-3.5 text-[15px] text-foreground outline-none placeholder:text-(--notes-faint)"
+              />
+              {scope && <div className="shrink-0 pr-1.5">{scope}</div>}
+            </div>
+          </div>
         )}
       </div>
     </div>

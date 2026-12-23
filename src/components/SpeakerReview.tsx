@@ -110,7 +110,7 @@ export function SpeakerReview({
   );
 }
 
-function SpeakerRow({
+export function SpeakerRow({
   suggestion: s,
   color,
   onRename,

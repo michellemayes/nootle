@@ -1260,6 +1260,10 @@ export const FIXTURES = {
   },
 
   list_meetings: MEETINGS,
+  archived_meetings: [
+    meeting("m-arch1", "Offsite Planning — Spring", day(14, 17, 0), day(14, 18, 10), "archived"),
+    meeting("m-arch2", "Vendor Demo — Acme Analytics", day(9, 21, 0), day(9, 21, 40), "archived"),
+  ],
   get_meeting: MEETINGS[0],
   get_transcript: { [MEETINGS[0].id]: TRANSCRIPT },
   note_suggestions: {

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Outlet, useNavigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useParams } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { LLMSelectionProvider } from "@/contexts/LLMSelectionContext";
@@ -52,6 +52,7 @@ const HelpPage = lazy(pageLoaders.help);
 const WhatsNewPage = lazy(pageLoaders.whatsNew);
 const NotesMeeting = lazy(pageLoaders.notesMeeting);
 const NotesRecording = lazy(pageLoaders.notesRecording);
+const HomeBrief = lazy(() => import("@/notes/HomeBrief").then((m) => ({ default: m.HomeBrief })));
 const Onboarding = lazy(() =>
   import("@/components/Onboarding").then((m) => ({ default: m.Onboarding })),
 );
@@ -174,6 +175,8 @@ function App() {
             <Route path="/knowledge" element={<KnowledgePage />} />
             <Route path="/recording" element={notes ? <NotesRecording /> : <RecordingView />} />
             <Route path="/meeting/:id" element={notes ? <KeyedNotesMeeting /> : <KeyedMeetingDetail />} />
+            <Route path="/today" element={notes ? <NotesHome /> : <Navigate to="/" replace />} />
+            <Route path="/upcoming/:id" element={notes ? <HomeBrief /> : <Navigate to="/" replace />} />
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/help" element={<HelpPage />} />

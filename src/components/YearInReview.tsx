@@ -213,7 +213,14 @@ function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: 
  * opening the year's numbers. Hidden the rest of the year and for a year
  * without meetings.
  */
-export function YearInReview({ meetings }: { meetings: Meeting[] }) {
+export function YearInReview({
+  meetings,
+  renderTrigger,
+}: {
+  meetings: Meeting[];
+  /** Replaces the default button, for layouts with their own look. */
+  renderTrigger?: (open: () => void, year: number) => React.ReactNode;
+}) {
   const navigate = useNavigate();
   const year = reviewYear();
   const hasMeetings = useMemo(
@@ -237,14 +244,18 @@ export function YearInReview({ meetings }: { meetings: Meeting[] }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
-      >
-        <CalendarRange className="h-3.5 w-3.5 text-muted-foreground" />
-        Your {year} in meetings
-      </button>
+      {renderTrigger ? (
+        renderTrigger(() => setOpen(true), year)
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+        >
+          <CalendarRange className="h-3.5 w-3.5 text-muted-foreground" />
+          Your {year} in meetings
+        </button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(o) => {

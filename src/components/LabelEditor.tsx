@@ -50,6 +50,7 @@ export function LabelEditor({
   onCreateLabel,
   onUpdateLabel,
   onDeleteLabel,
+  quiet,
 }: {
   meetingId: string;
   meetingLabels: Label[];
@@ -59,6 +60,8 @@ export function LabelEditor({
   onCreateLabel: (name: string, color: string) => Promise<Label>;
   onUpdateLabel: (id: string, name: string, color: string, icon: string | null) => Promise<Label>;
   onDeleteLabel: (id: string) => Promise<void>;
+  /** Plain text instead of colored chips: the label names, or `quiet.empty` when there are none. */
+  quiet?: { className?: string; empty: string; emptyClassName?: string };
 }) {
   const [newLabelName, setNewLabelName] = useState("");
   const [newLabelColor, setNewLabelColor] = useState(LABEL_COLORS[0]);
@@ -121,8 +124,8 @@ export function LabelEditor({
   };
 
   return (
-    <div className="flex items-center gap-1.5 flex-wrap">
-      {shownLabels.map((label) => (
+    <div className={cn("flex items-center gap-1.5 flex-wrap", quiet && "block")}>
+      {!quiet && shownLabels.map((label) => (
         <span
           key={label.id}
           className="inline-flex items-center gap-1 rounded-md py-0.5 pr-1 pl-2 text-xs font-medium"
@@ -149,6 +152,15 @@ export function LabelEditor({
         }}
       >
         <PopoverTrigger asChild>
+          {quiet ? (
+            <button
+              onClick={(e) => e.stopPropagation()}
+              title="Labels"
+              className={cn(quiet.className, shownLabels.length === 0 && quiet.emptyClassName)}
+            >
+              {shownLabels.length > 0 ? shownLabels.map((l) => l.name).join(", ") : quiet.empty}
+            </button>
+          ) : (
           <button
             onClick={(e) => e.stopPropagation()}
             className="inline-flex items-center gap-1 rounded-md border border-dashed border-muted-foreground/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
@@ -156,6 +168,7 @@ export function LabelEditor({
             <Plus className="h-3 w-3" />
             Label
           </button>
+          )}
         </PopoverTrigger>
         <PopoverContent className="w-64 p-3" align="start" onClick={(e) => e.stopPropagation()}>
           <div className="space-y-3">

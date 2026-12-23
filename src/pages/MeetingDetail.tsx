@@ -163,14 +163,14 @@ const DETAIL_TABS = [
   ["listen", "Listen", Headphones],
 ] as const;
 
-const QUICK_ACTIONS: Record<string, string> = {
+export const QUICK_ACTIONS: Record<string, string> = {
   "follow-up-email": "A follow-up email",
   "project-update": "A project update",
   "meeting-minutes": "Meeting minutes",
   "sales-call": "CRM notes",
 };
 
-function pluralLines(n: number): string {
+export function pluralLines(n: number): string {
   return `${n} line${n === 1 ? "" : "s"}`;
 }
 
@@ -178,7 +178,7 @@ function pluralLines(n: number): string {
  * One transcript line. Double-click to edit; the draft lives here so typing
  * doesn't re-render the whole meeting page.
  */
-function SegmentText({
+export function SegmentText({
   seg,
   original,
   speaker,
@@ -597,7 +597,7 @@ export function InsightsPanel({
   );
 }
 
-function CreateTicketButton({
+export function CreateTicketButton({
   summaryId,
   existingTicket,
   teams,
@@ -607,6 +607,8 @@ function CreateTicketButton({
   onFetchTeams,
   onTeamChange,
   onCreate,
+  initiallyOpen = false,
+  onClose,
 }: {
   summaryId: string;
   existingTicket: LinearTicket | undefined;
@@ -623,8 +625,21 @@ function CreateTicketButton({
     provider: string,
     model: string,
   ) => Promise<LinearTicket>;
+  /** Start with the team and project pickers showing and no trigger button. */
+  initiallyOpen?: boolean;
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(initiallyOpen);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (!next) onClose?.();
+  };
+  useEffect(() => {
+    if (initiallyOpen) onFetchTeams();
+  }, [initiallyOpen, onFetchTeams]);
+  useEffect(() => {
+    if (initiallyOpen && defaultTeamId) onTeamChange(defaultTeamId);
+  }, [initiallyOpen, defaultTeamId, onTeamChange]);
   const [teamId, setTeamId] = useState(defaultTeamId ?? "");
   const [projectId, setProjectId] = useState(defaultProjectId ?? "");
   const { selectedProvider, selectedModel } = useGlobalLLMSelection();
@@ -679,6 +694,7 @@ function CreateTicketButton({
 
   return (
     <>
+      {!initiallyOpen && (
       <Button
         variant="outline"
         size="sm"
@@ -690,6 +706,7 @@ function CreateTicketButton({
       >
         Create ticket
       </Button>
+      )}
 
       {open && (
         <div className="mt-2 space-y-2 rounded-md border p-3">

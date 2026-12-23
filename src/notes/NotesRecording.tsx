@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { MoreHorizontal } from "lucide-react";
 import {
@@ -15,7 +15,6 @@ import { NotesEditor } from "@/components/NotesEditor";
 import { LiveAssist } from "@/components/LiveAssist";
 import { ProGate } from "@/components/ProGate";
 import { LiveSnapshots } from "@/components/LiveSnapshots";
-import { AudioLevelMeter } from "@/components/AudioLevelMeter";
 import { AutoStopBanner } from "@/components/AutoStopBanner";
 import { Markdown } from "@/components/Markdown";
 import { ThinkingDots } from "@/components/ThinkingDots";
@@ -33,6 +32,8 @@ import {
 import { AskDock } from "@/notes/AskDock";
 import { NotesDocActions } from "@/notes/BackRow";
 import { StatusRow, publishLiveRecording } from "@/notes/RecordingStatus";
+import { RecordingQuickNotes, openQuickNote } from "@/notes/RecordingQuickNotes";
+import { useRecordingSilence } from "@/notes/RecordingLevel";
 import { cn } from "@/lib/utils";
 
 const PAGE = "mx-auto max-w-[660px] px-6 sm:px-12";
@@ -71,6 +72,7 @@ export function NotesRecording() {
     highlights,
     highlight,
     latestSegment,
+    snapshotsEnabled,
     snapshots,
     removeSnapshot,
     handleStop,
@@ -86,6 +88,7 @@ export function NotesRecording() {
   const catchUp = useCatchUp(meetingId);
   const consent = useConsentReminder(meetingId);
   const live = isRecording && !!currentMeeting;
+  useRecordingSilence(isRecording && !stopping && !isPaused, setSilent);
 
   const stopRef = useRef(handleStop);
   stopRef.current = handleStop;
@@ -126,7 +129,8 @@ export function NotesRecording() {
               paused={isPaused}
               stopping={stopping}
               stop={handleStop}
-              className="mr-2 max-w-64"
+              compact
+              className="mr-1 max-w-48"
             />
           )}
           {live && (
@@ -148,9 +152,18 @@ export function NotesRecording() {
                 <DropdownMenuItem onSelect={catchUp.ask} disabled={catchUp.state === "loading"}>
                   What did I miss?
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={openQuickNote}>
+                  Add a quick note
+                  <span className="ml-auto pl-4 text-xs text-muted-foreground">⌘⇧N</span>
+                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => setTranscriptOpen(!transcriptOpen)}>
                   {transcriptOpen ? "Hide live transcript" : "Show live transcript"}
+                  {segments.length > 0 && (
+                    <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">
+                      {segments.length} {segments.length === 1 ? "line" : "lines"}
+                    </span>
+                  )}
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={toggleAssist}>
                   {liveAssistWindow.open
@@ -181,27 +194,20 @@ export function NotesRecording() {
         </NotesDocActions>
 
         {live && !stopping && <AutoStopBanner onStopNow={handleStop} />}
-        <span className="hidden">
-          <AudioLevelMeter active={isRecording && !stopping} paused={isPaused} onSilenceChange={setSilent} />
-        </span>
 
         {currentMeeting && loaded ? (
           <AskDock meetingId={currentMeeting.id}>
             <div className={cn(PAGE, "pb-12")}>
               <p className="mt-2 mb-7 text-center text-[13px] text-(--notes-faint)">
                 {whenStarted(currentMeeting.start_time)}
+                {snapshotsEnabled && snapshots.length === 0 && (
+                  <span title="When someone shares their screen, slides, designs and charts are snapped into your notes">
+                    {" "}
+                    · Snapshots on
+                  </span>
+                )}
               </p>
-              <input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                onBlur={() => saveDetails()}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") e.currentTarget.blur();
-                }}
-                placeholder="New recording"
-                aria-label="Meeting title"
-                className="mb-[22px] block w-full border-0 bg-transparent p-0 text-[28px] leading-tight font-semibold tracking-[-0.015em] text-foreground outline-none placeholder:text-(--notes-faint)"
-              />
+              <TitleField value={title} onChange={setTitle} onDone={() => saveDetails()} />
 
               {consent.showing && (
                 <p className="-mt-2 mb-6 text-[13px] text-muted-foreground">
@@ -212,6 +218,10 @@ export function NotesRecording() {
                   ·{" "}
                   <button type="button" onClick={consent.noted} className={QUIET_LINK}>
                     I told them
+                  </button>{" "}
+                  ·{" "}
+                  <button type="button" onClick={consent.hide} className={QUIET_LINK}>
+                    Hide
                   </button>
                 </p>
               )}
@@ -245,6 +255,8 @@ export function NotesRecording() {
                 <NotesEditor content={notes} hasHighlights={false} onChange={setNotes} onSuggest={suggestNotes} />
               </div>
 
+              <RecordingQuickNotes meetingId={currentMeeting.id} elapsedMs={elapsed * 1000} />
+
               {snapshotsOpen && snapshots.length > 0 && (
                 <div className="mt-8">
                   <LiveSnapshots snapshots={snapshots} onRemove={removeSnapshot} />
@@ -272,6 +284,41 @@ export function NotesRecording() {
         </ProGate>
       )}
     </div>
+  );
+}
+
+/** The title wraps onto more lines instead of running off a narrow window. */
+function TitleField({ value, onChange, onDone }: { value: string; onChange: (v: string) => void; onDone: () => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight}px`;
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(el.parentElement ?? el);
+    return () => observer.disconnect();
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      value={value}
+      rows={1}
+      onChange={(e) => onChange(e.target.value.replace(/\n/g, " "))}
+      onBlur={onDone}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+      }}
+      placeholder="New recording"
+      aria-label="Meeting title"
+      className="mb-[22px] block w-full resize-none overflow-hidden border-0 bg-transparent p-0 text-[28px] leading-tight font-semibold tracking-[-0.015em] break-words text-foreground outline-none placeholder:text-(--notes-faint)"
+    />
   );
 }
 
