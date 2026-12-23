@@ -263,9 +263,9 @@ export function YearInReview({
           if (!o) setSharing(false);
         }}
       >
-        <DialogContent className="max-h-[calc(100vh-2rem)] gap-5 overflow-y-auto sm:max-w-2xl">
-          <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 pr-8">
-            <DialogTitle className="text-xl">Your {year} in meetings</DialogTitle>
+        <DialogContent className="max-h-[calc(100vh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto sm:max-w-2xl">
+          <DialogHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pr-8">
+            <DialogTitle className="min-w-0 text-xl">Your {year} in meetings</DialogTitle>
             {review && !error && (
               <Button size="sm" variant={sharing ? "ghost" : "outline"} onClick={() => setSharing((s) => !s)}>
                 {sharing ? <ArrowLeft className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
