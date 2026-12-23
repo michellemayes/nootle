@@ -1,5 +1,5 @@
 import { useLocation, useNavigate } from "react-router-dom";
-import { Sparkles } from "lucide-react";
+import { Megaphone } from "lucide-react";
 import { FloatingCard, FloatingCardRow } from "@/components/FloatingCard";
 import { Button } from "@/components/ui/button";
 import { updateBannerVisible } from "@/components/UpdateBanner";
@@ -23,7 +23,7 @@ export function WhatsNewCard() {
 
   return (
     <FloatingCard show={show} onDismiss={markWhatsNewSeen}>
-      <FloatingCardRow icon={<Sparkles className="h-4 w-4 text-primary" />} title="What's new in Nootle">
+      <FloatingCardRow icon={<Megaphone className="h-4 w-4 text-muted-foreground" />} title="What's new in Nootle">
         <ul className="space-y-1 text-sm">
           {unseen.slice(0, SHOWN).map((e) => (
             <li key={e.id} className="flex gap-2">

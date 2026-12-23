@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Loader2, Send, Sparkles, SquareArrowDownLeft, SquareArrowOutUpRight } from "lucide-react";
+import { Loader2, MessageSquareText, Send, SquareArrowDownLeft, SquareArrowOutUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -225,7 +225,7 @@ export function LiveAssist({
         />
       )}
       <div className="flex items-center gap-2 border-b px-4 py-2.5">
-        <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
+        <MessageSquareText className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate text-xs font-medium">Live Assist</span>
         <label
           className="ml-auto flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground"

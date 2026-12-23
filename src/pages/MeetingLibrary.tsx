@@ -364,7 +364,7 @@ export function MeetingLibrary() {
               <button
                 key={label.id}
                 onClick={() => toggleLabel(label.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors border ${
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition-colors border ${
                   isActive
                     ? "border-transparent"
                     : "bg-transparent border-border text-foreground hover:bg-accent"

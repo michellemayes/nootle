@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { motion } from "framer-motion";
-import { Circle, CornerDownLeft, FileText, Keyboard, Moon, Search, Sparkles, Sun } from "lucide-react";
+import { Circle, CornerDownLeft, FileText, Keyboard, Megaphone, MessageSquare, Moon, Search, Sun } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { toggleShortcutsHelp } from "@/components/ShortcutsHelp";
 import { cn } from "@/lib/utils";
@@ -113,7 +113,7 @@ export function CommandPalette() {
         id: "whats-new",
         group: "Actions",
         label: "What's new",
-        icon: Sparkles,
+        icon: Megaphone,
         run: go(() => navigate("/whats-new")),
       },
     ].filter((a) => matches(q, a.label));
@@ -148,7 +148,7 @@ export function CommandPalette() {
             group: "Ask",
             label: `Ask Nootle: “${q}”`,
             hint: "across all meetings",
-            icon: Sparkles,
+            icon: MessageSquare,
             run: go(() => navigate("/chat", { state: { prompt: q } })),
           },
         ]
@@ -185,7 +185,7 @@ export function CommandPalette() {
     <Dialog open={open} onOpenChange={setOpenAndReset}>
       <DialogContent
         showCloseButton={false}
-        className="top-[18%] block max-w-xl translate-y-0 gap-0 overflow-hidden rounded-xl bg-popover p-0 text-popover-foreground shadow-2xl duration-150 sm:max-w-xl"
+        className="top-[18%] block max-w-xl translate-y-0 gap-0 overflow-hidden rounded-xl bg-popover p-0 text-popover-foreground shadow-lg duration-150 sm:max-w-xl"
         onKeyDown={onKeyDown}
       >
           <DialogTitle className="sr-only">Command palette</DialogTitle>

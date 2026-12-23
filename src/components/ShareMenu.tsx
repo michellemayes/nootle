@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Bot, ChevronDown, ExternalLink, Gift, Link2, Lock, RotateCw } from "lucide-react";
+import { ChevronDown, CloudCheck, ExternalLink, Gift, Link2, Lock, RotateCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -80,7 +80,7 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
           <div className="flex items-center gap-2 rounded-md border px-3 py-2 text-sm">
             {aiSharing.uploaded ? (
               <>
-                <Bot className="h-4 w-4 shrink-0 text-success-foreground" />
+                <CloudCheck className="h-4 w-4 shrink-0 text-success-foreground" />
                 <span className="min-w-0 flex-1 truncate">Shared with AI</span>
               </>
             ) : (
@@ -124,8 +124,8 @@ export function ShareMenu({ meeting }: { meeting: Meeting }) {
         )}
 
         {status && !status.paidPro && (status.referral ? share : !status.signedIn) && (
-          <div className="flex items-center gap-2 rounded-md bg-primary/10 px-3 py-2 text-xs">
-            <Gift className="h-3.5 w-3.5 shrink-0 text-primary" />
+          <div className="flex items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs">
+            <Gift className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             {status.referral ? (
               <span className="min-w-0 flex-1">
                 Readers get {REFERRAL_DISCOUNT_PERCENT}% off Pro. You get {REFERRAL_REWARD_DAYS} days when one subscribes.

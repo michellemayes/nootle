@@ -92,6 +92,7 @@ import {
   MoreHorizontal,
   BarChart3,
   BookA,
+  AlignLeft,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -100,6 +101,7 @@ import {
   Headphones,
   Lightbulb,
   List,
+  ListPlus,
   Mail,
   MessageSquare,
   PanelLeftClose,
@@ -109,7 +111,6 @@ import {
   Play,
   RotateCw,
   Search,
-  Sparkles,
   Square,
   StickyNote,
   X,
@@ -154,7 +155,7 @@ function highlightMatches(text: string, query: string): React.ReactNode {
 
 /** Built-in templates offered as one-click follow-ups under a meeting's summaries, by slug (see `seed_builtin_templates`). */
 const DETAIL_TABS = [
-  ["summaries", "Summaries", Sparkles],
+  ["summaries", "Summaries", AlignLeft],
   ["notes", "Notes", FileText],
   ["insights", "Insights", Lightbulb],
   ["analytics", "Analytics", BarChart3],
@@ -842,7 +843,7 @@ function NotesPanel({
         onClick={handleEnrich}
         disabled={enriching || !selectedProvider || !selectedModel}
       >
-        <Sparkles className={`h-3 w-3 mr-1 ${enriching ? "animate-pulse" : ""}`} />
+        <ListPlus className={`h-3 w-3 mr-1 ${enriching ? "animate-pulse" : ""}`} />
         {enriching ? "Enriching…" : "Enrich with AI"}
       </Button>
       {enrichError && <span className="text-xs text-destructive">{enrichError}</span>}
@@ -1784,7 +1785,7 @@ export function MeetingDetail() {
                 {generating ? (
                   <>
                     <span className="flex items-center text-xs text-muted-foreground">
-                      <Sparkles className="h-3 w-3 mr-1 animate-pulse" />
+                      <AlignLeft className="h-3 w-3 mr-1 animate-pulse" />
                       Generating…
                     </span>
                     <Button
@@ -1806,7 +1807,7 @@ export function MeetingDetail() {
                     onClick={() => handleGenerate()}
                     disabled={!selectedTemplate || !canGenerate}
                   >
-                    <Sparkles className="h-3 w-3 mr-1" />
+                    <AlignLeft className="h-3 w-3 mr-1" />
                     Generate summary
                   </Button>
                 )}
@@ -1845,9 +1846,9 @@ export function MeetingDetail() {
                 {summaries.length === 0 ? (
                   (() => {
                     const empty = generating
-                      ? { icon: Sparkles, title: "Generating summary…" }
+                      ? { icon: AlignLeft, title: "Generating summary…" }
                       : processing
-                        ? { icon: Sparkles, title: "Finishing the transcript…" }
+                        ? { icon: FileText, title: "Finishing the transcript…" }
                         : generateError
                           ? { icon: AlertTriangle, title: "Couldn't summarize", text: generateError }
                           : { icon: FileText, title: "No summary yet" };

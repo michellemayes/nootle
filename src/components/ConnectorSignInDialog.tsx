@@ -50,7 +50,7 @@ export function ConnectorSignInDialog() {
           <div
             className={cn(
               "mb-1 flex h-10 w-10 items-center justify-center rounded-xl",
-              unknown ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary",
+              unknown ? "bg-destructive/10 text-destructive" : "bg-muted text-foreground",
             )}
           >
             {unknown ? <TriangleAlert className="h-5 w-5" /> : <Plug className="h-5 w-5" />}

@@ -39,9 +39,9 @@ export function AutoStopBanner({ onStopNow }: { onStopNow: () => void }) {
   };
 
   return (
-    <div role="alert" className="relative overflow-hidden border-b bg-primary/5">
+    <div role="alert" className="relative overflow-hidden border-b bg-muted/60">
       <div className="flex items-center gap-3 px-6 py-2 text-xs">
-        <PhoneOff className="h-3.5 w-3.5 shrink-0 text-primary" />
+        <PhoneOff className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         <span className="flex-1">
           <span className="font-medium text-foreground">{pending.message}.</span>{" "}
           <span className="text-muted-foreground">

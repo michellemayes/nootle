@@ -32,7 +32,7 @@ import { AutoStopBanner } from "@/components/AutoStopBanner";
 import { cn, formatDuration } from "@/lib/utils";
 import { Markdown } from "@/components/Markdown";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
-import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, History, Loader2, MicOff, Pause, Play, ScanLine, Sparkles } from "lucide-react";
+import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, History, Loader2, MessageSquareText, MicOff, Pause, Play, ScanLine } from "lucide-react";
 import { Toolbar } from "@/components/Toolbar";
 import { unlistenAll } from "@/lib/events";
 
@@ -471,7 +471,7 @@ export function RecordingView() {
           <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
             <span
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-xs font-medium tabular-nums",
+                "flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs font-medium tabular-nums",
                 isPaused ? "bg-muted text-muted-foreground" : "bg-destructive/10 text-destructive",
               )}
               title={isPaused ? "Paused" : "Recording"}
@@ -519,7 +519,7 @@ export function RecordingView() {
                 onClick={() => (canPopIn ? liveAssistWindow.popIn() : liveAssistWindow.popOut(currentMeeting.id))}
                 title={canPopIn ? "Put Live Assist back beside your notes" : "Open Live Assist in its own window"}
               >
-                <Sparkles />
+                <MessageSquareText />
                 {!isCompact && "Live Assist"}
               </Button>
             )}
@@ -562,7 +562,7 @@ export function RecordingView() {
               className="flex items-center gap-1 text-xs text-muted-foreground"
               title="Snapshots: when someone shares their screen, slides, designs and charts are snapped from the meeting window into your notes"
             >
-              <ScanLine className="size-3.5 text-primary" />
+              <ScanLine className="size-3.5" />
               Snapshots
             </span>
           )}

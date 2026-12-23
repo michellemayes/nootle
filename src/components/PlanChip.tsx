@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Sparkles } from "lucide-react";
+import { Gem } from "lucide-react";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { cn, plural } from "@/lib/utils";
 
@@ -21,7 +21,7 @@ export function PlanChip({ compact = false, className }: { compact?: boolean; cl
       aria-label={label}
       className={cn(
         compact
-          ? "mx-auto mb-2 flex size-8 items-center justify-center rounded-full"
+          ? "mx-auto mb-2 flex size-8 items-center justify-center rounded-md"
           : "font-medium",
         quiet
           ? "text-muted-foreground hover:bg-accent/50 hover:text-foreground"
@@ -29,7 +29,7 @@ export function PlanChip({ compact = false, className }: { compact?: boolean; cl
         className,
       )}
     >
-      <Sparkles className={cn("shrink-0", compact ? "size-3.5" : "size-4")} />
+      <Gem className={cn("shrink-0", compact ? "size-3.5" : "size-4")} />
       {!compact && <span className="truncate">{label}</span>}
     </button>
   );

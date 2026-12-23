@@ -9,7 +9,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/select";
 import { NootleLogo } from "@/components/NootleLogo";
-import { Circle, Moon, Sun, Bot, PanelLeftClose, PanelLeftOpen, Search, MessageCircleQuestion, Megaphone } from "lucide-react";
+import { Circle, Cpu, Moon, Sun, PanelLeftClose, PanelLeftOpen, Search, MessageCircleQuestion, Megaphone } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { navItems } from "@/lib/navigation";
 import { Kbd } from "@/components/Kbd";
@@ -140,7 +140,7 @@ export function Sidebar() {
           <Popover>
             <PopoverTrigger asChild>
               <button type="button" className={cn(FOOTER_ROW, "text-muted-foreground hover:bg-accent/50 hover:text-foreground")}>
-                <Bot className="size-4 shrink-0" />
+                <Cpu className="size-4 shrink-0" />
                 <span className="truncate">
                   {selectedModel
                     ? models.find((m) => m.id === selectedModel)?.name ?? selectedModel

@@ -125,7 +125,7 @@ export function LabelEditor({
       {shownLabels.map((label) => (
         <span
           key={label.id}
-          className="inline-flex items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-xs font-medium"
+          className="inline-flex items-center gap-1 rounded-md py-0.5 pr-1 pl-2 text-xs font-medium"
           style={{ backgroundColor: label.color, color: labelTextColor(label.color) }}
         >
           {label.name}
@@ -135,7 +135,7 @@ export function LabelEditor({
               setLabelApplied(label.id, false);
             }}
             aria-label={`Remove ${label.name}`}
-            className="rounded-full p-0.5 hover:bg-black/20 transition-colors"
+            className="rounded-sm p-0.5 hover:bg-black/20 transition-colors"
           >
             <X className="h-3 w-3" />
           </button>
@@ -151,7 +151,7 @@ export function LabelEditor({
         <PopoverTrigger asChild>
           <button
             onClick={(e) => e.stopPropagation()}
-            className="inline-flex items-center gap-1 rounded-full border border-dashed border-muted-foreground/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
+            className="inline-flex items-center gap-1 rounded-md border border-dashed border-muted-foreground/40 px-2 py-0.5 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
           >
             <Plus className="h-3 w-3" />
             Label

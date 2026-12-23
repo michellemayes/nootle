@@ -24,7 +24,7 @@ export function FloatingCard({
         >
           <div
             role="status"
-            className="flex gap-3 rounded-xl border bg-popover px-4 py-3 text-popover-foreground shadow-xl"
+            className="flex gap-3 rounded-xl border bg-popover px-4 py-3 text-popover-foreground shadow-lg"
           >
             {children}
             {onDismiss && (
