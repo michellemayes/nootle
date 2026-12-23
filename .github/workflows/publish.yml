@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
 
 # Read-only by default; only the jobs that create, publish or delete the
-# release, or push the cask bump, get write access.
+# release, or land the cask bump, get write access.
 permissions:
   contents: read
 
@@ -199,6 +199,7 @@ jobs:
   release:
     permissions:
       contents: write
+      pull-requests: write
     needs: [test, build]
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -221,15 +222,18 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      # Regenerated from scratch on each attempt: if main moves between
-      # checkout and push, rebuild on the new main rather than rebasing a
-      # changelog that would miss the commit that just landed.
-      - name: Regenerate CHANGELOG.md, bump the Homebrew cask, and push
+      # Main only takes pull requests, so the bump lands as one this job
+      # opens and merges. Regenerated from scratch on each attempt: if main
+      # moves first, rebuild on the new main rather than rebasing a changelog
+      # that would miss the commit that just landed.
+      - name: Regenerate CHANGELOG.md, bump the Homebrew cask, and merge
         run: |
           pipx install git-cliff==2.14.2
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           VERSION="${TAG#v}"
+          BRANCH="chore/changelog-$TAG"
+          TITLE="chore: update changelog for $TAG"
           gh release download "$TAG" --pattern "Nootle_${VERSION}_aarch64.dmg" --dir /tmp/dmg
           SHA=$(sha256sum "/tmp/dmg/Nootle_${VERSION}_aarch64.dmg" | cut -d' ' -f1)
           for attempt in 1 2 3; do
@@ -243,10 +247,19 @@ jobs:
               echo "CHANGELOG.md and cask already up to date"
               exit 0
             fi
-            git commit -m "chore: update changelog for $TAG"
-            git push origin HEAD:main && exit 0
-            echo "Push rejected (attempt $attempt); retrying on latest main"
+            git commit -m "$TITLE"
+            git push --force origin "HEAD:refs/heads/$BRANCH"
+            PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
+            if [ -z "$PR" ]; then
+              PR=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" \
+                --body "Changelog and Homebrew cask for $TAG, from the Publish workflow." | grep -oE '[0-9]+$') || true
+            fi
+            if [ -n "$PR" ] && gh pr merge "$PR" --squash --delete-branch --subject "$TITLE"; then
+              exit 0
+            fi
+            echo "Couldn't land the bump (attempt $attempt); retrying on latest main"
           done
+          echo "::error::The changelog PR didn't merge. If gh said GitHub Actions can't create pull requests, turn on Settings > Actions > General > Allow GitHub Actions to create and approve pull requests, then re-run this job."
           exit 1
 
   # Drop the draft if tests or the build failed or timed out, so the next
