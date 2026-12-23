@@ -34,7 +34,7 @@ import { toast } from "@/components/Toaster";
 import { useTheme } from "@/hooks/useTheme";
 import { useBooleanSetting, useSetting } from "@/hooks/useBooleanSetting";
 import { AUTO_STOP_SETTING } from "@/components/AutoStopBanner";
-import { plural } from "@/lib/utils";
+import { cn, plural } from "@/lib/utils";
 import { SettingRow } from "@/components/SettingRow";
 import { LinearTeamSetting } from "@/components/LinearTeamSetting";
 
@@ -54,6 +54,8 @@ import { NOTE_SUGGESTIONS_SETTING } from "@/hooks/useNoteSuggestions";
 import { DAILY_DIGEST_SETTING } from "@/lib/digest";
 import { PEOPLE_CHANGED, removePerson } from "@/lib/people";
 import { unlistenAll } from "@/lib/events";
+import { useLayoutStyle, type LayoutStyle } from "@/lib/layoutStyle";
+import { useGlobalLLMSelection } from "@/contexts/LLMSelectionContext";
 
 const PROVIDERS = ["openai", "anthropic", "google", "groq", "openrouter", "bedrock", "codex"];
 
@@ -1109,6 +1111,7 @@ export function SettingsPage() {
   const { storedProviders, storeKey, deleteKey } = useApiKeys();
   const { providers: llmProviders } = useLLM();
   const { theme, toggleTheme } = useTheme();
+  const [layoutStyle] = useLayoutStyle();
   const version = useAppVersion();
   const [searchParams, setSearchParams] = useSearchParams();
   const [detectionEnabled, setDetectionEnabled] = useState(true);
@@ -1193,7 +1196,8 @@ export function SettingsPage() {
                     </Button>
                   }
                 />
-                <BackgroundThemePicker />
+                <LayoutStyleSetting />
+                {layoutStyle === "classic" && <BackgroundThemePicker />}
                 <AccentColorPicker />
                 <BooleanSettingRow setting={DAILY_DIGEST_SETTING} defaultValue label="Daily digest" />
                 <MenuBarSetting />
@@ -1323,6 +1327,7 @@ export function SettingsPage() {
 
         <TabsContent value="models" className="mt-0 flex-1 overflow-auto">
           <div className="flex flex-col gap-8 p-6 max-w-3xl">
+            <DefaultModelCard />
             <ModelManagementCard />
           </div>
         </TabsContent>
@@ -1744,5 +1749,93 @@ function StorageCard({ refreshKey, onCleaned }: { refreshKey: unknown; onCleaned
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+/** The provider and model chat, summaries and every automatic step use; the Classic sidebar's picker sets the same. */
+function DefaultModelCard() {
+  const { providers, filteredModels, selectedProvider, selectedModel, changeProvider, setSelectedModel } = useGlobalLLMSelection();
+  const row = "flex flex-wrap items-center justify-between gap-x-4 gap-y-2";
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>AI model</CardTitle>
+        <CardDescription>Used for chat, summaries and everything Nootle writes for you.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {providers.length === 0 ? (
+          <p className="text-sm text-muted-foreground">
+            No AI provider yet. Add an API key or run a local model to choose one.
+          </p>
+        ) : (
+          <>
+            <div className={row}>
+              <span className="text-sm font-medium">Provider</span>
+              <Select
+                size="sm"
+                containerClassName="w-64 max-w-full"
+                value={selectedProvider}
+                onChange={(e) => changeProvider(e.target.value)}
+                aria-label="LLM provider"
+              >
+                {providers.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </Select>
+            </div>
+            <div className={row}>
+              <span className="text-sm font-medium">Model</span>
+              <Select
+                size="sm"
+                containerClassName="w-64 max-w-full"
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                aria-label="LLM model"
+              >
+                {filteredModels.length === 0 && <option value="">No models</option>}
+                {filteredModels.map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </Select>
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const LAYOUT_OPTIONS: { value: LayoutStyle; label: string }[] = [
+  { value: "notes", label: "Notes" },
+  { value: "classic", label: "Classic" },
+];
+
+function LayoutStyleSetting() {
+  const [style, setStyle] = useLayoutStyle();
+  return (
+    <SettingRow
+      label="Layout"
+      control={
+        <div role="radiogroup" aria-label="Layout" className="inline-flex rounded-md bg-muted p-0.5">
+          {LAYOUT_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={style === option.value}
+              onClick={() => setStyle(option.value)}
+              className={cn(
+                "rounded-[5px] px-3 py-1 text-sm font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+                style === option.value
+                  ? "bg-background text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      }
+    />
   );
 }

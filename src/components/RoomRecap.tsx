@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import { AlertTriangle, Headphones, Pause, Play, RotateCw, Sparkles, Volume2 } from "lucide-react";
+import { AlertTriangle, AudioLines, Headphones, Pause, Play, RotateCw, Volume2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { EmptyState } from "@/components/EmptyState";
@@ -174,7 +174,7 @@ export function RoomRecap({
       {!recap ? (
         recap === null && (
           <EmptyState
-            icon={generating ? Sparkles : Headphones}
+            icon={generating ? AudioLines : Headphones}
             size="panel"
             title={generating ? undefined : "Listen to this meeting"}
             description={

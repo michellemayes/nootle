@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { useNavigate } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, CalendarDays, CheckCheck, Clock, Lightbulb, Share2, Sparkles, Timer, Users } from "lucide-react";
+import { ArrowLeft, CalendarCheck, CalendarDays, CalendarRange, CheckCheck, Clock, Lightbulb, Share2, Timer, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
@@ -37,7 +37,7 @@ function Stat({ icon: Icon, value, label, delay }: { icon: LucideIcon; value: st
       transition={{ duration: 0.3, delay }}
       className="min-w-0 rounded-xl border bg-card px-3 py-3"
     >
-      <Icon className="mb-2 h-4 w-4 text-primary" />
+      <Icon className="mb-2 h-4 w-4 text-muted-foreground" />
       <div className={cn("truncate font-semibold leading-none tabular-nums", text ? "py-0.5 text-lg" : "text-2xl")} title={text ? value : undefined}>
         {value}
       </div>
@@ -111,7 +111,7 @@ function Topics({ topics }: { topics: Review["topics"] }) {
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 0.2, delay: 0.15 + i * 0.04 }}
-            className="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm"
+            className="inline-flex max-w-full items-center gap-1.5 rounded-md border px-3 py-1 text-sm"
             style={{ backgroundColor: `color-mix(in oklch, var(--primary) ${Math.round(6 + 16 * (t.meetings / max))}%, transparent)` }}
           >
             <span className="truncate">{t.name}</span>
@@ -158,7 +158,7 @@ function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: 
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         <Stat icon={CalendarDays} value={review.meetings} label={review.meetings === 1 ? "meeting" : "meetings"} delay={0} />
         <Stat icon={Clock} value={hours(review.minutes)} label="in meetings" delay={0.05} />
-        <Stat icon={Sparkles} value={review.active_days} label={review.active_days === 1 ? "day with meetings" : "days with meetings"} delay={0.1} />
+        <Stat icon={CalendarCheck} value={review.active_days} label={review.active_days === 1 ? "day with meetings" : "days with meetings"} delay={0.1} />
         <Stat icon={Users} value={review.people.length ? review.people[0].name : "—"} label="met with most" delay={0.15} />
       </div>
 
@@ -198,7 +198,7 @@ function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: 
             className="min-w-0 rounded-xl border bg-card p-3 text-left transition-colors hover:bg-accent/40"
           >
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Timer className="h-3.5 w-3.5 text-primary" /> Longest · {formatMinutes(review.longest.minutes)}
+              <Timer className="h-3.5 w-3.5 text-muted-foreground" /> Longest · {formatMinutes(review.longest.minutes)}
             </div>
             <div className="mt-1 truncate text-sm font-medium">{review.longest.title}</div>
           </button>
@@ -213,7 +213,14 @@ function ReviewBody({ review, onOpenMeeting }: { review: Review; onOpenMeeting: 
  * opening the year's numbers. Hidden the rest of the year and for a year
  * without meetings.
  */
-export function YearInReview({ meetings }: { meetings: Meeting[] }) {
+export function YearInReview({
+  meetings,
+  renderTrigger,
+}: {
+  meetings: Meeting[];
+  /** Replaces the default button, for layouts with their own look. */
+  renderTrigger?: (open: () => void, year: number) => React.ReactNode;
+}) {
   const navigate = useNavigate();
   const year = reviewYear();
   const hasMeetings = useMemo(
@@ -237,14 +244,18 @@ export function YearInReview({ meetings }: { meetings: Meeting[] }) {
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="group inline-flex shrink-0 items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15"
-      >
-        <Sparkles className="h-3.5 w-3.5 transition-transform group-hover:rotate-12" />
-        Your {year} in meetings
-      </button>
+      {renderTrigger ? (
+        renderTrigger(() => setOpen(true), year)
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-md border bg-card px-2.5 py-0.5 text-xs font-medium text-foreground transition-colors hover:bg-accent"
+        >
+          <CalendarRange className="h-3.5 w-3.5 text-muted-foreground" />
+          Your {year} in meetings
+        </button>
+      )}
       <Dialog
         open={open}
         onOpenChange={(o) => {
@@ -252,9 +263,9 @@ export function YearInReview({ meetings }: { meetings: Meeting[] }) {
           if (!o) setSharing(false);
         }}
       >
-        <DialogContent className="max-h-[calc(100vh-2rem)] gap-5 overflow-y-auto sm:max-w-2xl">
-          <DialogHeader className="flex-row items-center justify-between gap-3 space-y-0 pr-8">
-            <DialogTitle className="text-xl">Your {year} in meetings</DialogTitle>
+        <DialogContent className="max-h-[calc(100vh-2rem)] grid-cols-[minmax(0,1fr)] gap-5 overflow-y-auto sm:max-w-2xl">
+          <DialogHeader className="flex-row flex-wrap items-center justify-between gap-3 space-y-0 pr-8">
+            <DialogTitle className="min-w-0 text-xl">Your {year} in meetings</DialogTitle>
             {review && !error && (
               <Button size="sm" variant={sharing ? "ghost" : "outline"} onClick={() => setSharing((s) => !s)}>
                 {sharing ? <ArrowLeft className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}

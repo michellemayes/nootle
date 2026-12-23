@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { Play, Presentation, RefreshCw, Sparkles } from "lucide-react";
+import { FileText, Play, Presentation, RefreshCw } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -102,9 +102,9 @@ export function SlideRecapSection({
   if (slides.length === 0) return null;
   const missing = slides.some((s) => !s.recap);
   const [Icon, label] = generating
-    ? [Sparkles, "Recapping…"]
+    ? [FileText, "Recapping…"]
     : missing
-      ? [Sparkles, "Recap slides"]
+      ? [FileText, "Recap slides"]
       : [RefreshCw, "Redo recap"];
 
   return (

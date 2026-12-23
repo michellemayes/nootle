@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { Check, Sparkles } from "lucide-react";
+import { Check, Gem } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "@/components/Toaster";
@@ -31,8 +31,8 @@ export function UpgradeDialog() {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="max-h-[calc(100vh-2rem)] gap-5 overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <div className="flex items-center gap-2 text-primary">
-            <Sparkles className="h-4 w-4" />
+          <div className="flex items-center gap-2 text-muted-foreground">
+            <Gem className="h-4 w-4" />
             <span className="text-xs font-semibold uppercase tracking-wide">Nootle Pro</span>
           </div>
           <DialogTitle className="text-xl leading-tight">
@@ -62,7 +62,7 @@ export function UpgradeDialog() {
                 <span className="flex w-full items-center justify-between gap-2 text-xs font-medium text-muted-foreground">
                   {p.label}
                   {best && (
-                    <span className="rounded-full bg-primary px-1.5 py-px text-[10px] font-semibold text-primary-foreground">
+                    <span className="rounded-md bg-muted px-1.5 py-px text-[10px] font-semibold text-foreground">
                       Best value
                     </span>
                   )}
@@ -84,7 +84,7 @@ export function UpgradeDialog() {
             const { name, icon: Icon } = PRO_FEATURES[id];
             return (
               <li key={id} className={cn("flex min-w-0 items-center gap-2 text-sm", id === feature && "font-medium")}>
-                <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
+                <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                 <span className="truncate">{name}</span>
               </li>
             );

@@ -57,7 +57,7 @@ function MeetingPopup() {
         role="status"
         className="flex h-[68px] items-center gap-3 rounded-2xl border bg-popover px-3 text-popover-foreground shadow-md"
       >
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary/10">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-muted">
           <NootleLogo className="size-5 text-primary" />
         </div>
         <div className="min-w-0 flex-1">

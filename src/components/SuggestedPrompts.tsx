@@ -1,4 +1,4 @@
-import { MessageSquare, Sparkles } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 
 /** Starter questions, so an empty chat never starts from a blank box. */
@@ -42,7 +42,7 @@ export function SuggestedPrompts({
               onClick={() => onPick(prompt)}
               className="flex items-center gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
             >
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-primary" />
+              <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               {prompt}
             </button>
           ))}

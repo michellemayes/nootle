@@ -6,6 +6,7 @@
  *   pnpm check:layout --shots out/    # also save a screenshot of each
  *   pnpm check:layout --only /chat    # just the pages whose name or route contains "/chat"
  *   pnpm check:layout --shots out/ --theme dark --sizes default,narrow --scale 2   # PR screenshots
+ *   pnpm check:layout --layout notes  # just the Notes layout (or classic); both by default
  *
  * It boots the real frontend against the demo library (see app.mjs) and, for
  * each page and window size, fails on content you can't fully see or reach:
@@ -307,6 +308,154 @@ const PAGES = [
   },
 ];
 
+const NOTES_MEETING_READY = "main >> text=Design Review — Onboarding Flow";
+
+/**
+ * The Notes layout (Settings → Layout): its own home, meeting and recording
+ * documents, and the other pages as they render in its document pane.
+ */
+const NOTES_PAGES = [
+  { name: "notes-home", route: "/", ready: "text=Design Review — Onboarding Flow" },
+  {
+    name: "notes-search",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("searchbox", { name: "Search meetings" }).fill("sprint");
+    },
+  },
+  {
+    name: "notes-menu",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: "Settings" }).waitFor();
+    },
+  },
+  {
+    name: "notes-home-digest-yesterday",
+    route: "/today",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("tab", { name: "Yesterday" }).click();
+      await page.getByText("Split the transcription worker refactor into two tickets").waitFor();
+    },
+  },
+  {
+    name: "notes-year-in-review",
+    route: "/today",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await reloadAt(page, "2026-12-10T17:00:00Z", "role=button[name='Your 2026 in meetings']");
+      await page.getByRole("button", { name: "Your 2026 in meetings" }).click();
+      await page.getByText("Busiest:").waitFor();
+    },
+  },
+  {
+    name: "notes-context-menu",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Pin to top" }).waitFor();
+    },
+  },
+  {
+    name: "notes-row-labels",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" }).click({ button: "right" });
+      await page.getByRole("menuitem", { name: "Labels…" }).click();
+      await page.getByRole("dialog").waitFor();
+    },
+  },
+  {
+    name: "notes-menu-model",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: /^Model/ }).click();
+      await page.getByRole("menuitem", { name: "Manage models…" }).waitFor();
+    },
+  },
+  {
+    name: "notes-label-filter",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: "Filter by label" }).click();
+      await page.locator("[role='menu'] [role='menu'] [role='menuitem']").first().click();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Clear label filter" }).waitFor();
+    },
+  },
+  {
+    name: "notes-archived",
+    route: "/",
+    ready: "text=Design Review — Onboarding Flow",
+    async prepare(page) {
+      await page.getByRole("button", { name: "More" }).first().click();
+      await page.getByRole("menuitem", { name: "Show archived" }).click();
+      await page.getByRole("button", { name: "Archived" }).waitFor();
+    },
+  },
+  {
+    name: "notes-upcoming-brief",
+    route: "/upcoming/ev-sync",
+    ready: "main >> text=Weekly Product Sync",
+    async prepare(page) {
+      await page.getByText("What to cover").waitFor();
+    },
+  },
+  { name: "notes-meeting", route: "/meeting/m1", ready: NOTES_MEETING_READY },
+  {
+    name: "notes-recording",
+    route: "/recording",
+    ready: "main [aria-label='Meeting title']",
+    prepare: emitLiveTranscript,
+  },
+  { name: "notes-insights", route: "/insights", ready: "text=Draft two copy variants for the permissions explainer" },
+  { name: "notes-people", route: "/people", ready: "h1" },
+  { name: "notes-chat", route: "/chat", ready: "text=Onboarding drop-off" },
+  { name: "notes-knowledge", route: "/knowledge", ready: "h1" },
+  { name: "notes-templates", route: "/templates", ready: "text=Standard Summary" },
+  { name: "notes-settings", route: "/settings", ready: "text=Layout" },
+  { name: "notes-help", route: "/help", ready: "h1" },
+  { name: "notes-whats-new", route: "/whats-new", ready: "h1" },
+  { name: "notes-grid", route: "/grid", ready: "main >> text=Design Review — Onboarding Flow" },
+  {
+    name: "notes-transcript-split",
+    route: "/meeting/m1",
+    ready: NOTES_MEETING_READY,
+    async prepare(page) {
+      await page.getByRole("button", { name: "Meeting options" }).click();
+      const beside = page.getByRole("menuitem", { name: "Show transcript beside" });
+      if (await beside.count()) {
+        await beside.click();
+        await page.getByRole("separator", { name: "Resize transcript" }).waitFor();
+      } else {
+        await page.getByRole("menuitem", { name: "Transcript", exact: true }).click();
+        await page.getByRole("button", { name: "Back to meeting" }).waitFor();
+      }
+    },
+  },
+  // Last: hiding the list is remembered for the rest of the run.
+  {
+    name: "notes-list-hidden",
+    route: "/meeting/m1",
+    ready: NOTES_MEETING_READY,
+    async prepare(page) {
+      const hide = page.getByRole("button", { name: "Hide sidebar" });
+      if (await hide.isVisible()) await hide.click();
+    },
+  },
+];
+
 /**
  * Runs in the page. Returns the outermost elements that are cut off: they
  * reach past an ancestor that clips without scrolling (or past the window),
@@ -427,8 +576,8 @@ function shotPath(dir, pageSpec, viewport) {
 }
 
 /** Opens every page at one window size and returns what it found, in page order. */
-async function checkViewport(browser, viewport, pages, shotsDir, { theme = "light", scale = 1 } = {}) {
-  const context = await newDemoContext(browser, { theme, viewport, scale });
+async function checkViewport(browser, viewport, pages, shotsDir, { theme = "light", scale = 1, layout = "classic" } = {}) {
+  const context = await newDemoContext(browser, { theme, viewport, scale, layout });
   if (viewport.longNames) await context.addInitScript(addLongNames);
   const results = [];
   for (const pageSpec of pages) {
@@ -447,7 +596,7 @@ async function checkViewport(browser, viewport, pages, shotsDir, { theme = "ligh
     const page = context.pages().at(-1);
     if (shotsDir) await writeFile(shotPath(shotsDir, pageSpec, viewport), await page.screenshot());
     await page.close();
-    results.push({ label: `${pageSpec.name ?? pageSpec.route} @ ${viewport.width}×${viewport.height}`, problems });
+    results.push({ label: `${pageSpec.name ?? pageSpec.route} (${layout}) @ ${viewport.width}×${viewport.height}`, problems });
   }
   await context.close();
   return results;
@@ -460,8 +609,14 @@ async function main() {
   const theme = args.includes("--theme") ? args[args.indexOf("--theme") + 1] : "light";
   const scale = args.includes("--scale") ? Number(args[args.indexOf("--scale") + 1]) : 1;
   const sizes = args.includes("--sizes") ? args[args.indexOf("--sizes") + 1].split(",") : null;
+  const layoutArg = args.includes("--layout") ? args[args.indexOf("--layout") + 1] : "both";
+  if (!["notes", "classic", "both"].includes(layoutArg)) throw new Error(`--layout must be notes, classic or both`);
   if (shotsDir) await mkdir(shotsDir, { recursive: true });
-  const pages = PAGES.filter((p) => !only || (p.name ?? p.route).includes(only));
+  const matches = (p) => !only || (p.name ?? p.route).includes(only);
+  const runs = [
+    layoutArg !== "notes" && { layout: "classic", pages: PAGES.filter(matches) },
+    layoutArg !== "classic" && { layout: "notes", pages: NOTES_PAGES.filter(matches) },
+  ].filter((run) => run && run.pages.length);
 
   const [server, browser] = await Promise.all([startDevServer(), launchBrowser()]);
   let results;
@@ -471,7 +626,11 @@ async function main() {
       (v) => !sizes || sizes.includes(v.name),
     );
     results = (
-      await Promise.all(viewports.map((v) => checkViewport(browser, v, pages, shotsDir, { theme, scale })))
+      await Promise.all(
+        runs.flatMap(({ layout, pages }) =>
+          viewports.map((v) => checkViewport(browser, v, pages, shotsDir, { theme, scale, layout })),
+        ),
+      )
     ).flat();
   } finally {
     await browser.close();

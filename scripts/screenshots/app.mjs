@@ -92,8 +92,11 @@ function shiftDate(target) {
   globalThis.Date = ShiftedDate;
 }
 
-/** A browser context in which the app renders the demo library. */
-export async function newDemoContext(browser, { theme, viewport, scale }) {
+/**
+ * A browser context in which the app renders the demo library, in the Classic
+ * or Notes layout (Settings → Layout); SCREENSHOT_LAYOUT sets the default.
+ */
+export async function newDemoContext(browser, { theme, viewport, scale, layout = process.env.SCREENSHOT_LAYOUT ?? "classic" }) {
   const context = await browser.newContext({
     viewport,
     deviceScaleFactor: scale,
@@ -109,6 +112,7 @@ export async function newDemoContext(browser, { theme, viewport, scale }) {
      localStorage.setItem("llm_model", "claude-opus-5-5");
      localStorage.setItem("meetingViewMode", "grid");
      localStorage.setItem("nootle-sidebar-collapsed", "false");
+     localStorage.setItem("layout_style", ${JSON.stringify(layout)});
      localStorage.setItem("whats_new_seen", ${JSON.stringify(newestWhatsNew)});`,
   );
   // Start "now" just after the demo library's latest meeting so relative

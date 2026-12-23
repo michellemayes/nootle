@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Outlet, useNavigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, Outlet, useNavigate, useParams } from "react-router-dom";
 import { listen } from "@tauri-apps/api/event";
 import { ThemeProvider } from "@/hooks/useTheme";
 import { LLMSelectionProvider } from "@/contexts/LLMSelectionContext";
@@ -19,6 +19,9 @@ import { ConnectorSignInDialog } from "@/components/ConnectorSignInDialog";
 import { WhatsNewCard } from "@/components/WhatsNewCard";
 import { markWhatsNewSeen } from "@/lib/whatsNew";
 import { unlistenAll } from "@/lib/events";
+import { getLayoutStyle, useLayoutStyle } from "@/lib/layoutStyle";
+import { NotesLayout } from "@/notes/NotesLayout";
+import { NotesHome } from "@/notes/NotesHome";
 
 // The library is the first screen, so it ships in the main bundle. Every
 // other page loads on demand; the ones usually opened next from the library
@@ -34,6 +37,8 @@ const pageLoaders = {
   settings: () => import("@/pages/Settings").then((m) => ({ default: m.SettingsPage })),
   help: () => import("@/pages/Help").then((m) => ({ default: m.HelpPage })),
   whatsNew: () => import("@/pages/WhatsNew").then((m) => ({ default: m.WhatsNewPage })),
+  notesMeeting: () => import("@/notes/NotesMeeting").then((m) => ({ default: m.NotesMeeting })),
+  notesRecording: () => import("@/notes/NotesRecording").then((m) => ({ default: m.NotesRecording })),
 };
 const RecordingView = lazy(pageLoaders.recording);
 const MeetingDetail = lazy(pageLoaders.meeting);
@@ -45,6 +50,10 @@ const TemplatesPage = lazy(pageLoaders.templates);
 const SettingsPage = lazy(pageLoaders.settings);
 const HelpPage = lazy(pageLoaders.help);
 const WhatsNewPage = lazy(pageLoaders.whatsNew);
+const NotesMeeting = lazy(pageLoaders.notesMeeting);
+const NotesRecording = lazy(pageLoaders.notesRecording);
+const NotesGrid = lazy(() => import("@/notes/NotesGrid").then((m) => ({ default: m.NotesGrid })));
+const HomeBrief = lazy(() => import("@/notes/HomeBrief").then((m) => ({ default: m.HomeBrief })));
 const Onboarding = lazy(() =>
   import("@/components/Onboarding").then((m) => ({ default: m.Onboarding })),
 );
@@ -60,8 +69,13 @@ function KeyedMeetingDetail() {
 function usePrefetchPages() {
   useEffect(() => {
     const prefetch = () => {
-      pageLoaders.meeting();
-      pageLoaders.recording();
+      if (getLayoutStyle() === "notes") {
+        pageLoaders.notesMeeting();
+        pageLoaders.notesRecording();
+      } else {
+        pageLoaders.meeting();
+        pageLoaders.recording();
+      }
     };
     if ("requestIdleCallback" in window) {
       const handle = window.requestIdleCallback(prefetch, { timeout: 2000 });
@@ -79,13 +93,37 @@ function useWhatsNewMenu() {
   }, [navigate]);
 }
 
+function KeyedNotesMeeting() {
+  const { id } = useParams<{ id: string }>();
+  return <NotesMeeting key={id} />;
+}
+
+function Overlays({ chatPanel }: { chatPanel: boolean }) {
+  return (
+    <>
+      {chatPanel && <GlobalChatPanel />}
+      <CommandPalette />
+      <ShortcutsHelp />
+      <RecordingCelebration />
+      <UpdateBanner />
+      <WhatsNewCard />
+      <UpgradeDialog />
+      <ConnectorSignInDialog />
+      <Toaster />
+    </>
+  );
+}
+
 // One shared layout route, so the sidebar, chat panel and palette stay
 // mounted across navigation instead of remounting (and refetching) per page.
 function Layout() {
+  const [layoutStyle] = useLayoutStyle();
   useOpenRecordingEvent();
   useGlobalShortcuts();
   usePrefetchPages();
   useWhatsNewMenu();
+
+  if (layoutStyle === "notes") return <NotesLayout overlays={<Overlays chatPanel={false} />} />;
 
   return (
     <div className="flex h-full bg-background text-foreground">
@@ -96,20 +134,14 @@ function Layout() {
           <Outlet />
         </Suspense>
       </main>
-      <GlobalChatPanel />
-      <CommandPalette />
-      <ShortcutsHelp />
-      <RecordingCelebration />
-      <UpdateBanner />
-      <WhatsNewCard />
-      <UpgradeDialog />
-      <ConnectorSignInDialog />
-      <Toaster />
+      <Overlays chatPanel />
     </div>
   );
 }
 
 function App() {
+  const [layoutStyle] = useLayoutStyle();
+  const notes = layoutStyle === "notes";
   const [onboarded, setOnboarded] = useState(
     () => localStorage.getItem("onboarding_complete") === "true"
   );
@@ -137,13 +169,16 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            <Route path="/" element={<MeetingLibrary />} />
+            <Route path="/" element={notes ? <NotesHome /> : <MeetingLibrary />} />
             <Route path="/insights" element={<InsightsDashboard />} />
             <Route path="/people" element={<PeoplePage />} />
             <Route path="/chat" element={<ChatPage />} />
             <Route path="/knowledge" element={<KnowledgePage />} />
-            <Route path="/recording" element={<RecordingView />} />
-            <Route path="/meeting/:id" element={<KeyedMeetingDetail />} />
+            <Route path="/recording" element={notes ? <NotesRecording /> : <RecordingView />} />
+            <Route path="/meeting/:id" element={notes ? <KeyedNotesMeeting /> : <KeyedMeetingDetail />} />
+            <Route path="/today" element={notes ? <NotesHome /> : <Navigate to="/" replace />} />
+            <Route path="/grid" element={notes ? <NotesGrid /> : <Navigate to="/" replace />} />
+            <Route path="/upcoming/:id" element={notes ? <HomeBrief /> : <Navigate to="/" replace />} />
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/help" element={<HelpPage />} />

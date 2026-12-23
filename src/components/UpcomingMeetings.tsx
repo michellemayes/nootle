@@ -187,7 +187,7 @@ export function UpcomingMeetings() {
   if (upcoming.status === "undetermined") {
     if (dismissed) return null;
     return (
-      <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-sm">
+      <div className="flex items-center gap-3 rounded-xl border bg-card px-4 py-3 text-sm shadow-xs">
         <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
         <span className="min-w-0 flex-1 text-muted-foreground">
           See your next meetings here and record them with their real names.
@@ -228,7 +228,7 @@ export function UpcomingMeetings() {
     <section>
       <BriefDialog event={briefFor} onClose={() => setBriefFor(null)} onRecord={record} />
       <h2 className="sr-only">Up next</h2>
-      <div className="divide-y rounded-xl border bg-card shadow-sm">
+      <div className="divide-y rounded-xl border bg-card shadow-xs">
         {events.map((event) => {
           const live = new Date(event.start).getTime() <= now;
           const brief = briefs.get(event.id);

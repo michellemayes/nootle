@@ -9,7 +9,7 @@ import {
   type ModelDefinition,
 } from "@/hooks/useModelDownload";
 import { VariantPicker, DownloadProgressBar } from "@/components/ModelDownload";
-import { Mic, Monitor, Calendar, Sparkles } from "lucide-react";
+import { Mic, Monitor, Calendar, Gift } from "lucide-react";
 import { usePlan } from "@/hooks/usePlan";
 import { TRIAL_DAYS } from "@/lib/plan";
 import { formatBytes } from "@/lib/utils";
@@ -81,7 +81,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.15 }}
-            className="mx-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border bg-card p-8 shadow-lg"
+            className="mx-auto max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border bg-card p-8 shadow-xs"
           >
             <div className="mb-8 flex justify-center gap-2">
               {STEPS.map((s, i) => (
@@ -196,8 +196,8 @@ function ProTrialNote() {
   } = usePlan();
   const days = status?.trialDaysLeft || TRIAL_DAYS;
   return (
-    <div className="mx-auto mb-8 flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border bg-primary/[0.04] px-4 py-2.5 text-sm">
-      <Sparkles className="h-4 w-4 shrink-0 text-primary" />
+    <div className="mx-auto mb-8 flex max-w-md flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-lg border bg-muted/60 px-4 py-2.5 text-sm">
+      <Gift className="h-4 w-4 shrink-0 text-muted-foreground" />
       <span>Nootle Pro is on for {days} days, no card needed.</span>
       {status && !status.signedIn && (
         <button

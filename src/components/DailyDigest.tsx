@@ -134,7 +134,7 @@ export function DailyDigest({ meetings }: { meetings: Meeting[] }) {
         </div>
       </div>
 
-      <div className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">
+      <div className="space-y-4 rounded-xl border bg-card p-4 shadow-xs">
         {digest.meetings.length > 0 && (
           <ProGate feature="digest" compact>
             <AiNote

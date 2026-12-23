@@ -59,7 +59,7 @@ const components: Components = {
       </pre>
       <CopyButton
         text={hastText(node as HastNode).replace(/\n$/, "")}
-        className="absolute top-2.5 right-2.5 bg-background/80 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+        className="absolute top-2.5 right-2.5 bg-background opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
       />
     </div>
   ),

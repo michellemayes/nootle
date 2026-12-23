@@ -94,7 +94,7 @@ export function YearShareCard({ review }: { review: YearInReview }) {
   return (
     <div className="space-y-4">
       <canvas ref={canvasRef} width={CARD_WIDTH} height={CARD_HEIGHT} className="hidden" />
-      <div className="mx-auto aspect-[4/5] w-full max-w-[22rem] overflow-hidden rounded-2xl border shadow-lg">
+      <div className="mx-auto aspect-[4/5] w-full max-w-[22rem] overflow-hidden rounded-2xl border shadow-xs">
         {preview ? (
           <img src={preview} alt={`Your ${review.year} in meetings, as a shareable card`} className="h-full w-full" />
         ) : (

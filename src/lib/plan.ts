@@ -3,10 +3,10 @@ import {
   Gauge,
   Handshake,
   Languages,
+  MessageSquareText,
   Newspaper,
   Plug,
   Radio,
-  Sparkles,
   Stamp,
   Workflow,
   Zap,
@@ -68,7 +68,7 @@ export interface ProFeature {
 }
 
 export const PRO_FEATURES: Record<ProFeatureId, ProFeature> = {
-  "live-assist": { name: "Live Assist", value: "Answers and reminders while the call is still going.", icon: Sparkles },
+  "live-assist": { name: "Live Assist", value: "Answers and reminders while the call is still going.", icon: MessageSquareText },
   workflows: { name: "Workflows", value: "Notes sent to Slack, Notion, Linear and more after each call.", icon: Workflow },
   actions: { name: "Ask Nootle actions", value: "Ask Nootle files the issue for you, straight from the chat.", icon: Zap },
   commitments: { name: "Commitment tracker", value: "Who promised what, and whether it happened.", icon: Handshake },

@@ -92,6 +92,7 @@ import {
   MoreHorizontal,
   BarChart3,
   BookA,
+  AlignLeft,
   ChevronDown,
   ChevronRight,
   ChevronUp,
@@ -100,6 +101,7 @@ import {
   Headphones,
   Lightbulb,
   List,
+  ListPlus,
   Mail,
   MessageSquare,
   PanelLeftClose,
@@ -109,7 +111,6 @@ import {
   Play,
   RotateCw,
   Search,
-  Sparkles,
   Square,
   StickyNote,
   X,
@@ -154,7 +155,7 @@ function highlightMatches(text: string, query: string): React.ReactNode {
 
 /** Built-in templates offered as one-click follow-ups under a meeting's summaries, by slug (see `seed_builtin_templates`). */
 const DETAIL_TABS = [
-  ["summaries", "Summaries", Sparkles],
+  ["summaries", "Summaries", AlignLeft],
   ["notes", "Notes", FileText],
   ["insights", "Insights", Lightbulb],
   ["analytics", "Analytics", BarChart3],
@@ -162,14 +163,14 @@ const DETAIL_TABS = [
   ["listen", "Listen", Headphones],
 ] as const;
 
-const QUICK_ACTIONS: Record<string, string> = {
+export const QUICK_ACTIONS: Record<string, string> = {
   "follow-up-email": "A follow-up email",
   "project-update": "A project update",
   "meeting-minutes": "Meeting minutes",
   "sales-call": "CRM notes",
 };
 
-function pluralLines(n: number): string {
+export function pluralLines(n: number): string {
   return `${n} line${n === 1 ? "" : "s"}`;
 }
 
@@ -177,7 +178,7 @@ function pluralLines(n: number): string {
  * One transcript line. Double-click to edit; the draft lives here so typing
  * doesn't re-render the whole meeting page.
  */
-function SegmentText({
+export function SegmentText({
   seg,
   original,
   speaker,
@@ -426,7 +427,7 @@ function FollowUpRow({ commitment: c, onSeek }: { commitment: Commitment; onSeek
   );
 }
 
-function InsightsPanel({
+export function InsightsPanel({
   meetingId,
   onSeek,
 }: {
@@ -596,7 +597,7 @@ function InsightsPanel({
   );
 }
 
-function CreateTicketButton({
+export function CreateTicketButton({
   summaryId,
   existingTicket,
   teams,
@@ -606,6 +607,8 @@ function CreateTicketButton({
   onFetchTeams,
   onTeamChange,
   onCreate,
+  initiallyOpen = false,
+  onClose,
 }: {
   summaryId: string;
   existingTicket: LinearTicket | undefined;
@@ -622,8 +625,21 @@ function CreateTicketButton({
     provider: string,
     model: string,
   ) => Promise<LinearTicket>;
+  /** Start with the team and project pickers showing and no trigger button. */
+  initiallyOpen?: boolean;
+  onClose?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(initiallyOpen);
+  const setOpen = (next: boolean) => {
+    setOpenState(next);
+    if (!next) onClose?.();
+  };
+  useEffect(() => {
+    if (initiallyOpen) onFetchTeams();
+  }, [initiallyOpen, onFetchTeams]);
+  useEffect(() => {
+    if (initiallyOpen && defaultTeamId) onTeamChange(defaultTeamId);
+  }, [initiallyOpen, defaultTeamId, onTeamChange]);
   const [teamId, setTeamId] = useState(defaultTeamId ?? "");
   const [projectId, setProjectId] = useState(defaultProjectId ?? "");
   const { selectedProvider, selectedModel } = useGlobalLLMSelection();
@@ -678,6 +694,7 @@ function CreateTicketButton({
 
   return (
     <>
+      {!initiallyOpen && (
       <Button
         variant="outline"
         size="sm"
@@ -689,6 +706,7 @@ function CreateTicketButton({
       >
         Create ticket
       </Button>
+      )}
 
       {open && (
         <div className="mt-2 space-y-2 rounded-md border p-3">
@@ -842,7 +860,7 @@ function NotesPanel({
         onClick={handleEnrich}
         disabled={enriching || !selectedProvider || !selectedModel}
       >
-        <Sparkles className={`h-3 w-3 mr-1 ${enriching ? "animate-pulse" : ""}`} />
+        <ListPlus className={`h-3 w-3 mr-1 ${enriching ? "animate-pulse" : ""}`} />
         {enriching ? "Enriching…" : "Enrich with AI"}
       </Button>
       {enrichError && <span className="text-xs text-destructive">{enrichError}</span>}
@@ -1784,7 +1802,7 @@ export function MeetingDetail() {
                 {generating ? (
                   <>
                     <span className="flex items-center text-xs text-muted-foreground">
-                      <Sparkles className="h-3 w-3 mr-1 animate-pulse" />
+                      <AlignLeft className="h-3 w-3 mr-1 animate-pulse" />
                       Generating…
                     </span>
                     <Button
@@ -1806,7 +1824,7 @@ export function MeetingDetail() {
                     onClick={() => handleGenerate()}
                     disabled={!selectedTemplate || !canGenerate}
                   >
-                    <Sparkles className="h-3 w-3 mr-1" />
+                    <AlignLeft className="h-3 w-3 mr-1" />
                     Generate summary
                   </Button>
                 )}
@@ -1845,9 +1863,9 @@ export function MeetingDetail() {
                 {summaries.length === 0 ? (
                   (() => {
                     const empty = generating
-                      ? { icon: Sparkles, title: "Generating summary…" }
+                      ? { icon: AlignLeft, title: "Generating summary…" }
                       : processing
-                        ? { icon: Sparkles, title: "Finishing the transcript…" }
+                        ? { icon: FileText, title: "Finishing the transcript…" }
                         : generateError
                           ? { icon: AlertTriangle, title: "Couldn't summarize", text: generateError }
                           : { icon: FileText, title: "No summary yet" };

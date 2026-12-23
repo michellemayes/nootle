@@ -136,6 +136,7 @@ export function useInsights(meetingId: string) {
     reExtractInsights,
     toggleActionItem,
     updateActionItem,
+    refresh: fetchInsights,
   };
 }
 

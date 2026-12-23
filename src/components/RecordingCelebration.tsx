@@ -113,12 +113,12 @@ export function RecordingCelebration() {
         >
           <div
             role="status"
-            className="pointer-events-auto relative max-w-md rounded-xl border bg-popover text-popover-foreground shadow-xl"
+            className="pointer-events-auto relative max-w-md rounded-xl border bg-popover text-popover-foreground shadow-lg"
           >
             <div className="relative flex items-center gap-3 px-4 py-3">
               {isBigMoment(momentum) && <Confetti />}
               <motion.span
-                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground"
                 initial={{ rotate: -20, scale: 0.6 }}
                 animate={{ rotate: 0, scale: 1 }}
                 transition={{ type: "spring", stiffness: 300, damping: 12, delay: 0.1 }}
@@ -140,7 +140,7 @@ export function RecordingCelebration() {
             </div>
             {invite && (
               <div className="flex items-center gap-3 border-t px-4 py-2.5">
-                <Gift className="h-4 w-4 shrink-0 text-primary" />
+                <Gift className="h-4 w-4 shrink-0 text-muted-foreground" />
                 <p className="min-w-0 flex-1 text-xs">Invite a friend, get {REFERRAL_REWARD_DAYS} days of Pro</p>
                 <CopyButton text={invite} variant="button" label="Copy link" />
               </div>

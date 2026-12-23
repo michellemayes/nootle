@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Sparkles } from "lucide-react";
+import { AlignLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { SectionHeading } from "@/components/SectionHeading";
 
@@ -70,9 +70,9 @@ export function AiNote({
 
   if (text === null) return null;
   return (
-    <div className="rounded-lg bg-primary/5 px-3 py-2.5 text-sm">
-      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-primary">
-        <Sparkles className="h-3.5 w-3.5" />
+    <div className="rounded-lg bg-muted/60 px-3 py-2.5 text-sm">
+      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
+        <AlignLeft className="h-3.5 w-3.5" />
         {title}
       </p>
       {text === undefined ? (

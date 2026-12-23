@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from "react";
-import { Bot, Check, ChevronDown, Flag, Highlighter, MessageSquare, RotateCcw, Trash2, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, Flag, Highlighter, MessageSquare, RotateCcw, Terminal, Trash2, type LucideIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Collapsible } from "@/components/Collapsible";
@@ -237,7 +237,7 @@ export function AgentNotesPanel({
   return (
     <>
       <AnnotationPanel
-        icon={<Bot className="h-3.5 w-3.5 text-muted-foreground" />}
+        icon={<Terminal className="h-3.5 w-3.5 text-muted-foreground" />}
         title="Agent notes"
         badge={openCount > 0 ? `${openCount} open` : "All resolved"}
         hint="Added by agents over MCP or the CLI, not by you"
@@ -263,7 +263,7 @@ export function AgentNotesPanel({
                     {a.end_ms !== null && `–${formatMs(a.end_ms)}`}
                   </span>
                   <span className="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 font-medium text-foreground/80">
-                    <Bot className="h-3 w-3" />
+                    <Terminal className="h-3 w-3" />
                     {a.author}
                   </span>
                   {resolved && <span>Resolved</span>}

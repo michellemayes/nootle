@@ -4,7 +4,7 @@ import { listen } from "@tauri-apps/api/event";
 import { LogicalSize } from "@tauri-apps/api/dpi";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { AppWindow, Circle, Mic, Pause, Play, Sparkles, Square, Video } from "lucide-react";
+import { AppWindow, Circle, Mic, Pause, Play, MessageSquareText, Square, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Markdown } from "@/components/Markdown";
@@ -157,7 +157,7 @@ export function MenuBarPopover() {
             <div
               className={cn(
                 "flex size-9 shrink-0 items-center justify-center rounded-xl",
-                recording ? "bg-destructive/10" : "bg-primary/10",
+                recording ? "bg-destructive/10" : "bg-muted",
               )}
             >
               {recording ? (
@@ -227,8 +227,8 @@ export function MenuBarPopover() {
 
         {card && (
           <section aria-label="Live Assist" className="rounded-xl border bg-card p-3 text-xs">
-            <p className="mb-1 flex items-center gap-1.5 font-medium text-primary">
-              <Sparkles className="size-3" /> Live Assist
+            <p className="mb-1 flex items-center gap-1.5 font-medium text-foreground">
+              <MessageSquareText className="size-3" /> Live Assist
             </p>
             <p className="mb-1 text-muted-foreground">
               {card.automatic ? "Heard: " : "You asked: "}

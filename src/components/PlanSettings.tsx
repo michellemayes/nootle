@@ -1,4 +1,4 @@
-import { CloudOff, CreditCard, Gift, LogIn, LogOut, RefreshCw, Sparkles } from "lucide-react";
+import { CloudOff, CreditCard, Gem, Gift, LogIn, LogOut, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -80,7 +80,7 @@ function PlanCard({ status }: { status: AccountStatus }) {
                 status.pro ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
               )}
             >
-              <Sparkles className="h-7 w-7" />
+              <Gem className="h-7 w-7" />
             </span>
           )}
           <div className="min-w-0 flex-1 basis-48">
@@ -89,7 +89,6 @@ function PlanCard({ status }: { status: AccountStatus }) {
           </div>
           {!subscribed && (
             <Button onClick={() => openUpgrade()}>
-              <Sparkles />
               Upgrade
             </Button>
           )}
@@ -103,7 +102,7 @@ function PlanCard({ status }: { status: AccountStatus }) {
                 <span
                   key={id}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs",
+                    "inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs",
                     status.pro ? "text-foreground" : "text-muted-foreground",
                   )}
                 >
@@ -180,7 +179,7 @@ function InviteCard({ status }: { status: AccountStatus }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Gift className="h-4 w-4 text-primary" />
+          <Gift className="h-4 w-4 text-muted-foreground" />
           Invite friends
         </CardTitle>
         <CardDescription>

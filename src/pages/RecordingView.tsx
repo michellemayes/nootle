@@ -32,12 +32,12 @@ import { AutoStopBanner } from "@/components/AutoStopBanner";
 import { cn, formatDuration } from "@/lib/utils";
 import { Markdown } from "@/components/Markdown";
 import { useStickToBottom } from "@/hooks/useStickToBottom";
-import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, History, Loader2, MicOff, Pause, Play, ScanLine, Sparkles } from "lucide-react";
+import { Square, ArrowLeft, ArrowDown, FileText, Highlighter, History, Loader2, MessageSquareText, MicOff, Pause, Play, ScanLine } from "lucide-react";
 import { Toolbar } from "@/components/Toolbar";
 import { unlistenAll } from "@/lib/events";
 
 /** One live line, with its highlight button. Memoized so a new line doesn't re-render the rest. */
-const LiveSegment = memo(function LiveSegment({
+export const LiveSegment = memo(function LiveSegment({
   seg,
   mine,
   onHighlight,
@@ -72,18 +72,12 @@ const LiveSegment = memo(function LiveSegment({
   );
 });
 
-/** Highlights the newest line, the moment you just heard. ⌘⇧H does it too. */
-function HighlightLatest({
-  latest,
-  highlights,
-  onHighlight,
-  compact,
-}: {
-  latest: TranscriptSegment | undefined;
-  highlights: Map<number, MeetingAnnotation>;
-  onHighlight: (seg: TranscriptSegment) => Promise<void>;
-  compact: boolean;
-}) {
+/** Highlights the newest line, the moment you just heard, with ⌘⇧H too. */
+export function useHighlightLatest(
+  latest: TranscriptSegment | undefined,
+  highlights: Map<number, MeetingAnnotation>,
+  onHighlight: (seg: TranscriptSegment) => Promise<void>,
+) {
   const highlighted = !!latest && highlights.has(latest.start_ms);
   // Read by the shortcut, so its listener is added once, not per new line.
   const highlightRef = useRef(() => {});
@@ -107,11 +101,26 @@ function HighlightLatest({
   if (highlighted) title = "The latest line is highlighted. Your summary will give it extra attention";
   else if (latest) title = "Highlight what was just said (⌘⇧H)";
 
+  return { highlighted, canHighlight: !!latest && !highlighted, highlight: () => highlightRef.current(), title };
+}
+
+function HighlightLatest({
+  latest,
+  highlights,
+  onHighlight,
+  compact,
+}: {
+  latest: TranscriptSegment | undefined;
+  highlights: Map<number, MeetingAnnotation>;
+  onHighlight: (seg: TranscriptSegment) => Promise<void>;
+  compact: boolean;
+}) {
+  const { highlighted, highlight, title } = useHighlightLatest(latest, highlights, onHighlight);
   return (
     <Button
       size="sm"
       variant="outline"
-      onClick={() => highlightRef.current()}
+      onClick={highlight}
       disabled={!latest || highlighted}
       title={title}
     >
@@ -130,7 +139,7 @@ interface ConsentReminderState {
 /** Many places require everyone's consent to record a call, and a recorder
  * with no bot in the call gives nobody a visual cue. This reminds you to say
  * so, with a message to paste into the meeting chat. */
-function ConsentReminder({ meetingId }: { meetingId: string }) {
+export function useConsentReminder(meetingId: string) {
   const [state, setState] = useState<ConsentReminderState | null>(null);
   const [hidden, setHidden] = useState(false);
   useEffect(() => {
@@ -138,33 +147,36 @@ function ConsentReminder({ meetingId }: { meetingId: string }) {
       .then(setState)
       .catch(() => {});
   }, [meetingId]);
-  if (!state?.enabled || state.noted_at || hidden) return null;
-
   const noted = () => {
     invoke<string>("note_consent", { meetingId })
       .then((noted_at) => setState((s) => (s ? { ...s, noted_at } : s)))
       .catch(() => {});
   };
+  const copy = async () => {
+    if (!state) return;
+    await navigator.clipboard.writeText(state.message).catch(() => {});
+    noted();
+  };
+  const showing = !!state?.enabled && !state.noted_at && !hidden;
+  return { showing, message: state?.message ?? "", copy, noted, hide: () => setHidden(true) };
+}
+
+function ConsentReminder({ meetingId }: { meetingId: string }) {
+  const { showing, message, copy, noted, hide } = useConsentReminder(meetingId);
+  if (!showing) return null;
   return (
     <div className="flex items-center gap-3 border-b bg-muted/40 px-6 py-2 text-xs">
       <span className="flex-1 text-muted-foreground">
         Let everyone know they're being recorded. Paste this into the meeting chat:{" "}
-        <span className="text-foreground">"{state.message}"</span>
+        <span className="text-foreground">"{message}"</span>
       </span>
-      <Button
-        size="xs"
-        variant="secondary"
-        onClick={async () => {
-          await navigator.clipboard.writeText(state.message).catch(() => {});
-          noted();
-        }}
-      >
+      <Button size="xs" variant="secondary" onClick={copy}>
         Copy message
       </Button>
       <Button size="xs" variant="ghost" onClick={noted} title="Mark that you told them">
         I told them
       </Button>
-      <Button size="xs" variant="ghost" onClick={() => setHidden(true)} aria-label="Hide reminder">
+      <Button size="xs" variant="ghost" onClick={hide} aria-label="Hide reminder">
         ×
       </Button>
     </div>
@@ -173,7 +185,7 @@ function ConsentReminder({ meetingId }: { meetingId: string }) {
 
 /** "What did I miss?": a few bullets on the last five minutes, for when
  * you stepped away or drifted off. */
-function CatchUp({ meetingId }: { meetingId: string }) {
+export function useCatchUp(meetingId: string) {
   const [state, setState] = useState<"idle" | "loading" | "done">("idle");
   const [text, setText] = useState("");
   const ask = async () => {
@@ -185,6 +197,11 @@ function CatchUp({ meetingId }: { meetingId: string }) {
     }
     setState("done");
   };
+  return { state, text, ask, close: () => setState("idle") };
+}
+
+function CatchUp({ meetingId }: { meetingId: string }) {
+  const { state, text, ask, close } = useCatchUp(meetingId);
   return (
     <>
       <Button
@@ -204,7 +221,7 @@ function CatchUp({ meetingId }: { meetingId: string }) {
         >
           <div className="mb-2 flex items-center justify-between">
             <p className="font-medium">The last five minutes</p>
-            <Button size="xs" variant="ghost" onClick={() => setState("idle")} aria-label="Close">
+            <Button size="xs" variant="ghost" onClick={close} aria-label="Close">
               ×
             </Button>
           </div>
@@ -215,7 +232,7 @@ function CatchUp({ meetingId }: { meetingId: string }) {
   );
 }
 
-interface TranscriptionStatus {
+export interface TranscriptionStatus {
   meeting_id: string;
   available: boolean;
   reason?: string;
@@ -227,7 +244,9 @@ export interface RecordingIntent {
   calendarEventId?: string;
 }
 
-export function RecordingView() {
+/** One live recording's state and saving, shared by the Classic and Notes recording views: starts
+ * or picks up the recording, keeps title, template and notes saved, and opens the meeting once stopped. */
+export function useRecordingSession() {
   const navigate = useNavigate();
   const intent = (useLocation().state ?? {}) as RecordingIntent;
   const {
@@ -243,21 +262,14 @@ export function RecordingView() {
     stopRecording,
   } = useRecording();
   const { templates } = useTemplates();
-  const { isCompact } = useCompactMode();
-  const liveAssistWindow = useLiveAssistWindow();
-  const canPopIn = liveAssistWindow.open && !isCompact;
   // Left blank, the backend names the recording after the calendar event
   // happening now, or the time.
   const [title, setTitle] = useState(intent.title ?? "");
-  const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [hasStarted, setHasStarted] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [notes, setNotes] = useState("");
   const [stopping, setStopping] = useState(false);
-  const [transcriptOpen, setTranscriptOpen] = usePersistedToggle("recordingTranscriptOpen", false);
-  const [silent, setSilent] = useState(false);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const notesRef = useRef<HTMLTextAreaElement>(null);
   const suggestNotes = useNoteSuggestions(currentMeeting?.id ?? null);
   // Live transcript (loads what's already there when resuming), plus whether
   // transcription runs at all. Imports transcribing in the background send
@@ -304,6 +316,7 @@ export function RecordingView() {
             savedNotesRef.current = live.raw_notes;
             setNotes(live.raw_notes);
           }
+          setLoaded(true);
           return;
         }
         const meeting = await startRecording(
@@ -312,6 +325,7 @@ export function RecordingView() {
           latestTemplateRef.current || undefined,
         );
         if (!latestTitleRef.current.trim()) setTitle(meeting.title);
+        setLoaded(true);
       })().catch(() => {
         // Error is captured in useRecording's error state
       });
@@ -377,10 +391,6 @@ export function RecordingView() {
     [saveDetails],
   );
 
-  const commitTitle = useCallback(() => {
-    setIsEditingTitle(false);
-    saveDetails();
-  }, [saveDetails]);
 
   // Notes are saved a moment after typing stops, so leaving the page (or a
   // crash) mid-meeting doesn't lose them.
@@ -398,10 +408,6 @@ export function RecordingView() {
     return () => clearTimeout(timer);
   }, [notes, currentMeeting, saveNotes]);
 
-
-  // Follow new lines while the reader is at the bottom; scrolling up to
-  // re-read pauses it and offers a way back.
-  const { following, sentinelRef, jumpToBottom } = useStickToBottom(scrollRef, segments);
 
   // Once stopped, here or from the menu bar: keep the notes, show the meeting.
   const showStopped = useCallback(
@@ -444,6 +450,87 @@ export function RecordingView() {
     return () => window.removeEventListener("keydown", handler);
   }, [handleStop, isRecording]);
 
+  return {
+    isRecording,
+    isPaused,
+    currentMeeting,
+    elapsed,
+    error,
+    setPaused,
+    loaded,
+    templates,
+    title,
+    setTitle,
+    notes,
+    setNotes,
+    stopping,
+    selectedTemplateId,
+    handleTemplateChange,
+    saveDetails,
+    suggestNotes,
+    segments,
+    renameSpeaker,
+    highlights,
+    highlight,
+    removeAnnotation,
+    latestSegment,
+    snapshotsEnabled,
+    snapshots,
+    removeSnapshot,
+    transcriptionStatus,
+    handleStop,
+  };
+}
+
+export function RecordingView() {
+  const navigate = useNavigate();
+  const {
+    isRecording,
+    isPaused,
+    currentMeeting,
+    elapsed,
+    error,
+    setPaused,
+    templates,
+    title,
+    setTitle,
+    notes,
+    setNotes,
+    stopping,
+    selectedTemplateId,
+    handleTemplateChange,
+    saveDetails,
+    suggestNotes,
+    segments,
+    renameSpeaker,
+    highlights,
+    highlight,
+    removeAnnotation,
+    latestSegment,
+    snapshotsEnabled,
+    snapshots,
+    removeSnapshot,
+    transcriptionStatus,
+    handleStop,
+  } = useRecordingSession();
+  const { isCompact } = useCompactMode();
+  const liveAssistWindow = useLiveAssistWindow();
+  const canPopIn = liveAssistWindow.open && !isCompact;
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [transcriptOpen, setTranscriptOpen] = usePersistedToggle("recordingTranscriptOpen", false);
+  const [silent, setSilent] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const notesRef = useRef<HTMLTextAreaElement>(null);
+
+  const commitTitle = useCallback(() => {
+    setIsEditingTitle(false);
+    saveDetails();
+  }, [saveDetails]);
+
+  // Follow new lines while the reader is at the bottom; scrolling up to
+  // re-read pauses it and offers a way back.
+  const { following, sentinelRef, jumpToBottom } = useStickToBottom(scrollRef, segments);
+
   if (error && !isRecording) {
     return (
       <div className="flex flex-1 flex-col items-center justify-center gap-6 p-8">
@@ -471,7 +558,7 @@ export function RecordingView() {
           <div className="flex min-w-0 flex-1 basis-56 items-center gap-3">
             <span
               className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-xs font-medium tabular-nums",
+                "flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 font-mono text-xs font-medium tabular-nums",
                 isPaused ? "bg-muted text-muted-foreground" : "bg-destructive/10 text-destructive",
               )}
               title={isPaused ? "Paused" : "Recording"}
@@ -519,7 +606,7 @@ export function RecordingView() {
                 onClick={() => (canPopIn ? liveAssistWindow.popIn() : liveAssistWindow.popOut(currentMeeting.id))}
                 title={canPopIn ? "Put Live Assist back beside your notes" : "Open Live Assist in its own window"}
               >
-                <Sparkles />
+                <MessageSquareText />
                 {!isCompact && "Live Assist"}
               </Button>
             )}
@@ -562,7 +649,7 @@ export function RecordingView() {
               className="flex items-center gap-1 text-xs text-muted-foreground"
               title="Snapshots: when someone shares their screen, slides, designs and charts are snapped from the meeting window into your notes"
             >
-              <ScanLine className="size-3.5 text-primary" />
+              <ScanLine className="size-3.5" />
               Snapshots
             </span>
           )}

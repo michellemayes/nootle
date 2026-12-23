@@ -77,7 +77,7 @@ function grouped(actions: ChatActionOutcome[]) {
 }
 
 /** What the assistant changed, one line per change, failures included, then what waits to be sent. */
-function ChatActions({ actions, hasContent }: { actions: ChatActionOutcome[]; hasContent: boolean }) {
+export function ChatActions({ actions, hasContent }: { actions: ChatActionOutcome[]; hasContent: boolean }) {
   const waiting = actions.filter((a) => a.pending);
   const made = actions.filter((a) => !a.pending);
   return (

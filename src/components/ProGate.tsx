@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Sparkles, type LucideIcon } from "lucide-react";
+import { type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { SettingRow } from "@/components/SettingRow";
@@ -12,7 +12,7 @@ export function ProBadge({ className }: { className?: string }) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center rounded-full bg-primary/12 px-1.5 py-px text-[10px] font-semibold uppercase leading-tight tracking-wide text-primary",
+        "inline-flex shrink-0 items-center rounded-md bg-muted px-1.5 py-px text-[10px] font-semibold uppercase leading-tight tracking-wide text-muted-foreground",
         className,
       )}
     >
@@ -38,7 +38,6 @@ export function ProUpsell({
   const actions = (
     <div className="flex flex-wrap items-center gap-2">
       <Button size="sm" onClick={() => openUpgrade(feature)}>
-        <Sparkles />
         Upgrade
       </Button>
       {status && !status.signedIn && (
@@ -53,11 +52,11 @@ export function ProUpsell({
     return (
       <div
         className={cn(
-          "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-dashed border-primary/25 bg-primary/[0.03] px-3 py-2.5",
+          "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-muted/40 px-3 py-2.5",
           className,
         )}
       >
-        <Icon className="h-4 w-4 shrink-0 text-primary" />
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
         <p className="min-w-0 flex-1 basis-48 text-sm">
           <span className="font-medium">{name}</span> <ProBadge className="ml-1 align-[1px]" />
           <span className="block text-xs text-muted-foreground">{value}</span>
@@ -70,12 +69,12 @@ export function ProUpsell({
   return (
     <div
       className={cn(
-        "rounded-xl border bg-gradient-to-br from-primary/[0.08] via-card to-card p-5 shadow-sm",
+        "rounded-xl border bg-card p-5 shadow-xs",
         className,
       )}
     >
       <div className="flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
           <Icon className="h-4.5 w-4.5" />
         </span>
         <div className="min-w-0 flex-1 space-y-1">

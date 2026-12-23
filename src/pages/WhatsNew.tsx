@@ -57,7 +57,7 @@ function Entry({ entry, fresh }: { entry: WhatsNewEntry; fresh: boolean }) {
       <span
         className={
           fresh
-            ? "absolute -left-[29px] top-1 size-2.5 rounded-full bg-primary ring-4 ring-primary/15"
+            ? "absolute -left-[29px] top-1 size-2.5 rounded-full bg-primary"
             : "absolute -left-[28px] top-[5px] size-2 rounded-full bg-border"
         }
       />
