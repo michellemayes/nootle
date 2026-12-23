@@ -9,6 +9,7 @@ import {
   AudioLines,
   BarChart3,
   BookA,
+  Columns2,
   Copy,
   FileText,
   Headphones,
@@ -30,6 +31,7 @@ import {
   Zap,
 } from "lucide-react";
 import { AskDock } from "@/notes/AskDock";
+import { ResizeHandle } from "@/components/ResizeHandle";
 import { NotesDocActions } from "@/notes/BackRow";
 import { CreateTicketButton, InsightsPanel, QUICK_ACTIONS, pluralLines } from "@/pages/MeetingDetail";
 import { BackToMeeting, TranscriptView } from "@/notes/TranscriptView";
@@ -360,6 +362,32 @@ function StatusLine({ children }: { children: ReactNode }) {
 }
 
 /** A meeting as one calm document: your notes, then the summary. Everything else is behind "…". */
+const SPLIT_MIN_ROOM = 760;
+const TRANSCRIPT_MIN = 300;
+const DOCUMENT_MIN = 380;
+const TRANSCRIPT_WIDTH_KEY = "notes_transcript_width";
+
+function readTranscriptWidth(): number | null {
+  try {
+    const value = Number(localStorage.getItem(TRANSCRIPT_WIDTH_KEY));
+    return value > 0 ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function useElementWidth(el: HTMLElement | null) {
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!el) return;
+    setWidth(el.getBoundingClientRect().width);
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [el]);
+  return width;
+}
+
 export function NotesMeeting() {
   const { id } = useParams<{ id: string }>();
   const { meeting, loading: meetingLoading, refresh: refreshMeeting } = useMeeting(id!);
@@ -400,7 +428,21 @@ export function NotesMeeting() {
   const { pro, status: planStatus } = usePlan();
   const signature = emailSignature(planStatus);
   const { endpoint: transcriptionEndpoint } = useCustomEndpoint("transcription");
-  const { isCompact } = useCompactMode();
+  const { isCompact, isAutoCompact: narrowWindow } = useCompactMode();
+  const [splitRoot, setSplitRoot] = useState<HTMLDivElement | null>(null);
+  const roomWidth = useElementWidth(splitRoot);
+  const canSplit = !narrowWindow && roomWidth >= SPLIT_MIN_ROOM;
+  const [beside, setBeside] = useState(false);
+  const splitActive = beside && canSplit;
+  const [savedTranscriptWidth, setSavedTranscriptWidth] = useState<number | null>(readTranscriptWidth);
+  const transcriptMax = Math.max(TRANSCRIPT_MIN, roomWidth - DOCUMENT_MIN);
+  const transcriptWidth = Math.min(transcriptMax, Math.max(TRANSCRIPT_MIN, savedTranscriptWidth ?? Math.round(roomWidth * 0.45)));
+  const changeTranscriptWidth = useCallback((width: number) => {
+    setSavedTranscriptWidth(width);
+    try {
+      localStorage.setItem(TRANSCRIPT_WIDTH_KEY, String(Math.round(width)));
+    } catch {}
+  }, []);
 
   const [view, setView] = useState<View>("document");
   const [focusMs, setFocusMs] = useState<number | null>(null);
@@ -504,10 +546,17 @@ export function NotesMeeting() {
     [annotationsState.annotations],
   );
 
-  const openTranscript = useCallback((ms: number | null) => {
-    setFocusMs(ms);
-    setView("transcript");
-  }, []);
+  const openTranscript = useCallback(
+    (ms: number | null) => {
+      setFocusMs(ms);
+      setView(splitActive ? "document" : "transcript");
+    },
+    [splitActive],
+  );
+  const toggleBeside = useCallback(() => {
+    if (!beside) setView((v) => (v === "transcript" ? "document" : v));
+    setBeside(!beside);
+  }, [beside]);
   const jumpTo = useCallback(
     (ms: number) => {
       openTranscript(ms);
@@ -520,9 +569,9 @@ export function NotesMeeting() {
     [openAnnotations, jumpTo],
   );
   const openFind = useCallback(() => {
-    setView("transcript");
+    setView(splitActive ? "document" : "transcript");
     setFindRequest((n) => n + 1);
-  }, []);
+  }, [splitActive]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "f") return;
@@ -1043,7 +1092,7 @@ export function NotesMeeting() {
               setShareOpen(true);
             }}
           >
-            {view === "transcript" && (
+            {(view === "transcript" || splitActive) && (
               <>
                 <DropdownMenuItem
                   onClick={() => {
@@ -1226,10 +1275,18 @@ export function NotesMeeting() {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => openTranscript(null)}>
-              <FileText />
-              Transcript
-            </DropdownMenuItem>
+            {!splitActive && (
+              <DropdownMenuItem onClick={() => openTranscript(null)}>
+                <FileText />
+                Transcript
+              </DropdownMenuItem>
+            )}
+            {canSplit && (
+              <DropdownMenuItem onClick={toggleBeside}>
+                <Columns2 />
+                {splitActive ? "Hide transcript beside" : "Show transcript beside"}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => setView("insights")}>
               <Lightbulb />
               Insights
@@ -1287,6 +1344,25 @@ export function NotesMeeting() {
   );
 
   const back = () => setView("document");
+  const transcriptProps = {
+    meetingId: meeting.id,
+    segments,
+    translation,
+    onShowOriginal: () => showLanguage(null),
+    loading: transcriptLoading,
+    focusMs,
+    audio: audioElement,
+    onPlay: canPlay ? playFrom : undefined,
+    onBack: back,
+    renameSpeaker,
+    onSaveLine: saveLine,
+    annotations: annotationsState,
+    findRequest,
+    compact: compactTranscript,
+    notice: dictionaryNotice,
+    onDismissNotice: () => setDictionaryNotice(null),
+  };
+  const shownView = splitActive && view === "transcript" ? "document" : view;
 
   const player = playerShown && canPlay && view !== "listen" && (
     <MeetingPlayer
@@ -1301,28 +1377,9 @@ export function NotesMeeting() {
   );
 
   const secondary = (() => {
-    switch (view) {
+    switch (shownView) {
       case "transcript":
-        return (
-          <TranscriptView
-            meetingId={meeting.id}
-            segments={segments}
-            translation={translation}
-            onShowOriginal={() => showLanguage(null)}
-            loading={transcriptLoading}
-            focusMs={focusMs}
-            audio={audioElement}
-            onPlay={canPlay ? playFrom : undefined}
-            onBack={back}
-            renameSpeaker={renameSpeaker}
-            onSaveLine={saveLine}
-            annotations={annotationsState}
-            findRequest={findRequest}
-            compact={compactTranscript}
-            notice={dictionaryNotice}
-            onDismissNotice={() => setDictionaryNotice(null)}
-          />
-        );
+        return <TranscriptView {...transcriptProps} onToggleBeside={canSplit ? toggleBeside : undefined} />;
       case "insights":
         return (
           <PanelView onBack={back}>
@@ -1396,7 +1453,10 @@ export function NotesMeeting() {
   return (
     <>
       {menu}
-      {view === "document" ? (
+      <div ref={setSplitRoot} className="flex min-h-0 min-w-0 flex-1">
+      {shownView === "document" ? (
+        <>
+        <div className="@container/main flex min-h-0 min-w-0 flex-1 flex-col">
         <AskDock meetingId={meeting.id}>
           <article className={cn(PAGE, "pt-2 pb-12 text-[15px] leading-[1.6] text-foreground")}>
             <p className={cn("mb-7 text-center text-[13px]", FAINT)}>{whenLine(meeting.start_time)}</p>
@@ -1487,12 +1547,32 @@ export function NotesMeeting() {
           </article>
           {player && <div className="sticky bottom-0 bg-background px-4 pt-1 sm:px-12">{player}</div>}
         </AskDock>
+        </div>
+        {splitActive && (
+          <section
+            aria-label="Transcript"
+            className="@container/main relative flex min-h-0 shrink-0 flex-col border-l border-border/70"
+            style={{ width: transcriptWidth }}
+          >
+            <ResizeHandle
+              width={transcriptWidth}
+              onWidthChange={changeTranscriptWidth}
+              min={TRANSCRIPT_MIN}
+              max={transcriptMax}
+              side="left"
+              label="Resize transcript"
+            />
+            <TranscriptView {...transcriptProps} beside onToggleBeside={toggleBeside} />
+          </section>
+        )}
+        </>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           {secondary}
           {player && <div className="shrink-0 px-4 pt-2 pb-3 sm:px-12">{player}</div>}
         </div>
       )}
+      </div>
       {audioSrc && <audio ref={audioRef} src={audioSrc} preload="metadata" />}
       <SlideDialog slide={viewingSlide} onClose={() => setViewingSlide(null)} onSeek={canPlay ? jumpTo : undefined} />
       <ConfirmDialog

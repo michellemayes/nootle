@@ -62,6 +62,8 @@ export function TranscriptView({
   compact,
   notice,
   onDismissNotice,
+  beside = false,
+  onToggleBeside,
 }: {
   meetingId: string;
   segments: TranscriptSegment[];
@@ -79,6 +81,8 @@ export function TranscriptView({
   compact: boolean;
   notice: string | null;
   onDismissNotice: () => void;
+  beside?: boolean;
+  onToggleBeside?: () => void;
 }) {
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   useFollowPlayback(audio, segments, viewport);
@@ -154,12 +158,26 @@ export function TranscriptView({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-3 @lg/main:px-4">
-        <BackToMeeting onBack={onBack} />
-      </div>
+      {!beside && (
+        <div className="shrink-0 px-3 @lg/main:px-4">
+          <BackToMeeting onBack={onBack} />
+        </div>
+      )}
       <div ref={setViewport} className="min-h-0 flex-1 overflow-auto">
-        <div className={cn(PAGE, "pb-12 text-[15px] leading-[1.6]")}>
-          <h2 className="mb-5 text-[22px] font-semibold tracking-[-0.01em]">Transcript</h2>
+        <div className={cn(PAGE, "pb-12 text-[15px] leading-[1.6]", beside && "pt-2")}>
+          <div className="mb-5 flex items-baseline gap-3">
+            <h2 className="text-[22px] font-semibold tracking-[-0.01em]">Transcript</h2>
+            {onToggleBeside && (
+              <button
+                type="button"
+                className={cn(QUIET, "ml-auto")}
+                onClick={onToggleBeside}
+                title={beside ? "Hide the transcript" : "Show the transcript beside the meeting"}
+              >
+                {beside ? "Close" : "Show beside"}
+              </button>
+            )}
+          </div>
 
           {findOpen && (
             <div className="mb-5 flex items-center gap-3">

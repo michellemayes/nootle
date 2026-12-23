@@ -52,6 +52,7 @@ const HelpPage = lazy(pageLoaders.help);
 const WhatsNewPage = lazy(pageLoaders.whatsNew);
 const NotesMeeting = lazy(pageLoaders.notesMeeting);
 const NotesRecording = lazy(pageLoaders.notesRecording);
+const NotesGrid = lazy(() => import("@/notes/NotesGrid").then((m) => ({ default: m.NotesGrid })));
 const HomeBrief = lazy(() => import("@/notes/HomeBrief").then((m) => ({ default: m.HomeBrief })));
 const Onboarding = lazy(() =>
   import("@/components/Onboarding").then((m) => ({ default: m.Onboarding })),
@@ -176,6 +177,7 @@ function App() {
             <Route path="/recording" element={notes ? <NotesRecording /> : <RecordingView />} />
             <Route path="/meeting/:id" element={notes ? <KeyedNotesMeeting /> : <KeyedMeetingDetail />} />
             <Route path="/today" element={notes ? <NotesHome /> : <Navigate to="/" replace />} />
+            <Route path="/grid" element={notes ? <NotesGrid /> : <Navigate to="/" replace />} />
             <Route path="/upcoming/:id" element={notes ? <HomeBrief /> : <Navigate to="/" replace />} />
             <Route path="/templates" element={<TemplatesPage />} />
             <Route path="/settings" element={<SettingsPage />} />

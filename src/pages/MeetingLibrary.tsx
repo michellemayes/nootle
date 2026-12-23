@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { SearchField } from "@/components/SearchField";
 import { Badge } from "@/components/ui/badge";
 import { statusLabel, statusVariant, labelTextColor, isTypingTarget } from "@/lib/utils";
-import { formatMinutes, groupByDay, dayParts, relativeWhen, sameDay, timeOfDay } from "@/lib/momentum";
+import { groupByDay, dayParts, sameDay, timeOfDay } from "@/lib/momentum";
 import { HomeHeader } from "@/components/HomeHeader";
 import { DailyDigest } from "@/components/DailyDigest";
 import { invoke } from "@tauri-apps/api/core";
@@ -13,7 +13,7 @@ import { useCompactMode } from "@/contexts/CompactModeContext";
 import { PageHeader } from "@/components/PageHeader";
 import { EmptyState } from "@/components/EmptyState";
 import { LoadingState, LOADING_COPY } from "@/components/LoadingState";
-import { Card, CardContent } from "@/components/ui/card";
+import { MeetingGridCard, formatMeetingDuration, meetingLinkProps } from "@/components/MeetingGridCard";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -54,11 +54,6 @@ import {
   X,
 } from "lucide-react";
 import { SectionHeading } from "@/components/SectionHeading";
-
-function formatDuration(start: string, end: string | null): string {
-  if (!end) return "In progress";
-  return formatMinutes(Math.floor((new Date(end).getTime() - new Date(start).getTime()) / 60000));
-}
 
 /** "Done" is the normal end state, so only call out meetings that aren't. */
 const showStatus = (status: string) => status !== "summarized";
@@ -182,22 +177,7 @@ export function MeetingLibrary() {
     [refresh],
   );
 
-  /** Cards and rows act as links: focusable, and Enter opens them like a click. */
-  const linkProps = (meeting: Meeting) => {
-    const open = () => navigate(`/meeting/${meeting.id}`);
-    return {
-      role: "link",
-      tabIndex: 0,
-      "aria-label": meeting.title,
-      onClick: open,
-      onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
-        if (e.key === "Enter" && e.target === e.currentTarget) {
-          e.preventDefault();
-          open();
-        }
-      },
-    };
-  };
+  const linkProps = (meeting: Meeting) => meetingLinkProps(meeting, () => navigate(`/meeting/${meeting.id}`));
 
   // Transcribe a recording made elsewhere, or bring in a transcript exported
   // from another meeting tool. The meeting opens right away and fills in as
@@ -436,48 +416,21 @@ export function MeetingLibrary() {
       {viewMode === "grid" ? (
         <div className={`grid gap-4 ${isCompact ? "grid-cols-1" : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"}`}>
           {group.meetings.map((meeting) => (
-            <ContextMenu key={meeting.id}>
-              <ContextMenuTrigger asChild>
-                <div>
-                  <Card
-                    {...linkProps(meeting)}
-                    className="group h-full cursor-pointer transition-colors hover:bg-accent/30 outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  >
-                    <CardContent className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <h3 className="font-medium leading-snug line-clamp-2">
-                          {meeting.title}
-                        </h3>
-                        <div className="flex items-center gap-1 shrink-0">
-                          {showStatus(meeting.status) && (
-                            <Badge variant={statusVariant(meeting.status)}>
-                              {statusLabel(meeting.status)}
-                            </Badge>
-                          )}
-                          {actionsMenu(meeting)}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3 text-xs text-muted-foreground">
-                        <span>{relativeWhen(meeting.start_time)}</span>
-                        <span>·</span>
-                        <span>
-                          {formatDuration(
-                            meeting.start_time,
-                            meeting.end_time,
-                          )}
-                        </span>
-                      </div>
-                      <div onClick={(e) => e.stopPropagation()}>
-                        {labelEditor(meeting)}
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-              </ContextMenuTrigger>
-              <ContextMenuContent>
-                {renderMenuItems(meeting, contextPrimitives)}
-              </ContextMenuContent>
-            </ContextMenu>
+            <MeetingGridCard
+              key={meeting.id}
+              meeting={meeting}
+              onOpen={() => navigate(`/meeting/${meeting.id}`)}
+              status={
+                showStatus(meeting.status) && (
+                  <Badge variant={statusVariant(meeting.status)}>
+                    {statusLabel(meeting.status)}
+                  </Badge>
+                )
+              }
+              actions={actionsMenu(meeting)}
+              labels={labelEditor(meeting)}
+              menu={renderMenuItems(meeting, contextPrimitives)}
+            />
           ))}
         </div>
       ) : (
@@ -504,7 +457,7 @@ export function MeetingLibrary() {
                     {timeOfDay(meeting.start_time)}
                   </span>
                   <span className="text-xs text-muted-foreground whitespace-nowrap w-12 text-right">
-                    {formatDuration(meeting.start_time, meeting.end_time)}
+                    {formatMeetingDuration(meeting.start_time, meeting.end_time)}
                   </span>
                   {showStatus(meeting.status) && (
                     <Badge variant={statusVariant(meeting.status)} className="shrink-0">

@@ -5,11 +5,18 @@ import { useCompactMode } from "@/contexts/CompactModeContext";
 import { NotesListPane, SIDEBAR_TOGGLE_CLASS } from "@/notes/NotesListPane";
 import { cn } from "@/lib/utils";
 import { BackRow, NotesDocActionsSlot } from "@/notes/BackRow";
+import { NotesListProvider } from "@/notes/NotesListContext";
 
 export const FOCUS_ASK_EVENT = "nootle:focus-ask";
 
 function hasAskDock(pathname: string, narrow: boolean) {
-  return pathname.startsWith("/meeting/") || pathname === "/recording" || pathname === "/today" || (pathname === "/" && !narrow);
+  return (
+    pathname.startsWith("/meeting/") ||
+    pathname === "/recording" ||
+    pathname === "/today" ||
+    pathname === "/grid" ||
+    (pathname === "/" && !narrow)
+  );
 }
 
 /**
@@ -97,6 +104,7 @@ export function NotesLayout({ overlays }: { overlays: ReactNode }) {
   const showDoc = !narrow || pathname !== "/";
 
   return (
+    <NotesListProvider>
     <div className="flex h-full bg-background text-[15px] text-foreground">
       {showList && (
         <NotesListPane
@@ -125,5 +133,6 @@ export function NotesLayout({ overlays }: { overlays: ReactNode }) {
       )}
       {overlays}
     </div>
+    </NotesListProvider>
   );
 }

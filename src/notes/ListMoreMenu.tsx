@@ -147,6 +147,8 @@ export function ListMoreMenu({
   onClearLabels,
   showArchived,
   onToggleArchived,
+  viewingGrid,
+  onToggleGrid,
   onImport,
   importing,
   canConnectCalendar,
@@ -158,6 +160,8 @@ export function ListMoreMenu({
   onClearLabels: () => void;
   showArchived: boolean;
   onToggleArchived: () => void;
+  viewingGrid: boolean;
+  onToggleGrid: () => void;
   onImport: () => void;
   importing: boolean;
   canConnectCalendar: boolean;
@@ -200,6 +204,7 @@ export function ListMoreMenu({
           );
         })}
         <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onToggleGrid}>{viewingGrid ? "View as list" : "View as grid"}</DropdownMenuItem>
         <LabelFilterMenu labels={labels} active={activeLabels} onToggle={onToggleLabel} onClear={onClearLabels} />
         <DropdownMenuItem onSelect={onToggleArchived}>{showArchived ? "Hide archived" : "Show archived"}</DropdownMenuItem>
         {canConnectCalendar && <DropdownMenuItem onSelect={onConnectCalendar}>Connect calendar…</DropdownMenuItem>}

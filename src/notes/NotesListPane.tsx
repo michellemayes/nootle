@@ -1,53 +1,28 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ChevronLeft, PanelLeft, X } from "lucide-react";
 import { SearchField } from "@/components/SearchField";
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { useMeetings } from "@/hooks/useMeetings";
 import { useCompactMode } from "@/contexts/CompactModeContext";
-import { useLabels } from "@/hooks/useLabels";
-import { usePinnedMeetings } from "@/hooks/usePinnedMeetings";
 import { formatMinutes } from "@/lib/momentum";
 import { RecordingStatus, useRecordingInProgress } from "@/notes/RecordingStatus";
 import { ListUpcoming, connectCalendar, useUpcomingEvents } from "@/notes/ListUpcoming";
 import { ListMoreMenu } from "@/notes/ListMoreMenu";
+import { useNotesList } from "@/notes/NotesListContext";
+import { closeMeetingGrid, openMeetingGrid } from "@/notes/meetingView";
 import {
   MeetingMenuItems,
   RowActionsButton,
   contextPrimitives,
-  useMeetingActions,
   type MeetingActions,
 } from "@/notes/ListMeetingActions";
 import { cn, formatClockTime, isTypingTarget, statusLabel } from "@/lib/utils";
 import type { Meeting } from "@/types";
 
-type Group = { label: string; meetings: Meeting[] };
-
 export const SIDEBAR_TOGGLE_CLASS =
   "grid h-7 w-8 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-black/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/5";
-
-function dayKey(d: Date) {
-  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-}
-
-function groupByDay(meetings: Meeting[]): Group[] {
-  const now = new Date();
-  const today = dayKey(now);
-  const yesterday = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
-  const groups: Group[] = [
-    { label: "Today", meetings: [] },
-    { label: "Yesterday", meetings: [] },
-    { label: "Earlier", meetings: [] },
-  ];
-  const sorted = [...meetings].sort((a, b) => b.start_time.localeCompare(a.start_time));
-  for (const m of sorted) {
-    const key = dayKey(new Date(m.start_time));
-    groups[key === today ? 0 : key === yesterday ? 1 : 2].meetings.push(m);
-  }
-  return groups.filter((g) => g.meetings.length > 0);
-}
 
 function shortDate(iso: string) {
   const d = new Date(iso);
@@ -150,17 +125,25 @@ function QuietLine({ children, onClear, clearLabel }: { children: React.ReactNod
 
 /** The left pane in the Notes layout: search, record, what's coming up, and every meeting by day. */
 export function NotesListPane({ className, onHide }: { className?: string; onHide?: () => void }) {
-  const [query, setQuery] = useState("");
-  const search = useDeferredValue(query.trim());
-  const [showArchived, setShowArchived] = useState(false);
-  const [activeLabelIds, setActiveLabelIds] = useState<Set<string>>(new Set());
+  const {
+    query,
+    setQuery,
+    showArchived,
+    setShowArchived,
+    activeLabelIds,
+    activeLabels,
+    toggleLabel,
+    clearLabels,
+    filtering,
+    meetings,
+    loading,
+    labels,
+    actions,
+    groups,
+  } = useNotesList();
   const [importing, setImporting] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const { meetings, loading, refresh } = useMeetings(search || undefined, showArchived);
-  const labels = useLabels();
-  const { pinnedIds, togglePin } = usePinnedMeetings();
-  const { actions, dialogs } = useMeetingActions({ pinnedIds, togglePin, refresh, labels });
   const isRecording = useRecordingInProgress();
   const upcoming = useUpcomingEvents();
   const navigate = useNavigate();
@@ -175,39 +158,6 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const activeLabels = useMemo(
-    () => labels.labels.filter((l) => activeLabelIds.has(l.id)),
-    [labels.labels, activeLabelIds],
-  );
-
-  const visible = useMemo(() => {
-    let list = showArchived ? meetings.filter((m) => m.status === "archived") : meetings;
-    if (activeLabels.length > 0) {
-      list = list.filter((m) => {
-        const ids = new Set((labels.meetingLabelsMap[m.id] ?? []).map((l) => l.id));
-        return activeLabels.every((l) => ids.has(l.id));
-      });
-    }
-    return list;
-  }, [meetings, showArchived, activeLabels, labels.meetingLabelsMap]);
-
-  const groups = useMemo(() => {
-    const byId = new Map(visible.map((m) => [m.id, m]));
-    const pinned = pinnedIds.flatMap((id) => byId.get(id) ?? []);
-    const pinnedSet = new Set(pinned.map((m) => m.id));
-    const dated = groupByDay(visible.filter((m) => !pinnedSet.has(m.id)));
-    return pinned.length > 0 ? [{ label: "Pinned", meetings: pinned }, ...dated] : dated;
-  }, [visible, pinnedIds]);
-
-  const toggleLabel = useCallback((id: string) => {
-    setActiveLabelIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
   }, []);
 
   const handleImport = useCallback(async () => {
@@ -239,7 +189,10 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
     ? decodeURIComponent(pathname.slice("/upcoming/".length))
     : undefined;
 
-  const filtering = !!search || activeLabels.length > 0;
+  const toggleGrid = useCallback(
+    () => (pathname === "/grid" ? closeMeetingGrid(navigate) : openMeetingGrid(navigate)),
+    [navigate, pathname],
+  );
   const showUpcoming = !filtering && !showArchived;
 
   return (
@@ -254,7 +207,9 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
           labels={labels.labels}
           activeLabels={activeLabelIds}
           onToggleLabel={toggleLabel}
-          onClearLabels={() => setActiveLabelIds(new Set())}
+          onClearLabels={clearLabels}
+          viewingGrid={pathname === "/grid"}
+          onToggleGrid={toggleGrid}
           showArchived={showArchived}
           onToggleArchived={() => setShowArchived((v) => !v)}
           onImport={handleImport}
@@ -310,7 +265,7 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
           </button>
         )}
         {activeLabels.length > 0 && (
-          <QuietLine onClear={() => setActiveLabelIds(new Set())} clearLabel="Clear label filter">
+          <QuietLine onClear={clearLabels} clearLabel="Clear label filter">
             Labelled {activeLabels.map((l) => l.name).join(", ")}
           </QuietLine>
         )}
@@ -361,7 +316,6 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
           </div>
         )}
       </nav>
-      {dialogs}
     </aside>
   );
 }

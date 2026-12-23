@@ -427,6 +427,23 @@ const NOTES_PAGES = [
   { name: "notes-settings", route: "/settings", ready: "text=Layout" },
   { name: "notes-help", route: "/help", ready: "h1" },
   { name: "notes-whats-new", route: "/whats-new", ready: "h1" },
+  { name: "notes-grid", route: "/grid", ready: "main >> text=Design Review — Onboarding Flow" },
+  {
+    name: "notes-transcript-split",
+    route: "/meeting/m1",
+    ready: NOTES_MEETING_READY,
+    async prepare(page) {
+      await page.getByRole("button", { name: "Meeting options" }).click();
+      const beside = page.getByRole("menuitem", { name: "Show transcript beside" });
+      if (await beside.count()) {
+        await beside.click();
+        await page.getByRole("separator", { name: "Resize transcript" }).waitFor();
+      } else {
+        await page.getByRole("menuitem", { name: "Transcript", exact: true }).click();
+        await page.getByRole("button", { name: "Back to meeting" }).waitFor();
+      }
+    },
+  },
   // Last: hiding the list is remembered for the rest of the run.
   {
     name: "notes-list-hidden",
