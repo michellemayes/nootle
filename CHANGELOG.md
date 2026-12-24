@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.84.0] - 2026-12-23
+
+### Features
+
+- Calm two-pane Notes layout, switchable with Classic (#359) ([cae6ba0](https://github.com/michellemayes/nootle/commit/cae6ba0a3b75c2a6b59d9c2a7fd1aaa87cb8f5e9))
+
 ## [0.83.1] - 2026-12-23
 
 ### Bug Fixes
