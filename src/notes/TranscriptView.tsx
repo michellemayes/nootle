@@ -1,7 +1,7 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft } from "lucide-react";
-import { SegmentText } from "@/pages/MeetingDetail";
+import { SegmentText, speakerColors } from "@/pages/MeetingDetail";
 import { SpeakerName } from "@/components/SpeakerName";
 import { annotationsBySegment, HighlightLineButton, highlightsByStart } from "@/components/Annotations";
 import { segmentIndexAt, useFollowPlayback } from "@/components/AudioPlayerControls";
@@ -137,7 +137,7 @@ export function TranscriptView({
   };
 
   const speakers = useMemo(() => [...new Set(segments.map((s) => s.speaker_label))], [segments]);
-  const monochrome = useMemo(() => new Map(speakers.map((s) => [s, "text-foreground"])), [speakers]);
+  const colors = useMemo(() => new Map(speakers.map((s, i) => [s, speakerColors[i % speakerColors.length]])), [speakers]);
   const suggestions = useSpeakerSuggestions(meetingId, speakers);
   const likelyNames = useMemo(
     () => new Map(suggestions.map((s) => [s.label, s.candidates.map((c) => c.name)])),
@@ -165,7 +165,7 @@ export function TranscriptView({
       )}
       <div ref={setViewport} className="min-h-0 flex-1 overflow-auto">
         <div className={cn(PAGE, "pb-12 text-[15px] leading-[1.6]", beside && "pt-2")}>
-          <div className="mb-5 flex items-baseline gap-3">
+          {!beside && <div className="mb-5 flex items-baseline gap-3">
             <h2 className="text-[22px] font-semibold tracking-[-0.01em]">Transcript</h2>
             {onToggleBeside && (
               <button
@@ -177,7 +177,7 @@ export function TranscriptView({
                 {beside ? "Close" : "Show beside"}
               </button>
             )}
-          </div>
+          </div>}
 
           {findOpen && (
             <div className="mb-5 flex items-center gap-3">
@@ -239,7 +239,7 @@ export function TranscriptView({
             </p>
           )}
 
-          <TranscriptSpeakers suggestions={suggestions} colors={monochrome} onRename={renameSpeaker} onPlay={onPlay} />
+          <TranscriptSpeakers suggestions={suggestions} colors={colors} onRename={renameSpeaker} onPlay={onPlay} />
           <TranscriptHighlights highlights={openHighlights} onSeek={seek} onRemove={annotations.remove} />
           <TranscriptAgentNotes
             annotations={annotations.agentNotes}
@@ -301,7 +301,7 @@ export function TranscriptView({
                           label={seg.speaker_label}
                           onRename={renameSpeaker}
                           suggestions={likelyNames.get(seg.speaker_label)}
-                          className="mr-1.5 text-foreground"
+                          className={cn("mr-1.5", colors.get(seg.speaker_label) ?? "text-foreground")}
                         />
                       }
                       query={query}

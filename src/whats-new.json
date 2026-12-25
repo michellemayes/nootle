@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "notes-inspector",
+      "date": "2026-12-25",
+      "title": "Everything in sight, with an inspector beside each meeting",
+      "body": "Sections sit in the list, and each meeting opens with its transcript, insights, stats and workflow runs in a panel on the right. Your accent color is back too.",
+      "to": "/today",
+      "prs": []
+    },
+    {
       "id": "notes-layout",
       "date": "2026-12-23",
       "title": "A calmer, two-pane Nootle",

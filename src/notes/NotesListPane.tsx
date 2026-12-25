@@ -4,13 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { open } from "@tauri-apps/plugin-dialog";
 import { ChevronLeft, PanelLeft, X } from "lucide-react";
 import { SearchField } from "@/components/SearchField";
-import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { useCompactMode } from "@/contexts/CompactModeContext";
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { formatMinutes } from "@/lib/momentum";
 import { RecordingStatus, useRecordingInProgress } from "@/notes/RecordingStatus";
 import { ListUpcoming, connectCalendar, useUpcomingEvents } from "@/notes/ListUpcoming";
 import { ListMoreMenu } from "@/notes/ListMoreMenu";
 import { useNotesList } from "@/notes/NotesListContext";
+import { NavFooter, NavList } from "@/notes/NotesNav";
 import { closeMeetingGrid, openMeetingGrid } from "@/notes/meetingView";
 import {
   MeetingMenuItems,
@@ -193,7 +194,7 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
     () => (pathname === "/grid" ? closeMeetingGrid(navigate) : openMeetingGrid(navigate)),
     [navigate, pathname],
   );
-  const showUpcoming = !filtering && !showArchived;
+  const showUpcoming = !filtering && !showArchived && (narrow || (pathname !== "/" && pathname !== "/today"));
 
   return (
     <aside className={cn("flex min-h-0 min-w-0 flex-col bg-[var(--notes-list)]", className)}>
@@ -247,7 +248,8 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
         )}
       </div>
 
-      <nav aria-label="Meetings" className="min-h-0 flex-1 overflow-y-auto px-2 pb-6 [&>section:first-of-type>h2]:mt-1.5">
+      <nav aria-label="Meetings" className="min-h-0 flex-1 overflow-y-auto px-2 pb-6">
+        {!filtering && <NavList />}
         {importError && (
           <QuietLine onClear={() => setImportError(null)} clearLabel="Dismiss">
             <span className="text-destructive">Couldn't import: {importError}</span>
@@ -268,14 +270,6 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
           <QuietLine onClear={clearLabels} clearLabel="Clear label filter">
             Labelled {activeLabels.map((l) => l.name).join(", ")}
           </QuietLine>
-        )}
-        {narrow && showUpcoming && (
-          <Link
-            to="/today"
-            className="mb-1 flex items-baseline gap-3 rounded-lg px-3 py-[7px] text-[15px] text-muted-foreground hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none dark:hover:bg-white/[0.04]"
-          >
-            {new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}
-          </Link>
         )}
         {showUpcoming && <ListUpcoming selectedId={selectedEventId} />}
         {groups.map((group) => (
@@ -316,6 +310,7 @@ export function NotesListPane({ className, onHide }: { className?: string; onHid
           </div>
         )}
       </nav>
+      <NavFooter />
     </aside>
   );
 }

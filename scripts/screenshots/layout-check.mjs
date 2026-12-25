@@ -357,7 +357,9 @@ const NOTES_PAGES = [
     route: "/",
     ready: "text=Design Review — Onboarding Flow",
     async prepare(page) {
-      await page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" }).click({ button: "right" });
+      const row = page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" });
+      await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await row.click({ button: "right" });
       await page.getByRole("menuitem", { name: "Pin to top" }).waitFor();
     },
   },
@@ -366,7 +368,9 @@ const NOTES_PAGES = [
     route: "/",
     ready: "text=Design Review — Onboarding Flow",
     async prepare(page) {
-      await page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" }).click({ button: "right" });
+      const row = page.locator("nav[aria-label='Meetings'] a", { hasText: "Sprint Planning" });
+      await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+      await row.click({ button: "right" });
       await page.getByRole("menuitem", { name: "Labels…" }).click();
       await page.getByRole("dialog").waitFor();
     },
@@ -429,19 +433,27 @@ const NOTES_PAGES = [
   { name: "notes-whats-new", route: "/whats-new", ready: "h1" },
   { name: "notes-grid", route: "/grid", ready: "main >> text=Design Review — Onboarding Flow" },
   {
-    name: "notes-transcript-split",
+    name: "notes-inspector-insights",
     route: "/meeting/m1",
     ready: NOTES_MEETING_READY,
     async prepare(page) {
-      await page.getByRole("button", { name: "Meeting options" }).click();
-      const beside = page.getByRole("menuitem", { name: "Show transcript beside" });
-      if (await beside.count()) {
-        await beside.click();
-        await page.getByRole("separator", { name: "Resize transcript" }).waitFor();
+      const tab = page.getByRole("tab", { name: "Insights" });
+      if (await tab.count()) {
+        await tab.click();
       } else {
-        await page.getByRole("menuitem", { name: "Transcript", exact: true }).click();
-        await page.getByRole("button", { name: "Back to meeting" }).waitFor();
+        await page.getByRole("button", { name: "Meeting view" }).click();
+        await page.getByRole("menuitem", { name: "Insights" }).click();
       }
+      await page.waitForTimeout(400);
+    },
+  },
+  {
+    name: "notes-inspector-hidden",
+    route: "/meeting/m1",
+    ready: NOTES_MEETING_READY,
+    async prepare(page) {
+      const hide = page.getByRole("button", { name: "Hide inspector" });
+      if (await hide.count()) await hide.click();
     },
   },
   // Last: hiding the list is remembered for the rest of the run.

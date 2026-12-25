@@ -22,8 +22,6 @@ import { navItems } from "@/lib/navigation";
 import { cn, plural } from "@/lib/utils";
 import type { Label } from "@/types";
 
-const PAGES = ["/insights", "/people", "/chat", "/knowledge", "/templates"];
-
 function Hint({ children }: { children: React.ReactNode }) {
   return <span className="ml-auto pl-6 text-xs tracking-wide text-muted-foreground tabular-nums">{children}</span>;
 }
@@ -194,15 +192,6 @@ export function ListMoreMenu({
         <DropdownMenuItem onSelect={onImport} disabled={importing}>
           {importing ? "Importing…" : "Import a recording…"}
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        {PAGES.map((to) => {
-          const item = navItems.find((n) => n.to === to)!;
-          return (
-            <DropdownMenuItem key={to} onSelect={() => navigate(to)}>
-              {item.label} <Hint>{shortcutFor(to)}</Hint>
-            </DropdownMenuItem>
-          );
-        })}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onToggleGrid}>{viewingGrid ? "View as list" : "View as grid"}</DropdownMenuItem>
         <LabelFilterMenu labels={labels} active={activeLabels} onToggle={onToggleLabel} onClear={onClearLabels} />

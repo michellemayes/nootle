@@ -9,7 +9,7 @@ import {
   AudioLines,
   BarChart3,
   BookA,
-  Columns2,
+  PanelRight,
   Copy,
   FileText,
   Headphones,
@@ -33,9 +33,10 @@ import {
 import { AskDock } from "@/notes/AskDock";
 import { ResizeHandle } from "@/components/ResizeHandle";
 import { NotesDocActions } from "@/notes/BackRow";
-import { CreateTicketButton, InsightsPanel, QUICK_ACTIONS, pluralLines } from "@/pages/MeetingDetail";
+import { CreateTicketButton, InsightsPanel, QUICK_ACTIONS, pluralLines, speakerColors } from "@/pages/MeetingDetail";
 import { BackToMeeting, TranscriptView } from "@/notes/TranscriptView";
 import { MeetingPlayer } from "@/notes/MeetingPlayer";
+import { InspectorTabs, InspectorToggle, ShareButton, ViewPicker, type ViewTab } from "@/notes/MeetingViewTabs";
 import { MeetingLabels } from "@/notes/MeetingLabels";
 import { MeetingSlideRecap, MeetingSlideStrip } from "@/notes/MeetingSlides";
 import { MeetingSnapshots } from "@/notes/MeetingSnapshots";
@@ -366,6 +367,27 @@ const SPLIT_MIN_ROOM = 760;
 const TRANSCRIPT_MIN = 300;
 const DOCUMENT_MIN = 380;
 const TRANSCRIPT_WIDTH_KEY = "notes_transcript_width";
+const INSPECTOR_OPEN_KEY = "notes_inspector_open";
+const INSPECTOR_TAB_KEY = "notes_inspector_tab";
+const INSPECTOR_TABS = ["transcript", "insights", "analytics", "workflows"] as const;
+type InspectorTab = (typeof INSPECTOR_TABS)[number];
+
+function readInspectorOpen() {
+  try {
+    return localStorage.getItem(INSPECTOR_OPEN_KEY) !== "false";
+  } catch {
+    return true;
+  }
+}
+
+function readInspectorTab(): InspectorTab {
+  try {
+    const saved = localStorage.getItem(INSPECTOR_TAB_KEY);
+    return (INSPECTOR_TABS as readonly string[]).includes(saved ?? "") ? (saved as InspectorTab) : "transcript";
+  } catch {
+    return "transcript";
+  }
+}
 
 function readTranscriptWidth(): number | null {
   try {
@@ -432,11 +454,18 @@ export function NotesMeeting() {
   const [splitRoot, setSplitRoot] = useState<HTMLDivElement | null>(null);
   const roomWidth = useElementWidth(splitRoot);
   const canSplit = !narrowWindow && roomWidth >= SPLIT_MIN_ROOM;
-  const [beside, setBeside] = useState(false);
+  const [beside, setBeside] = useState(readInspectorOpen);
+  const [inspectorTab, setInspectorTabState] = useState<InspectorTab>(readInspectorTab);
+  const setInspectorTab = useCallback((tab: InspectorTab) => {
+    setInspectorTabState(tab);
+    try {
+      localStorage.setItem(INSPECTOR_TAB_KEY, tab);
+    } catch {}
+  }, []);
   const splitActive = beside && canSplit;
   const [savedTranscriptWidth, setSavedTranscriptWidth] = useState<number | null>(readTranscriptWidth);
   const transcriptMax = Math.max(TRANSCRIPT_MIN, roomWidth - DOCUMENT_MIN);
-  const transcriptWidth = Math.min(transcriptMax, Math.max(TRANSCRIPT_MIN, savedTranscriptWidth ?? Math.round(roomWidth * 0.45)));
+  const transcriptWidth = Math.min(transcriptMax, Math.max(TRANSCRIPT_MIN, savedTranscriptWidth ?? Math.round(roomWidth * 0.38)));
   const changeTranscriptWidth = useCallback((width: number) => {
     setSavedTranscriptWidth(width);
     try {
@@ -476,7 +505,7 @@ export function NotesMeeting() {
     runs,
     runWorkflow,
     refreshRuns,
-    onViewRuns: () => setView("workflows"),
+    onViewRuns: () => showView("workflows"),
   });
 
   useCloudTranscriptionFailures((meetingId, error) => {
@@ -549,14 +578,36 @@ export function NotesMeeting() {
   const openTranscript = useCallback(
     (ms: number | null) => {
       setFocusMs(ms);
+      if (splitActive) setInspectorTab("transcript");
       setView(splitActive ? "document" : "transcript");
     },
-    [splitActive],
+    [splitActive, setInspectorTab],
   );
   const toggleBeside = useCallback(() => {
-    if (!beside) setView((v) => (v === "transcript" ? "document" : v));
+    if (!beside) setView((v) => ((INSPECTOR_TABS as readonly string[]).includes(v) ? "document" : v));
+    try {
+      localStorage.setItem(INSPECTOR_OPEN_KEY, String(!beside));
+    } catch {}
     setBeside(!beside);
   }, [beside]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.metaKey || !e.altKey || e.ctrlKey || e.shiftKey || e.code !== "KeyI") return;
+      e.preventDefault();
+      toggleBeside();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [toggleBeside]);
+  const showView = useCallback(
+    (v: View) => {
+      if (splitActive && (INSPECTOR_TABS as readonly string[]).includes(v)) {
+        setInspectorTab(v as InspectorTab);
+        setView("document");
+      } else setView(v);
+    },
+    [splitActive, setInspectorTab],
+  );
   const jumpTo = useCallback(
     (ms: number) => {
       openTranscript(ms);
@@ -569,9 +620,10 @@ export function NotesMeeting() {
     [openAnnotations, jumpTo],
   );
   const openFind = useCallback(() => {
+    if (splitActive) setInspectorTab("transcript");
     setView(splitActive ? "document" : "transcript");
     setFindRequest((n) => n + 1);
-  }, [splitActive]);
+  }, [splitActive, setInspectorTab]);
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (!e.metaKey || e.shiftKey || e.altKey || e.ctrlKey || e.key.toLowerCase() !== "f") return;
@@ -1063,8 +1115,26 @@ export function NotesMeeting() {
     </div>
   );
 
+  const viewTabs: ViewTab[] = [
+    { id: "document", label: "Notes", icon: AlignLeft, active: view === "document", onSelect: () => setView("document") },
+    { id: "transcript", label: "Transcript", icon: FileText, active: view === "transcript", onSelect: () => setView("transcript") },
+    { id: "insights", label: "Insights", icon: Lightbulb, active: view === "insights", onSelect: () => setView("insights") },
+    { id: "analytics", label: "Stats", icon: BarChart3, active: view === "analytics", onSelect: () => setView("analytics") },
+    { id: "workflows", label: "Runs", icon: Zap, active: view === "workflows", onSelect: () => setView("workflows") },
+    { id: "listen", label: "Listen", icon: Headphones, active: view === "listen", onSelect: () => setView("listen") },
+    ...(slides.length > 0 ? [{ id: "slides", label: "Slides", icon: Presentation, active: view === "slides", onSelect: () => setView("slides") }] : []),
+    ...(snapshots.length > 0 ? [{ id: "snapshots", label: "Snapshots", icon: Images, active: view === "snapshots", onSelect: () => setView("snapshots") }] : []),
+  ];
+  const inspectorTabs: ViewTab[] = INSPECTOR_TABS.map((id) => {
+    const tab = viewTabs.find((t) => t.id === id)!;
+    return { ...tab, active: inspectorTab === id, onSelect: () => setInspectorTab(id) };
+  });
+
   const menu = (
     <NotesDocActions>
+      {!canSplit && <ViewPicker tabs={viewTabs} />}
+      <ShareButton onClick={() => setShareOpen(true)} />
+      {canSplit && <InspectorToggle open={splitActive} onToggle={toggleBeside} />}
       <div className="relative">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -1275,23 +1345,21 @@ export function NotesMeeting() {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            {!splitActive && (
-              <DropdownMenuItem onClick={() => openTranscript(null)}>
-                <FileText />
-                Transcript
-              </DropdownMenuItem>
-            )}
+            <DropdownMenuItem onClick={() => openTranscript(null)}>
+              <FileText />
+              Transcript
+            </DropdownMenuItem>
             {canSplit && (
               <DropdownMenuItem onClick={toggleBeside}>
-                <Columns2 />
-                {splitActive ? "Hide transcript beside" : "Show transcript beside"}
+                <PanelRight />
+                {splitActive ? "Hide inspector" : "Show inspector"}
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => setView("insights")}>
+            <DropdownMenuItem onClick={() => showView("insights")}>
               <Lightbulb />
               Insights
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setView("analytics")}>
+            <DropdownMenuItem onClick={() => showView("analytics")}>
               <BarChart3 />
               Analytics
             </DropdownMenuItem>
@@ -1311,7 +1379,7 @@ export function NotesMeeting() {
                 Snapshots
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => setView("workflows")}>
+            <DropdownMenuItem onClick={() => showView("workflows")}>
               <Zap />
               Workflow runs
             </DropdownMenuItem>
@@ -1364,7 +1432,7 @@ export function NotesMeeting() {
   };
   const shownView = splitActive && view === "transcript" ? "document" : view;
 
-  const player = playerShown && canPlay && view !== "listen" && (
+  const player = playerShown && canPlay && view !== "listen" && !(splitActive && inspectorTab === "transcript") && (
     <MeetingPlayer
       audio={audioElement}
       playing={isPlaying}
@@ -1438,7 +1506,7 @@ export function NotesMeeting() {
               )}
             </div>
             <ProGate feature="room" className="m-5">
-              <RoomRecap meetingId={meeting.id} speakerColors={new Map()} />
+              <RoomRecap meetingId={meeting.id} speakerColors={new Map([...new Set(segments.map((s) => s.speaker_label))].map((s, i) => [s, speakerColors[i % speakerColors.length]]))} />
             </ProGate>
           </PanelView>
         );
@@ -1489,7 +1557,7 @@ export function NotesMeeting() {
               <MeetingLabels
                 meetingId={meeting.id}
                 className={cn("mt-1 rounded-sm text-left text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50")}
-                emptyClassName="text-[var(--notes-faint)] opacity-0 group-hover/head:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+                emptyClassName="text-[var(--notes-faint)]"
               />
             </div>
 
@@ -1550,8 +1618,8 @@ export function NotesMeeting() {
         </div>
         {splitActive && (
           <section
-            aria-label="Transcript"
-            className="@container/main relative flex min-h-0 shrink-0 flex-col border-l border-border/70"
+            aria-label="Inspector"
+            className="@container/main relative flex min-h-0 shrink-0 flex-col border-l border-border/70 bg-[var(--notes-ask)]"
             style={{ width: transcriptWidth }}
           >
             <ResizeHandle
@@ -1560,9 +1628,43 @@ export function NotesMeeting() {
               min={TRANSCRIPT_MIN}
               max={transcriptMax}
               side="left"
-              label="Resize transcript"
+              label="Resize inspector"
             />
-            <TranscriptView {...transcriptProps} beside onToggleBeside={toggleBeside} />
+            <div className="shrink-0 px-4 pt-1 pb-3">
+              <InspectorTabs tabs={inspectorTabs} />
+            </div>
+            {inspectorTab === "transcript" && (
+              <>
+                {canPlay && (
+                  <div className="shrink-0 px-4 pb-2">
+                    <MeetingPlayer
+                      audio={audioElement}
+                      playing={isPlaying}
+                      onToggle={togglePlayback}
+                      showBar
+                      fallbackSeconds={fallbackSeconds}
+                      markers={markers}
+                    />
+                  </div>
+                )}
+                <TranscriptView {...transcriptProps} beside />
+              </>
+            )}
+            {inspectorTab === "insights" && (
+              <div className="min-h-0 flex-1 overflow-auto">
+                <InsightsPanel meetingId={meeting.id} onSeek={jumpTo} />
+              </div>
+            )}
+            {inspectorTab === "analytics" && (
+              <div className="min-h-0 flex-1 overflow-auto">
+                <AnalyticsPanel meetingId={meeting.id} />
+              </div>
+            )}
+            {inspectorTab === "workflows" && (
+              <div className="min-h-0 flex-1 overflow-auto">
+                <WorkflowsTab launcher={workflowLauncher} workflows={workflows} runs={runs} signature={signature} />
+              </div>
+            )}
           </section>
         )}
         </>
