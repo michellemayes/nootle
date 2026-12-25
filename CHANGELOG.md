@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.85.0] - 2026-12-25
+
+### Features
+
+- Put every section and meeting view in sight in the Notes layout (#361) ([851edc5](https://github.com/michellemayes/nootle/commit/851edc551ec38dbbc831080583baade30f38767b))
+
 ## [0.84.0] - 2026-12-23
 
 ### Features
