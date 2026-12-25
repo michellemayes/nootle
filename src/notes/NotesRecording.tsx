@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { MoreHorizontal } from "lucide-react";
+import { FileText, Highlighter, History, MessageSquareText, MoreHorizontal, Pause, Play } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -33,6 +33,7 @@ import { AskDock } from "@/notes/AskDock";
 import { NotesDocActions } from "@/notes/BackRow";
 import { StatusRow, publishLiveRecording } from "@/notes/RecordingStatus";
 import { RecordingQuickNotes, openQuickNote } from "@/notes/RecordingQuickNotes";
+import { DocButton } from "@/notes/MeetingViewTabs";
 import { useRecordingSilence } from "@/notes/RecordingLevel";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +81,7 @@ export function NotesRecording() {
   const { isAutoCompact: isCompact } = useCompactMode();
   const liveAssistWindow = useLiveAssistWindow();
   const [transcriptOpen, setTranscriptOpen] = usePersistedToggle("notesTranscriptOpen", false);
-  const [assistOpen, setAssistOpen] = usePersistedToggle("notesLiveAssistOpen", false);
+  const [assistOpen, setAssistOpen] = usePersistedToggle("notesLiveAssistOpen", true);
   const [snapshotsOpen, setSnapshotsOpen] = useState(false);
   const [silent, setSilent] = useState(false);
   const meetingId = currentMeeting?.id ?? "";
@@ -132,6 +133,38 @@ export function NotesRecording() {
               compact
               className="mr-1 max-w-48"
             />
+          )}
+          {live && (
+            <div className="hidden items-center gap-0.5 @4xl/main:flex">
+              <DocButton
+                icon={isPaused ? Play : Pause}
+                label={isPaused ? "Resume" : "Pause"}
+                onClick={() => setPaused(!isPaused).catch(() => {})}
+                disabled={stopping}
+              />
+              <DocButton
+                icon={Highlighter}
+                label="Highlight"
+                onClick={latest.highlight}
+                disabled={!latest.canHighlight}
+                pressed={latest.highlighted}
+                title={`${latest.title ?? "Highlight the last line"} (⌘⇧H)`}
+              />
+              <DocButton icon={History} label="What did I miss?" onClick={catchUp.ask} disabled={catchUp.state === "loading"} />
+              <span className="mx-1 h-4 w-px bg-border" />
+              <DocButton
+                icon={FileText}
+                label="Transcript"
+                onClick={() => setTranscriptOpen(!transcriptOpen)}
+                pressed={transcriptOpen}
+              />
+              <DocButton
+                icon={MessageSquareText}
+                label="Live Assist"
+                onClick={toggleAssist}
+                pressed={showAssistBeside || liveAssistWindow.open}
+              />
+            </div>
           )}
           {live && (
             <DropdownMenu>

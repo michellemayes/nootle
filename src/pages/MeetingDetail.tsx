@@ -124,7 +124,7 @@ import { WorkflowsSubmenu, WorkflowsTab, useWorkflowLauncher } from "@/component
 import { openMailDraft, parseEmailDraft } from "@/lib/emailDraft";
 import { unlistenAll } from "@/lib/events";
 
-const speakerColors = [
+export const speakerColors = [
   "text-chart-1",
   "text-chart-2",
   "text-chart-3",

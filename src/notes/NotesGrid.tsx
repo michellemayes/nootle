@@ -1,11 +1,8 @@
 import { useNavigate } from "react-router-dom";
-import { ChevronLeft } from "lucide-react";
 import { MeetingGridCard } from "@/components/MeetingGridCard";
-import { useCompactMode } from "@/contexts/CompactModeContext";
 import { AskDock } from "@/notes/AskDock";
 import { MeetingMenuItems, RowActionsButton, contextPrimitives } from "@/notes/ListMeetingActions";
 import { useNotesList } from "@/notes/NotesListContext";
-import { closeMeetingGrid } from "@/notes/meetingView";
 import { statusLabel } from "@/lib/utils";
 import type { Meeting } from "@/types";
 
@@ -19,21 +16,11 @@ function quietStatus(m: Meeting, showArchived: boolean) {
 export function NotesGrid() {
   const { groups, loading, labels, actions, showArchived, filtering } = useNotesList();
   const navigate = useNavigate();
-  const { isAutoCompact: narrow } = useCompactMode();
 
   return (
     <AskDock>
       <div className="mx-auto w-full max-w-[1080px] px-6 pb-12 @lg/main:px-10">
-        {!narrow && (
-          <button
-            type="button"
-            onClick={() => closeMeetingGrid(navigate)}
-            className="mb-2 inline-flex items-center gap-0.5 rounded-md py-1 pr-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-          >
-            <ChevronLeft className="size-4" strokeWidth={1.8} />
-            Back
-          </button>
-        )}
+        <h1 className="pt-2 text-[28px] leading-tight font-semibold tracking-[-0.015em]">Meetings</h1>
         {groups.map((group) => (
           <section key={group.label} aria-label={group.label}>
             <h2 className="mt-5 mb-2.5 text-[13px] font-semibold text-muted-foreground">{group.label}</h2>
