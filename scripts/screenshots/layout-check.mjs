@@ -330,7 +330,7 @@ const NOTES_PAGES = [
     ready: "text=Design Review — Onboarding Flow",
     async prepare(page) {
       await page.getByRole("button", { name: "More" }).first().click();
-      await page.getByRole("menuitem", { name: "Settings" }).waitFor();
+      await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).waitFor();
     },
   },
   {

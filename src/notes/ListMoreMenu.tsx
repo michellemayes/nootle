@@ -18,17 +18,11 @@ import { useTheme } from "@/hooks/useTheme";
 import { useAppVersion } from "@/hooks/useAppVersion";
 import { openUpgrade, usePlan } from "@/hooks/usePlan";
 import { useUnseenWhatsNew } from "@/lib/whatsNew";
-import { navItems } from "@/lib/navigation";
 import { cn, plural } from "@/lib/utils";
 import type { Label } from "@/types";
 
 function Hint({ children }: { children: React.ReactNode }) {
   return <span className="ml-auto pl-6 text-xs tracking-wide text-muted-foreground tabular-nums">{children}</span>;
-}
-
-function shortcutFor(to: string) {
-  const i = navItems.findIndex((n) => n.to === to);
-  return i >= 0 ? `⌘${i + 1}` : undefined;
 }
 
 function Checkmark({ on }: { on: boolean }) {
@@ -199,12 +193,6 @@ export function ListMoreMenu({
         {canConnectCalendar && <DropdownMenuItem onSelect={onConnectCalendar}>Connect calendar…</DropdownMenuItem>}
         <DropdownMenuSeparator />
         <ModelMenu />
-        <DropdownMenuItem onSelect={() => navigate("/settings")}>
-          Settings <Hint>⌘,</Hint>
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => navigate("/help")}>
-          Help <Hint>{shortcutFor("/help")}</Hint>
-        </DropdownMenuItem>
         <DropdownMenuItem onSelect={toggleShortcutsHelp}>
           Keyboard shortcuts <Hint>?</Hint>
         </DropdownMenuItem>

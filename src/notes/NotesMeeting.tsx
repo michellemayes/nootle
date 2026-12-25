@@ -4,19 +4,18 @@ import ReactMarkdown, { type Components } from "react-markdown";
 import { invoke, convertFileSrc } from "@tauri-apps/api/core";
 import {
   AlignLeft,
+  ChevronDown,
   Archive,
   ArchiveRestore,
   AudioLines,
   BarChart3,
   BookA,
-  PanelRight,
   Copy,
   FileText,
   Headphones,
   Images,
   Languages,
   Lightbulb,
-  Link2,
   ListPlus,
   Mail,
   MoreHorizontal,
@@ -479,7 +478,6 @@ export function NotesMeeting() {
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [shareOpen, setShareOpen] = useState(false);
-  const shareRequested = useRef(false);
   const findRequested = useRef(false);
   const ticketRef = useRef<HTMLDivElement>(null);
   const [pickedSummaryId, setPickedSummaryId] = useState<string | null>(null);
@@ -1130,109 +1128,8 @@ export function NotesMeeting() {
     return { ...tab, active: inspectorTab === id, onSelect: () => setInspectorTab(id) };
   });
 
-  const menu = (
-    <NotesDocActions>
-      {!canSplit && <ViewPicker tabs={viewTabs} />}
-      <ShareButton onClick={() => setShareOpen(true)} />
-      {canSplit && <InspectorToggle open={splitActive} onToggle={toggleBeside} />}
-      <div className="relative">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              title="Meeting options"
-              aria-label="Meeting options"
-              className="inline-flex h-7 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            >
-              <MoreHorizontal className="size-[18px]" strokeWidth={1.8} />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            align="end"
-            className="w-56"
-            onCloseAutoFocus={(e) => {
-              if (findRequested.current) {
-                findRequested.current = false;
-                e.preventDefault();
-                return;
-              }
-              if (!shareRequested.current) return;
-              e.preventDefault();
-              shareRequested.current = false;
-              setShareOpen(true);
-            }}
-          >
-            {(view === "transcript" || splitActive) && (
-              <>
-                <DropdownMenuItem
-                  onClick={() => {
-                    findRequested.current = true;
-                    openFind();
-                  }}
-                  disabled={segments.length === 0}
-                >
-                  <Search />
-                  Find in transcript
-                  <span className="ml-auto text-xs text-muted-foreground">⌘F</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={segments.length === 0}
-                  onClick={() =>
-                    copy(
-                      (translation
-                        ? segments.map((s) => (s.id in translation.segments ? { ...s, text: translation.segments[s.id] } : s))
-                        : segments
-                      )
-                        .map((s) => `${s.speaker_label}: ${s.text}`)
-                        .join("\n"),
-                      "the transcript",
-                    )
-                  }
-                >
-                  <Copy />
-                  Copy transcript
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={applyDictionary} disabled={segments.length === 0}>
-                  <BookA />
-                  Apply dictionary
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => setCompactTranscript((v) => !v)}>
-                  <Rows3 />
-                  {compactTranscript ? "Spacious view" : "Compact view"}
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-              </>
-            )}
-            <DropdownMenuItem
-              onClick={() => {
-                shareRequested.current = true;
-              }}
-            >
-              <Link2 />
-              Share…
-            </DropdownMenuItem>
-            <ExportSubmenu meeting={meeting} />
-            {pro ? (
-              <TranslateSubmenu
-                translations={translations}
-                showing={translation?.language ?? null}
-                translating={translating}
-                canTranslate={canGenerate}
-                onShow={showLanguage}
-                onTranslate={translateInto}
-              />
-            ) : (
-              <ProLockedMenuItem feature="translate" icon={Languages} />
-            )}
-            <WorkflowsSubmenu launcher={workflowLauncher} />
-            <ContinueInMenuItem meetingId={meeting.id} />
-            <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <AlignLeft />
-                Summary
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-60">
+  const summaryItems = (
+    <>
                 {summaryOptions.map(({ summary, label }) => (
                   <DropdownMenuItem
                     key={summary.id}
@@ -1301,8 +1198,107 @@ export function NotesMeeting() {
                     </DropdownMenuItem>
                   ))
                 )}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
+    </>
+  );
+  const summaryLabel = summaryOptions.find((o) => o.summary.id === activeSummary?.id)?.label ?? (generating ? "Writing a summary…" : "Write a summary");
+  const summaryPicker = (
+    <DropdownMenu>
+      <DropdownMenuTrigger className="mb-4 inline-flex items-center gap-1 rounded-md text-[13px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+        <AlignLeft className="size-3.5" strokeWidth={1.8} />
+        {summaryLabel}
+        <ChevronDown className="size-3.5" strokeWidth={2} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-60">
+        {summaryItems}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+
+  const menu = (
+    <NotesDocActions>
+      {!canSplit && <ViewPicker tabs={viewTabs} />}
+      <ShareButton onClick={() => setShareOpen(true)} />
+      {canSplit && <InspectorToggle open={splitActive} onToggle={toggleBeside} />}
+      <div className="relative">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              title="Meeting options"
+              aria-label="Meeting options"
+              className="inline-flex h-7 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            >
+              <MoreHorizontal className="size-[18px]" strokeWidth={1.8} />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="w-56"
+            onCloseAutoFocus={(e) => {
+              if (findRequested.current) {
+                findRequested.current = false;
+                e.preventDefault();
+                return;
+              }
+            }}
+          >
+            {(view === "transcript" || splitActive) && (
+              <>
+                <DropdownMenuItem
+                  onClick={() => {
+                    findRequested.current = true;
+                    openFind();
+                  }}
+                  disabled={segments.length === 0}
+                >
+                  <Search />
+                  Find in transcript
+                  <span className="ml-auto text-xs text-muted-foreground">⌘F</span>
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  disabled={segments.length === 0}
+                  onClick={() =>
+                    copy(
+                      (translation
+                        ? segments.map((s) => (s.id in translation.segments ? { ...s, text: translation.segments[s.id] } : s))
+                        : segments
+                      )
+                        .map((s) => `${s.speaker_label}: ${s.text}`)
+                        .join("\n"),
+                      "the transcript",
+                    )
+                  }
+                >
+                  <Copy />
+                  Copy transcript
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={applyDictionary} disabled={segments.length === 0}>
+                  <BookA />
+                  Apply dictionary
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setCompactTranscript((v) => !v)}>
+                  <Rows3 />
+                  {compactTranscript ? "Spacious view" : "Compact view"}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+              </>
+            )}
+            <ExportSubmenu meeting={meeting} />
+            {pro ? (
+              <TranslateSubmenu
+                translations={translations}
+                showing={translation?.language ?? null}
+                translating={translating}
+                canTranslate={canGenerate}
+                onShow={showLanguage}
+                onTranslate={translateInto}
+              />
+            ) : (
+              <ProLockedMenuItem feature="translate" icon={Languages} />
+            )}
+            <WorkflowsSubmenu launcher={workflowLauncher} />
+            <ContinueInMenuItem meetingId={meeting.id} />
+            <DropdownMenuSeparator />
             {(notesContent || meeting.raw_notes) && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
@@ -1345,24 +1341,6 @@ export function NotesMeeting() {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => openTranscript(null)}>
-              <FileText />
-              Transcript
-            </DropdownMenuItem>
-            {canSplit && (
-              <DropdownMenuItem onClick={toggleBeside}>
-                <PanelRight />
-                {splitActive ? "Hide inspector" : "Show inspector"}
-              </DropdownMenuItem>
-            )}
-            <DropdownMenuItem onClick={() => showView("insights")}>
-              <Lightbulb />
-              Insights
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => showView("analytics")}>
-              <BarChart3 />
-              Analytics
-            </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setView("listen")}>
               <Headphones />
               Listen
@@ -1379,10 +1357,6 @@ export function NotesMeeting() {
                 Snapshots
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem onClick={() => showView("workflows")}>
-              <Zap />
-              Workflow runs
-            </DropdownMenuItem>
             <DropdownMenuSeparator />
             {meeting.status === "archived" ? (
               <DropdownMenuItem onClick={() => setArchived(false)}>
@@ -1609,6 +1583,7 @@ export function NotesMeeting() {
                 </button>
               </StatusLine>
             )}
+            {summaryPicker}
             <div className="[&>section:first-child>h3:first-child]:mt-0">{summaryBody}</div>
             {summaryFooter}
             <MeetingSlideStrip slides={slides} onOpen={setViewingSlide} onShowAll={() => setView("slides")} />
