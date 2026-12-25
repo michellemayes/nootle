@@ -2,6 +2,18 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.85.1] - 2026-12-25
+
+### Bug Fixes
+
+- Show which summary you're reading and trim Notes menus (#362) ([fde0e47](https://github.com/michellemayes/nootle/commit/fde0e47da52f1934332a1032514b4cd30a64c1a2))
+
+## [0.85.0] - 2026-12-25
+
+### Features
+
+- Put every section and meeting view in sight in the Notes layout (#361) ([851edc5](https://github.com/michellemayes/nootle/commit/851edc551ec38dbbc831080583baade30f38767b))
+
 ## [0.84.0] - 2026-12-23
 
 ### Features
