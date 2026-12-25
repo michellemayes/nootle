@@ -2,6 +2,24 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.85.2] - 2026-12-25
+
+### Bug Fixes
+
+- **deps:** Patch es-toolkit template code injection (GHSA-mc5p-3gj7-h877) (#363) ([8b7b937](https://github.com/michellemayes/nootle/commit/8b7b93746d38129f75ae0fdba6414e37c3da33cc))
+
+## [0.85.1] - 2026-12-25
+
+### Bug Fixes
+
+- Show which summary you're reading and trim Notes menus (#362) ([fde0e47](https://github.com/michellemayes/nootle/commit/fde0e47da52f1934332a1032514b4cd30a64c1a2))
+
+## [0.85.0] - 2026-12-25
+
+### Features
+
+- Put every section and meeting view in sight in the Notes layout (#361) ([851edc5](https://github.com/michellemayes/nootle/commit/851edc551ec38dbbc831080583baade30f38767b))
+
 ## [0.84.0] - 2026-12-23
 
 ### Features
