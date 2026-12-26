@@ -223,16 +223,17 @@ jobs:
           fetch-depth: 0
 
       # Main only takes pull requests, so the bump lands as one this job
-      # opens and merges. Regenerated from scratch on each attempt: if main
-      # moves first, rebuild on the new main rather than rebasing a changelog
-      # that would miss the commit that just landed.
+      # opens and merges, always from the same branch so a newer release
+      # replaces an unmerged one. Regenerated from scratch on each attempt: if
+      # main moves first, rebuild on the new main rather than rebasing a
+      # changelog that would miss the commit that just landed.
       - name: Regenerate CHANGELOG.md, bump the Homebrew cask, and merge
         run: |
           pipx install git-cliff==2.14.2
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           VERSION="${TAG#v}"
-          BRANCH="chore/changelog-$TAG"
+          BRANCH="chore/release-bump"
           TITLE="chore: update changelog for $TAG"
           gh release download "$TAG" --pattern "Nootle_${VERSION}_aarch64.dmg" --dir /tmp/dmg
           SHA=$(sha256sum "/tmp/dmg/Nootle_${VERSION}_aarch64.dmg" | cut -d' ' -f1)
@@ -250,7 +251,9 @@ jobs:
             git commit -m "$TITLE"
             git push --force origin "HEAD:refs/heads/$BRANCH"
             PR=$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number // empty')
-            if [ -z "$PR" ]; then
+            if [ -n "$PR" ]; then
+              gh pr edit "$PR" --title "$TITLE" || true
+            else
               PR=$(gh pr create --base main --head "$BRANCH" --title "$TITLE" \
                 --body "Changelog and Homebrew cask for $TAG, from the Publish workflow." | grep -oE '[0-9]+$') || true
             fi
@@ -260,6 +263,7 @@ jobs:
             echo "Couldn't land the bump (attempt $attempt); retrying on latest main"
           done
           echo "::error::The changelog PR didn't merge. If gh said GitHub Actions can't create pull requests, turn on Settings > Actions > General > Allow GitHub Actions to create and approve pull requests, then re-run this job."
+          echo "The $TAG changelog and cask bump is on \`$BRANCH\`: [open a pull request for it](https://github.com/$GH_REPO/compare/main...$BRANCH?expand=1&title=$(jq -rn --arg t "$TITLE" '$t|@uri'))." >> "$GITHUB_STEP_SUMMARY"
           exit 1
 
   # Drop the draft if tests or the build failed or timed out, so the next
