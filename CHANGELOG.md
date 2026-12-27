@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.85.3] - 2026-12-26
+
+### CI
+
+- Keep one release-bump branch and link a ready PR when Actions can't open it (#365) ([669e426](https://github.com/michellemayes/nootle/commit/669e42602b05e6939f4bda61d42f199265abbb0e))
+
 ## [0.85.2] - 2026-12-25
 
 ### Bug Fixes
