@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.86.0] - 2026-12-28
+
+### Features
+
+- **mcp:** List upcoming calendar events for agents (#367) ([c527d89](https://github.com/michellemayes/nootle/commit/c527d895f98b3370cfe343a87a233527bbf7b629))
+
 ## [0.85.3] - 2026-12-26
 
 ### CI
