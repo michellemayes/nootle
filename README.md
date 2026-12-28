@@ -57,7 +57,7 @@ Recording, transcription, summaries, search, sharing, the CLI and the MCP server
 - **Share links.** End-to-end encrypted `nootle.ai` links to a meeting's notes.
 - **AI connector.** *(Pro)* Claude, ChatGPT, Gemini CLI and other AI apps connect to `nootle.ai/mcp` and read the shared meetings you pick, or every meeting with **Share all meetings** on. Each person signs in with their own key, so it works for Claude Team workspaces too.
 - **Continue in Claude.** One click opens a meeting in Claude, ChatGPT, Codex, Perplexity, or any app that takes a prompt in a link, with your own icon if you like.
-- **Built for agents.** A CLI and an MCP server (with a read-only mode) give Claude Code and other agents your meetings, and let them pin notes to a meeting's timeline.
+- **Built for agents.** A CLI and an MCP server (with a read-only mode) give Claude Code and other agents your meetings and upcoming calendar, and let them pin notes to a meeting's timeline.
 - **Plain files you own.** Export any meeting, or all of them, as Markdown, text, SRT or WebVTT. Import recordings and transcripts from Otter, Fathom, Granola, Zoom, Teams and Meet.
 
 See [every feature in detail](docs/features.md).

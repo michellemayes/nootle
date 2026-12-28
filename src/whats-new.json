@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "mcp-calendar",
+      "date": "2026-12-28",
+      "title": "Agents can see what's next",
+      "body": "The MCP server's new list_calendar_events tool gives Claude Code and other agents your upcoming meetings, with call links and agendas. Pair it with get_meeting_brief to prep for any of them.",
+      "to": "/help",
+      "prs": []
+    },
+    {
       "id": "notes-inspector",
       "date": "2026-12-25",
       "title": "Everything in sight, with an inspector beside each meeting",

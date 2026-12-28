@@ -49,6 +49,7 @@ Results come in pages of 50 meetings or matches, or 300 transcript lines.
 - **update_action_item**: mark it done or cancelled, or change its assignee or due date
 - **list_commitments**, **update_commitment**: action items someone owns, and whether later meetings show them done or slipped
 - **get_daily_digest**: a day's meetings, decisions, and what's due
+- **list_calendar_events**: what's on your calendar in the coming hours, with call links and agendas
 - **get_meeting_brief**: who's coming to an upcoming calendar meeting, open items, and last time's decisions
 
 ### AI features
