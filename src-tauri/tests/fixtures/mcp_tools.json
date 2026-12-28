@@ -1053,7 +1053,7 @@
       "properties": {
         "event_id": {
           "default": null,
-          "description": "Calendar event ID (see the CLI's `calendar` command). Omit for the next event in the coming 12 hours.",
+          "description": "Calendar event ID from list_calendar_events. Omit for the next event in the coming 12 hours.",
           "type": [
             "string",
             "null"
@@ -1086,6 +1086,30 @@
     "description": "List the user's automations: connected integrations (credentials never included), workflows, summary templates, and insight types.",
     "inputSchema": {
       "properties": {},
+      "type": "object"
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "list_calendar_events",
+    "title": "List calendar events",
+    "description": "Upcoming calendar events (macOS, with calendar access), soonest first: title, start and end (RFC 3339), calendar, location, call link, attendees and the event's notes, which usually hold the agenda. Pass an event's id to get_meeting_brief. `status` is the calendar permission; events is empty unless it's \"granted\".",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "hours": {
+          "default": null,
+          "description": "How many hours ahead to look, 1 to 168. Defaults to 12.",
+          "format": "int64",
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
       "type": "object"
     },
     "annotations": {

@@ -536,8 +536,15 @@ pub struct SearchKnowledgeParams {
 }
 
 #[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
+pub struct CalendarEventsParams {
+    /// How many hours ahead to look, 1 to 168. Defaults to 12.
+    #[serde(default)]
+    pub hours: Option<i64>,
+}
+
+#[derive(Debug, serde::Deserialize, schemars::JsonSchema)]
 pub struct MeetingBriefParams {
-    /// Calendar event ID (see the CLI's `calendar` command). Omit for the next event in the coming 12 hours.
+    /// Calendar event ID from list_calendar_events. Omit for the next event in the coming 12 hours.
     #[serde(default)]
     pub event_id: Option<String>,
 }
@@ -1767,6 +1774,22 @@ impl NootleMcpServer {
     }
 
     #[tool(
+        title = "List calendar events",
+        description = "Upcoming calendar events (macOS, with calendar access), soonest first: title, start and end (RFC 3339), calendar, location, call link, attendees and the event's notes, which usually hold the agenda. Pass an event's id to get_meeting_brief. `status` is the calendar permission; events is empty unless it's \"granted\".",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_calendar_events(
+        &self,
+        Parameters(p): Parameters<CalendarEventsParams>,
+    ) -> Result<CallToolResult, McpError> {
+        let hours = p.hours.unwrap_or(12);
+        if !(1..=168).contains(&hours) {
+            return respond::<()>(Err(invalid("hours must be between 1 and 168")));
+        }
+        respond(blocking(move || Ok(crate::calendar::upcoming(hours))).await)
+    }
+
+    #[tool(
         title = "Get meeting brief",
         description = "A brief for an upcoming calendar meeting (macOS, with calendar access): who's coming and when the user last met each, open action items owned by attendees or from the meeting series, what was decided last time in the series, and the most related knowledge-base documents. Null when there's no such event.",
         annotations(read_only_hint = true, open_world_hint = false)
@@ -2402,6 +2425,18 @@ mod tests {
         let last = page((0..120).collect(), 100, PAGE_SIZE);
         assert_eq!(last["items"][0], 100);
         assert!(last["next_offset"].is_null());
+    }
+
+    #[tokio::test]
+    async fn test_list_calendar_events_bounds_hours() {
+        let server = NootleMcpServer::new(Arc::new(Database::new_in_memory().unwrap()));
+        for hours in [0, 169] {
+            let result = server
+                .list_calendar_events(Parameters(CalendarEventsParams { hours: Some(hours) }))
+                .await
+                .unwrap();
+            assert_eq!(result.is_error, Some(true), "{hours}");
+        }
     }
 
     #[test]
