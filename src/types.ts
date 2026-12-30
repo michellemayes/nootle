@@ -221,7 +221,7 @@ export interface ChatActionOutcome {
   /** The in-app page where a failure can be fixed. */
   fix?: string;
   /** Set while it waits for the user to send it to another tool. */
-  pending?: { id: string; preview?: string };
+  pending?: { id: string; preview?: string; local?: boolean };
 }
 
 /** Ask Nootle's answer in a meeting, with the changes it made. */

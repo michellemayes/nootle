@@ -15,3 +15,15 @@ describe("sealed blobs", () => {
     assert.equal((await connectors.read(id))!.ciphertext, "b".repeat(40));
   });
 });
+
+describe("upload budget", () => {
+  it("stops uploads once the day's bytes are used, and starts again the next day", async () => {
+    const { claimUpload, DAILY_UPLOAD_BYTES } = await import("@/lib/quota");
+    const kv = memoryKV();
+    const day = new Date("2026-12-30T12:00:00Z");
+    assert.equal(await claimUpload(DAILY_UPLOAD_BYTES - 10, kv, day), true);
+    assert.equal(await claimUpload(10, kv, day), true);
+    assert.equal(await claimUpload(1, kv, day), false);
+    assert.equal(await claimUpload(1, kv, new Date("2026-12-31T00:00:01Z")), true);
+  });
+});

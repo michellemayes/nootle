@@ -286,18 +286,18 @@ async function handleModern(
 }
 
 /**
- * Handles one MCP POST, authorized by its bearer token or else `pathCredential`
- * (an old-style connector link). Without either, the client is pointed at sign-in.
+ * Handles one MCP POST, authorized by its bearer token. Without one, the
+ * client is pointed at sign-in.
  *
  * Speaks both protocol eras: a request whose `_meta` names its protocol version is
  * served as 2026-07-28; one without is served as the version its `initialize` agreed.
  */
-export async function handleMcp(request: Request, pathCredential?: string): Promise<Response> {
+export async function handleMcp(request: Request): Promise<Response> {
   if (!allowedOrigin(request.headers.get("origin"))) {
     return Response.json({ jsonrpc: "2.0", error: { code: -32600, message: "Origin not allowed" } }, { status: 403 });
   }
   const token = bearer(request.headers);
-  const credential = token ? credentialFromBearer(token) : pathCredential;
+  const credential = token ? credentialFromBearer(token) : null;
   const [message, meetings] = await Promise.all([
     request.json().catch(() => null) as Promise<Json | null>,
     credential ? openConnector(credential) : null,

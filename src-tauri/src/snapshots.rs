@@ -61,6 +61,8 @@ pub struct WindowInfo {
     pub layer: isize,
     /// Belongs to Nootle itself.
     pub is_own: bool,
+    /// The window the user is working in.
+    pub active: bool,
 }
 
 /// What to capture this poll.
@@ -206,6 +208,31 @@ pub fn hidden_while_sharing(windows: &[WindowInfo], call: &DetectedMeeting) -> V
             w.is_own
                 || (is_call_app(w, call) && (!browser || w.layer != 0 || is_meeting_window(app, w)))
         })
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// What to capture of the user's own share: the windows of the app they're
+/// working in, which is what they're showing, leaving out everything
+/// `hidden_while_sharing` does. Meeting apps don't say whether one window or
+/// the whole screen is shared, so other apps' windows (a chat, an inbox, a
+/// password manager) are never captured. Empty when the user is in the call
+/// or in Nootle, so nothing is captured then.
+pub fn shared_windows(windows: &[WindowInfo], call: &DetectedMeeting) -> Vec<usize> {
+    let hidden = hidden_while_sharing(windows, call);
+    let shown = |i: usize, w: &WindowInfo| w.on_screen && w.layer == 0 && !hidden.contains(&i);
+    let Some(app) = windows
+        .iter()
+        .enumerate()
+        .find(|&(i, w)| w.active && shown(i, w))
+        .map(|(_, w)| &w.bundle_id)
+    else {
+        return Vec::new();
+    };
+    windows
+        .iter()
+        .enumerate()
+        .filter(|&(i, w)| &w.bundle_id == app && shown(i, w))
         .map(|(i, _)| i)
         .collect()
 }
@@ -573,7 +600,7 @@ pub struct Capture {
 
 #[cfg(all(target_os = "macos", feature = "system-audio"))]
 pub(crate) mod platform {
-    use super::{find_call, hidden_while_sharing, Capture, Target, TextLine, WindowInfo};
+    use super::{find_call, shared_windows, Capture, Target, TextLine, WindowInfo};
     use crate::detection::DetectedMeeting;
     use anyhow::{anyhow, Context};
     use cidre::{cf, cg, ns, sc, ut, vn};
@@ -642,6 +669,7 @@ pub(crate) mod platform {
                     on_screen: w.is_on_screen(),
                     layer: w.window_layer(),
                     is_own: app.is_some_and(|a| a.process_id() == own_pid),
+                    active: w.is_active(),
                 }
             })
             .collect();
@@ -691,14 +719,17 @@ pub(crate) mod platform {
                 else {
                     return Ok(None);
                 };
-                let hidden: Vec<&sc::Window> = hidden_while_sharing(&infos, &call)
+                let shown: Vec<&sc::Window> = shared_windows(&infos, &call)
                     .into_iter()
                     .map(|i| windows[i])
                     .collect();
-                let hidden = ns::Array::from_slice(&hidden);
+                if shown.is_empty() {
+                    return Ok(None);
+                }
+                let shown = ns::Array::from_slice(&shown);
                 let frame = display.frame();
                 (
-                    sc::ContentFilter::with_display_excluding_windows(display, &hidden),
+                    sc::ContentFilter::with_display_including_windows(display, &shown),
                     frame.size.width,
                     frame.size.height,
                     true,
@@ -841,6 +872,7 @@ mod tests {
             on_screen: true,
             layer: 0,
             is_own: false,
+            active: false,
         }
     }
 
@@ -1089,6 +1121,29 @@ mod tests {
         ];
         assert_eq!(pick_target(&windows, &chrome), Some(Target::OwnShare(2)));
         assert_eq!(hidden_while_sharing(&windows, &chrome), vec![0, 2, 3]);
+    }
+
+    #[test]
+    fn own_share_captures_only_the_app_being_worked_in() {
+        let zoom = call("us.zoom.xos");
+        let active = |mut w: WindowInfo| {
+            w.active = true;
+            w
+        };
+        let keynote = window("com.apple.Keynote", "Q3 deck", 1400.0, 900.0);
+        let mut windows = vec![
+            window("us.zoom.xos", "Zoom Meeting", 1400.0, 900.0),
+            floating("us.zoom.xos", "zoom share toolbar window"),
+            active(keynote.clone()),
+            keynote,
+            window("com.tinyspeck.slackmacgap", "DMs - Slack", 1200.0, 800.0),
+            window("com.1password.1password", "1Password", 900.0, 600.0),
+        ];
+        assert_eq!(shared_windows(&windows, &zoom), vec![2, 3]);
+
+        windows[2].active = false;
+        windows[0].active = true;
+        assert!(shared_windows(&windows, &zoom).is_empty());
     }
 
     fn sig(fill: u8, changed: usize) -> Signature {

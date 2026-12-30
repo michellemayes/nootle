@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { open, seal } from "@/lib/account/seal";
 import { normalizeEmail } from "@/lib/account/store";
 
@@ -8,6 +9,8 @@ export interface MagicLink {
   next?: string;
   /** The Nootle app's sign-in state, when the link connects the app. */
   appState?: string;
+  /** Marks the link used once it signs a browser in. */
+  nonce?: string;
 }
 
 const EMAIL = /^[^\s@"<>()[\]\\,;:]+@[^\s@"<>()[\]\\,;:]+\.[^\s@"<>()[\]\\,;:]{2,}$/;
@@ -31,5 +34,6 @@ export function parseMagicRequest(body: unknown): MagicLink | null {
   return { email: normalizeEmail(email), next: safeNext(next), appState };
 }
 
-export const sealMagicLink = (link: MagicLink) => seal("magic", link, MAGIC_LINK_SECONDS);
+export const sealMagicLink = (link: MagicLink) =>
+  seal("magic", { ...link, nonce: randomBytes(16).toString("base64url") }, MAGIC_LINK_SECONDS);
 export const openMagicLink = (token: unknown) => open<MagicLink>("magic", token);

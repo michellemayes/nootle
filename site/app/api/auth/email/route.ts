@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   const magic = parseMagicRequest(await request.json().catch(() => null));
   if (!magic) return Response.json({ error: "Enter a valid email address" }, { status: 400 });
 
-  const link = `${siteOrigin(request)}/api/auth/verify?token=${sealMagicLink(magic)}`;
+  const link = `${siteOrigin(request)}/signin/confirm?token=${sealMagicLink(magic)}`;
   if (!emailConfigured() && process.env.NODE_ENV === "production") {
     return Response.json({ error: "Email sign-in isn't set up" }, { status: 503 });
   }

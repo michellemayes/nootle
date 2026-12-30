@@ -79,10 +79,26 @@ pub fn remember_meeting_voices(db: &Database, meeting_id: &str, voices: &[(Strin
 
 /// Learns the voice of a speaker the meeting named from the call window, so
 /// they're recognised in later meetings, including ones with no names on
-/// screen.
+/// screen. Anyone on a call picks their own display name, so a call name
+/// only starts a new voice or adds to one it already sounds like: it never
+/// folds a different voice into someone Nootle knows. Renaming that speaker
+/// yourself still does.
 pub fn learn_from_call(db: &Database, meeting_id: &str, name: &str, voice: &[f32]) {
     if !enabled(db) {
         return;
+    }
+    match db.get_voice_profile(name) {
+        Ok(Some((known, _))) if cosine_similarity(voice, &known) < MATCH_SIMILARITY => {
+            tracing::info!(
+                "A call named a voice {name}, but it doesn't sound like them; not learned"
+            );
+            return;
+        }
+        Ok(_) => {}
+        Err(e) => {
+            tracing::warn!("Couldn't read {name}'s voice: {e}");
+            return;
+        }
     }
     if let Err(e) = name_voice(db, meeting_id, name, voice) {
         tracing::warn!("Couldn't learn {name}'s voice: {e}");
@@ -259,27 +275,31 @@ mod tests {
     }
 
     #[test]
-    fn a_voice_named_from_the_call_is_learned_and_a_correction_moves_it() {
+    fn a_call_name_never_folds_another_voice_into_someone_known() {
         let db = Database::new_in_memory().unwrap();
         db.set_setting(SETTING_KEY, "true").unwrap();
-        let sam = vec![0.0, 1.0];
         adjust(&db, "Priya", &[1.0, 0.0], 1).unwrap();
-        let id = meeting(&db);
-        remember_meeting_voices(&db, &id, &[("Priya".into(), sam.clone())]);
-        learn_from_call(&db, &id, "Priya", &sam);
-        assert_eq!(list(&db).unwrap()[0].samples, 2);
+        let from_call = |name: &str, voice: Vec<f32>| {
+            let id = meeting(&db);
+            remember_meeting_voices(&db, &id, &[(name.into(), voice.clone())]);
+            learn_from_call(&db, &id, name, &voice);
+            id
+        };
 
-        // That was Sam, not Priya: Priya's voice goes back to what it was.
-        learn_from_rename(&db, &id, "Priya", "Sam").unwrap();
+        from_call("Priya", vec![0.0, 1.0]);
         assert_eq!(
             db.get_voice_profile("Priya").unwrap(),
             Some((vec![1.0, 0.0], 1))
         );
-        let names = recognize(&db, &[vec![1.0, 0.0], sam]);
-        assert_eq!(names, [Some("Priya".to_string()), Some("Sam".to_string())]);
 
-        // A voice learned from only this meeting is forgotten outright.
-        learn_from_rename(&db, &id, "Sam", "Speaker 2").unwrap();
-        assert_eq!(list(&db).unwrap().len(), 1);
+        from_call("Priya", vec![0.9, 0.1]);
+        assert_eq!(db.get_voice_profile("Priya").unwrap().unwrap().1, 2);
+
+        let sam = from_call("Sam", vec![0.0, 1.0]);
+        assert_eq!(db.get_voice_profile("Sam").unwrap().unwrap().1, 1);
+
+        // That wasn't Sam: a voice learned from only this meeting is forgotten.
+        learn_from_rename(&db, &sam, "Sam", "Speaker 2").unwrap();
+        assert_eq!(db.get_voice_profile("Sam").unwrap(), None);
     }
 }

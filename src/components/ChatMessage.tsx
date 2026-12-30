@@ -134,8 +134,13 @@ function Outcome({ action, count = 1 }: { action: ChatActionOutcome; count?: num
   );
 }
 
-/** Something prepared for another tool. Nothing leaves Nootle until Send is pressed. */
+/**
+ * Something prepared for another tool, or a change to what's already in the
+ * meeting. Nothing leaves Nootle or changes until Send or Apply is pressed.
+ */
 function PendingSend({ action }: { action: ChatActionOutcome }) {
+  const local = action.pending?.local ?? false;
+  const verb = local ? "Apply" : "Send";
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<ChatActionOutcome | "dismissed" | null>(null);
 
@@ -186,9 +191,9 @@ function PendingSend({ action }: { action: ChatActionOutcome }) {
         >
           Dismiss
         </Button>
-        <Button type="button" size="xs" disabled={busy} aria-label={`Send: ${action.summary}`} onClick={() => resolve(true)}>
-          <Send aria-hidden />
-          {busy ? "Sending…" : result ? "Try again" : "Send"}
+        <Button type="button" size="xs" disabled={busy} aria-label={`${verb}: ${action.summary}`} onClick={() => resolve(true)}>
+          {local ? <CircleCheck aria-hidden /> : <Send aria-hidden />}
+          {busy ? (local ? "Applying…" : "Sending…") : result ? "Try again" : verb}
         </Button>
       </div>
     </li>

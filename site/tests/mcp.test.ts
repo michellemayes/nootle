@@ -3,6 +3,7 @@ import { createCipheriv, randomBytes } from "node:crypto";
 import { describe, it } from "node:test";
 import { fetchClientMetadata, isMetadataClientId, type FetchDeps } from "@/lib/client-metadata";
 import { blobKV } from "@/lib/kv";
+import * as legacyRoute from "@/app/mcp/[credential]/route";
 import { handleMcp, PROTOCOL_VERSIONS } from "@/lib/mcp";
 import { authorizationServerMetadata, isKnownRedirect } from "@/lib/oauth";
 
@@ -54,8 +55,8 @@ function modern(method: string, params: Record<string, unknown> = {}, headers: R
   );
 }
 
-async function call(request: Request, pathCredential?: string) {
-  const response = await handleMcp(request, pathCredential);
+async function call(request: Request) {
+  const response = await handleMcp(request);
   return { status: response.status, body: response.status === 202 ? null : await response.json() };
 }
 
@@ -103,10 +104,9 @@ describe("MCP 2026-07-28 (stateless)", () => {
     assert.equal(status, 200);
   });
 
-  it("works at an old connector link", async () => {
-    const request = modern("tools/list", {}, { authorization: "" });
-    const { status } = await call(request, credential);
-    assert.equal(status, 200);
+  it("retires old connector links, which carry the key in the URL", async () => {
+    const response = await legacyRoute.POST();
+    assert.equal(response.status, 410);
   });
 
   it("rejects an unsupported version with the supported list", async () => {

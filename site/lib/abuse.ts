@@ -26,7 +26,8 @@ export type SecuritySignal =
   | "webhook-bad-signature"
   | "share-forbidden"
   | "connector-bad-key"
-  | "mcp-bad-credential";
+  | "mcp-bad-credential"
+  | "upload-quota";
 
 const MAX_TRACKED = 10_000;
 const windows = new Map<string, { count: number; resets: number }>();
