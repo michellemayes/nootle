@@ -2,7 +2,10 @@
 // blob (a shared note or a connector), shared by /api/shares and /api/connectors.
 
 import { overLimit, reportSignal, type Limit } from "@/lib/abuse";
-import { mayChange, parseSealed, type SealedStore } from "@/lib/shares";
+import { claimUpload, quotaRefused } from "@/lib/quota";
+import { mayChange, parseSealed, type Sealed, type SealedStore } from "@/lib/shares";
+
+const sizeOf = ({ iv, ciphertext }: Sealed) => iv.length + ciphertext.length;
 
 type Context = { params: Promise<{ id: string }> };
 
@@ -26,6 +29,7 @@ export const createRoute = <Extras extends object>(store: SealedStore<Extras>, l
     if (refused) return refused;
     const body = await readBody(request, store);
     if (body instanceof Response) return body;
+    if (!(await claimUpload(sizeOf(body.sealed)))) return quotaRefused();
     return Response.json(await store.create(body.sealed, body.extras), { status: 201 });
   };
 
@@ -48,6 +52,7 @@ export function changeRoutes<Extras extends object>(store: SealedStore<Extras>) 
       if (found instanceof Response) return found;
       const body = await readBody(request, store);
       if (body instanceof Response) return body;
+      if (!(await claimUpload(sizeOf(body.sealed)))) return quotaRefused();
       if (!(await store.write(found.id, found.stored, found.version, body.sealed, body.extras))) {
         return Response.json({ error: "It changed or was deleted meanwhile" }, { status: 409 });
       }
