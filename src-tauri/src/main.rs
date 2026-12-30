@@ -27,6 +27,11 @@ fn stdin_is_pipe() -> bool {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).as_deref()
+        == Some(nootle_app_lib::knowledge::pdf_worker::ARG.as_ref())
+    {
+        nootle_app_lib::knowledge::pdf_worker::main();
+    }
     nootle_app_lib::http::install_tls_crypto();
     // The `nootle-cli` launcher runs this binary under that name, so the CLI
     // and the app share one copy of the code in Nootle.app.

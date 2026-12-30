@@ -2,7 +2,7 @@
 //! Word, PowerPoint and Excel files, Markdown, plain text, HTML, and
 //! bookmark files (whose page is fetched by the indexer).
 
-use anyhow::{anyhow, Context, Result};
+use anyhow::{anyhow, bail, Context, Result};
 use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::io::{Cursor, Read};
@@ -25,6 +25,13 @@ pub struct Extracted {
 
 /// The largest file read, so a stray disk image doesn't stall indexing.
 pub const MAX_FILE_BYTES: u64 = 50 * 1024 * 1024;
+/// The most bytes one Office file may inflate to, over all its parts, so a
+/// small crafted archive can't grow into gigabytes.
+const MAX_INFLATED_BYTES: u64 = MAX_FILE_BYTES;
+/// The most text kept from one document, over all its sections.
+const MAX_TEXT_BYTES: usize = MAX_FILE_BYTES as usize;
+/// Slides or sheets past this in one file are skipped.
+const MAX_PARTS: usize = 1_000;
 
 /// The format of a file Nootle can read, from its extension.
 pub fn kind_for_path(path: &Path) -> Option<&'static str> {
@@ -45,6 +52,31 @@ pub fn kind_for_path(path: &Path) -> Option<&'static str> {
 /// Reads a document of `kind` from its bytes. Bookmarks are handled by the
 /// indexer, which fetches the page they point to (see `bookmark_url`).
 pub fn extract(kind: &str, bytes: &[u8]) -> Result<Extracted> {
+    let mut extracted = extract_unbounded(kind, bytes)?;
+    cap_text(&mut extracted.sections, MAX_TEXT_BYTES);
+    Ok(extracted)
+}
+
+/// Drops text past `limit` bytes, keeping whole sections where it can.
+fn cap_text(sections: &mut Vec<Section>, limit: usize) {
+    let mut left = limit;
+    let mut keep = 0;
+    for section in sections.iter_mut() {
+        keep += 1;
+        if section.text.len() >= left {
+            let mut cut = left;
+            while !section.text.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            section.text.truncate(cut);
+            break;
+        }
+        left -= section.text.len();
+    }
+    sections.truncate(keep);
+}
+
+fn extract_unbounded(kind: &str, bytes: &[u8]) -> Result<Extracted> {
     match kind {
         "pdf" => pdf(bytes),
         "docx" => docx(bytes),
@@ -109,15 +141,15 @@ fn markdown_title(text: &str) -> Option<String> {
 }
 
 fn pdf(bytes: &[u8]) -> Result<Extracted> {
-    // The PDF parser panics on some malformed files; one bad PDF must not
-    // take down indexing.
-    let pages = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(bytes))
-        .map_err(|_| anyhow!("Couldn't read this PDF"))?
-        .map_err(|e| anyhow!("Couldn't read this PDF: {e}"))?;
+    #[cfg(not(test))]
+    let pages = super::pdf_worker::pages(bytes)?;
+    #[cfg(test)]
+    let pages = pdf_pages_in_process(bytes)?;
     Ok(Extracted {
         title: None,
         sections: pages
             .into_iter()
+            .take(MAX_PARTS)
             .enumerate()
             .map(|(i, text)| Section {
                 locator: Some(format!("Page {}", i + 1)),
@@ -127,17 +159,52 @@ fn pdf(bytes: &[u8]) -> Result<Extracted> {
     })
 }
 
-/// Office files are zips of XML parts.
-fn zip_archive(bytes: &[u8]) -> Result<zip::ZipArchive<Cursor<&[u8]>>> {
-    zip::ZipArchive::new(Cursor::new(bytes)).context("Not a valid Office file")
+/// Reads a PDF in this process, with no memory bound: only the PDF reader
+/// child (`pdf_worker`) calls it outside tests.
+pub(crate) fn pdf_pages_in_process(bytes: &[u8]) -> Result<Vec<String>> {
+    // The PDF parser panics on some malformed files; one bad PDF must not
+    // take down indexing.
+    let mut pages = std::panic::catch_unwind(|| pdf_extract::extract_text_from_mem_by_pages(bytes))
+        .map_err(|_| anyhow!("Couldn't read this PDF"))?
+        .map_err(|e| anyhow!("Couldn't read this PDF: {e}"))?;
+    pages.truncate(MAX_PARTS);
+    let mut sections: Vec<Section> = pages
+        .into_iter()
+        .map(|text| Section {
+            locator: None,
+            text,
+        })
+        .collect();
+    cap_text(&mut sections, MAX_TEXT_BYTES);
+    Ok(sections.into_iter().map(|s| s.text).collect())
 }
 
-fn zip_part(archive: &mut zip::ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<String> {
-    let file = archive.by_name(name)?;
-    let mut text = String::new();
-    // Capped, so a crafted file can't inflate into gigabytes.
-    file.take(MAX_FILE_BYTES).read_to_string(&mut text)?;
-    Ok(text)
+/// An Office file: a zip of XML parts, read under one inflate budget for the
+/// whole file.
+struct Office<'a> {
+    archive: zip::ZipArchive<Cursor<&'a [u8]>>,
+    inflate_left: u64,
+}
+
+impl<'a> Office<'a> {
+    fn open(bytes: &'a [u8]) -> Result<Self> {
+        Ok(Self {
+            archive: zip::ZipArchive::new(Cursor::new(bytes)).context("Not a valid Office file")?,
+            inflate_left: MAX_INFLATED_BYTES,
+        })
+    }
+
+    fn part(&mut self, name: &str) -> Result<String> {
+        let file = self.archive.by_name(name)?;
+        let mut bytes = Vec::new();
+        file.take(self.inflate_left + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 > self.inflate_left {
+            self.inflate_left = 0;
+            bail!("This Office file inflates to more than 50 MB");
+        }
+        self.inflate_left -= bytes.len() as u64;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
 }
 
 /// Text inside `<…:t>` elements, with a line break after each paragraph
@@ -181,16 +248,14 @@ fn push_entity(out: &mut String, r: &quick_xml::events::BytesRef) {
 }
 
 fn docx(bytes: &[u8]) -> Result<Extracted> {
-    let mut archive = zip_archive(bytes)?;
-    Ok(whole(
-        None,
-        ooxml_text(&zip_part(&mut archive, "word/document.xml")?),
-    ))
+    let mut office = Office::open(bytes)?;
+    Ok(whole(None, ooxml_text(&office.part("word/document.xml")?)))
 }
 
 fn pptx(bytes: &[u8]) -> Result<Extracted> {
-    let mut archive = zip_archive(bytes)?;
-    let mut slides: Vec<(u32, String)> = archive
+    let mut office = Office::open(bytes)?;
+    let mut slides: Vec<(u32, String)> = office
+        .archive
         .file_names()
         .filter_map(|name| {
             let name = name.ok()?;
@@ -203,11 +268,12 @@ fn pptx(bytes: &[u8]) -> Result<Extracted> {
         })
         .collect();
     slides.sort();
+    slides.truncate(MAX_PARTS);
     let mut sections = Vec::with_capacity(slides.len());
     for (n, name) in slides {
         sections.push(Section {
             locator: Some(format!("Slide {n}")),
-            text: ooxml_text(&zip_part(&mut archive, &name)?),
+            text: ooxml_text(&office.part(&name)?),
         });
     }
     Ok(Extracted {
@@ -220,14 +286,19 @@ fn pptx(bytes: &[u8]) -> Result<Extracted> {
 const MAX_SHEET_ROWS: usize = 5_000;
 
 fn xlsx(bytes: &[u8]) -> Result<Extracted> {
-    let mut archive = zip_archive(bytes)?;
-    let shared = zip_part(&mut archive, "xl/sharedStrings.xml")
+    let mut office = Office::open(bytes)?;
+    let shared = office
+        .part("xl/sharedStrings.xml")
         .map(|xml| shared_strings(&xml))
         .unwrap_or_default();
-    let rels = zip_part(&mut archive, "xl/_rels/workbook.xml.rels").unwrap_or_default();
-    let workbook = zip_part(&mut archive, "xl/workbook.xml")?;
+    let rels = office
+        .part("xl/_rels/workbook.xml.rels")
+        .unwrap_or_default();
+    let workbook = office.part("xl/workbook.xml")?;
     let mut sections = Vec::new();
-    for (name, rel_id) in sheet_names(&workbook) {
+    let mut read = std::collections::HashSet::new();
+    let mut text_left = MAX_TEXT_BYTES;
+    for (name, rel_id) in sheet_names(&workbook).into_iter().take(MAX_PARTS) {
         let Some(target) = relationship_target(&rels, &rel_id) else {
             continue;
         };
@@ -235,13 +306,23 @@ fn xlsx(bytes: &[u8]) -> Result<Extracted> {
             Some(absolute) => absolute.to_string(),
             None => format!("xl/{target}"),
         };
-        let Ok(xml) = zip_part(&mut archive, &path) else {
+        if !read.insert(path.clone()) {
             continue;
+        }
+        let xml = match office.part(&path) {
+            Ok(xml) => xml,
+            Err(_) if office.inflate_left == 0 => break,
+            Err(_) => continue,
         };
+        let text = sheet_text(&xml, &shared, text_left);
+        text_left -= text.len();
         sections.push(Section {
             locator: Some(format!("Sheet: {name}")),
-            text: sheet_text(&xml, &shared),
+            text,
         });
+        if text_left == 0 {
+            break;
+        }
     }
     Ok(Extracted {
         title: None,
@@ -317,10 +398,12 @@ fn shared_strings(xml: &str) -> Vec<String> {
     strings
 }
 
-/// A sheet as lines of cells separated by " | ".
-fn sheet_text(xml: &str, shared: &[String]) -> String {
+/// A sheet as lines of cells separated by " | ", at most `limit` bytes:
+/// shared strings repeat, so a small sheet can name one huge string many times.
+fn sheet_text(xml: &str, shared: &[String], limit: usize) -> String {
     let mut reader = Reader::from_str(xml);
     let mut lines = Vec::new();
+    let mut size = 0;
     let mut row: Vec<String> = Vec::new();
     let mut cell_type = String::new();
     let mut value = String::new();
@@ -349,15 +432,21 @@ fn sheet_text(xml: &str, shared: &[String]) -> String {
                         _ => value.clone(),
                     };
                     if !text.trim().is_empty() {
+                        size += text.trim().len() + 3;
                         row.push(text.trim().to_string());
+                    }
+                    if size > limit {
+                        break;
                     }
                 }
                 b"row" => {
                     if !row.is_empty() {
-                        lines.push(row.join(" | "));
+                        let line = row.join(" | ");
+                        size += line.len() + 1;
+                        lines.push(line);
                         row.clear();
                     }
-                    if lines.len() >= MAX_SHEET_ROWS {
+                    if lines.len() >= MAX_SHEET_ROWS || size > limit {
                         break;
                     }
                 }
@@ -369,7 +458,18 @@ fn sheet_text(xml: &str, shared: &[String]) -> String {
             _ => {}
         }
     }
-    lines.join("\n")
+    if !row.is_empty() {
+        lines.push(row.join(" | "));
+    }
+    let mut text = lines.join("\n");
+    if text.len() > limit {
+        let mut cut = limit;
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        text.truncate(cut);
+    }
+    text
 }
 
 /// Elements whose content is never body text (the title is taken separately).
@@ -749,5 +849,59 @@ mod tests {
             text,
         }]);
         assert_eq!(chunks.len(), 3);
+    }
+
+    #[test]
+    fn rejects_office_files_that_inflate_past_the_budget() {
+        let slide = " ".repeat(30 * 1024 * 1024);
+        let file = office_file(&[
+            ("ppt/slides/slide1.xml", &slide),
+            ("ppt/slides/slide2.xml", &slide),
+        ]);
+        assert!(file.len() < 1024 * 1024);
+        assert!(extract("pptx", &file).is_err());
+    }
+
+    #[test]
+    fn reads_each_sheet_part_once() {
+        let file = office_file(&[
+            (
+                "xl/workbook.xml",
+                r#"<workbook><sheets><sheet name="A" r:id="rId1"/><sheet name="B" r:id="rId1"/><sheet name="C" r:id="rId1"/></sheets></workbook>"#,
+            ),
+            (
+                "xl/_rels/workbook.xml.rels",
+                r#"<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>"#,
+            ),
+            (
+                "xl/worksheets/sheet1.xml",
+                r#"<worksheet><sheetData><row><c t="inlineStr"><is><t>hi</t></is></c></row></sheetData></worksheet>"#,
+            ),
+        ]);
+        let doc = extract("xlsx", &file).unwrap();
+        assert_eq!(doc.sections.len(), 1);
+    }
+
+    #[test]
+    fn bounds_sheet_text_built_from_repeated_shared_strings() {
+        let shared = vec!["x".repeat(1000)];
+        let row = r#"<c t="s"><v>0</v></c>"#.repeat(100);
+        let xml = format!("<sheetData><row>{row}</row><row>{row}</row></sheetData>");
+        let text = sheet_text(&xml, &shared, 5_000);
+        assert!(text.len() <= 5_000);
+        assert!(!text.is_empty());
+    }
+
+    #[test]
+    fn caps_text_over_all_sections() {
+        let mut sections = (0..5)
+            .map(|_| Section {
+                locator: None,
+                text: "é".repeat(10),
+            })
+            .collect::<Vec<_>>();
+        cap_text(&mut sections, 45);
+        assert_eq!(sections.len(), 3);
+        assert_eq!(sections.iter().map(|s| s.text.len()).sum::<usize>(), 44);
     }
 }
