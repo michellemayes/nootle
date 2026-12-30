@@ -51,6 +51,9 @@ pub(crate) fn show_corner_window(
             .shadow(false)
             .always_on_top(true)
             .visible_on_all_workspaces(true)
+            // Kept out of screen shares and recordings: the brief shows
+            // private meeting notes over whatever is being shared.
+            .content_protected(true)
             .skip_taskbar(true)
             // Don't pull focus away from the meeting app, but still take a
             // click on the first try.

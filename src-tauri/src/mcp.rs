@@ -670,6 +670,7 @@ fn transcript_line(s: &crate::db::TranscriptSegment) -> String {
 }
 
 type EngineSlot = Arc<tokio::sync::Mutex<Option<EmbeddingEngine>>>;
+type LlmSlot = Arc<tokio::sync::RwLock<Option<(String, Arc<LlmRegistry>)>>>;
 
 #[derive(Clone)]
 pub struct NootleMcpServer {
@@ -679,7 +680,7 @@ pub struct NootleMcpServer {
     engine: EngineSlot,
     /// The LLMs on this machine, detected on first use and again when a
     /// caller asks for one that wasn't there.
-    llm: Arc<tokio::sync::RwLock<Option<Arc<LlmRegistry>>>>,
+    llm: LlmSlot,
     /// The tools this server offers: all of them, or only read-only ones.
     tool_router: rmcp::handler::server::router::tool::ToolRouter<Self>,
 }
@@ -689,19 +690,30 @@ impl NootleMcpServer {
     async fn detect_llms(&self) -> crate::error::Result<Arc<LlmRegistry>> {
         let db = self.db.clone();
         // Detection probes Ollama and spawns processes.
-        let llm = Arc::new(blocking(move || Ok(LlmRegistry::detect(&db))).await?);
-        *self.llm.write().await = Some(llm.clone());
+        let (fingerprint, llm) = blocking(move || {
+            Ok((
+                LlmRegistry::config_fingerprint(&db),
+                Arc::new(LlmRegistry::detect(&db)),
+            ))
+        })
+        .await?;
+        *self.llm.write().await = Some((fingerprint, llm.clone()));
         Ok(llm)
     }
 
     /// The cached LLMs, detected again if `provider` (or, without one, any
-    /// provider) is missing, since it may have been set up since.
+    /// provider) is missing, since it may have been set up since, or if a key
+    /// or the custom endpoint changed, so a deleted or moved endpoint's key
+    /// isn't used any more.
     async fn registry(&self, provider: Option<&str>) -> crate::error::Result<Arc<LlmRegistry>> {
-        if let Some(llm) = self.llm.read().await.as_ref() {
-            let found = match provider {
-                Some(p) => llm.get_provider(p).is_some(),
-                None => !llm.provider_names().is_empty(),
-            };
+        let db = self.db.clone();
+        let current = blocking(move || Ok(LlmRegistry::config_fingerprint(&db))).await?;
+        if let Some((fingerprint, llm)) = self.llm.read().await.as_ref() {
+            let found = *fingerprint == current
+                && match provider {
+                    Some(p) => llm.get_provider(p).is_some(),
+                    None => !llm.provider_names().is_empty(),
+                };
             if found {
                 return Ok(llm.clone());
             }
@@ -1155,7 +1167,7 @@ impl NootleMcpServer {
         respond(
             blocking(move || {
                 let rename =
-                    |engine| ops::rename_speaker(&db, engine, &p.meeting_id, &p.from, &p.to);
+                    |engine| ops::rename_speaker(&db, engine, &p.meeting_id, &p.from, &p.to, false);
                 // Load the search model only to rebuild an index the meeting
                 // already had; without it the next indexing pass rebuilds it.
                 let changed = if db.has_meeting_chunks(&p.meeting_id)? {
@@ -2148,7 +2160,7 @@ impl NootleMcpServer {
 
     #[tool(
         title = "Set setting",
-        description = "Change one of the settings get_settings lists, except remote_control_enabled and snapshots_enabled, which only the user changes. Switches take \"true\" or \"false\"; summarization_provider takes a provider from list_llm_models, or \"\" for automatic; summarization_model one of its model IDs.",
+        description = "Change one of the settings get_settings lists, except these, which only the user changes: remote_control_enabled, remember_voices, local_only, crash_reports, snapshots_enabled, handoff_app, handoff_url, pre_meeting_brief, live_assist, call_names_enabled, auto_install_updates, consent_reminder and consent_message. Switches take \"true\" or \"false\"; summarization_provider takes a provider from list_llm_models, or \"\" for automatic; summarization_model one of its model IDs.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,

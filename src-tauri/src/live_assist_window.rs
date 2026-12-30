@@ -24,6 +24,8 @@ pub fn open_live_assist_window(app: AppHandle, meeting_id: String) -> Result<(),
         .min_inner_size(300.0, 360.0)
         .always_on_top(true)
         .visible_on_all_workspaces(true)
+        // Answers come from private documents; keep them out of screen shares.
+        .content_protected(true)
         .build()
         .map_err(|e| e.to_string())?;
     let handle = app.clone();

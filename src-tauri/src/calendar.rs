@@ -54,7 +54,9 @@ pub fn upcoming(hours: i64) -> UpcomingEvents {
 
 /// One meeting can sit in several calendars (a shared team calendar and your
 /// own, say), each copy with its own identifier. Copies share a title and
-/// time; the one with the call link and the most guests is kept.
+/// time, and never two different call links: a lookalike invite with
+/// another link stays a separate event instead of replacing the real one.
+/// Of the copies, the one with the call link and the most guests is kept.
 fn dedupe(events: Vec<CalendarEvent>) -> Vec<CalendarEvent> {
     let key = |e: &CalendarEvent| {
         (
@@ -70,7 +72,14 @@ fn dedupe(events: Vec<CalendarEvent>) -> Vec<CalendarEvent> {
     let rank = |e: &CalendarEvent| (e.meeting_url.is_some(), e.attendee_count);
     let mut kept: Vec<CalendarEvent> = Vec::with_capacity(events.len());
     for event in events {
-        match kept.iter_mut().find(|k| key(k) == key(&event)) {
+        let same_call = |k: &CalendarEvent| match (&k.meeting_url, &event.meeting_url) {
+            (Some(a), Some(b)) => a == b,
+            _ => true,
+        };
+        match kept
+            .iter_mut()
+            .find(|k| key(k) == key(&event) && same_call(k))
+        {
             Some(existing) if rank(&event) > rank(existing) => *existing = event,
             Some(_) => {}
             None => kept.push(event),
@@ -203,8 +212,17 @@ pub fn find_meeting_url<'a>(texts: impl IntoIterator<Item = &'a str>) -> Option<
                 .take_while(|c| !c.is_whitespace() && !"<>\"'()[]".contains(*c))
                 .collect();
             let url = url.trim_end_matches(['.', ',', ';']);
-            let rest = &url["https://".len()..];
-            let host = rest.split(['/', '?', '#', ':']).next().unwrap_or_default();
+            // Parsed the way a browser will open it, so a backslash or an
+            // `@` can't make the checked host differ from the one visited.
+            let parsed = url::Url::parse(url).ok()?;
+            if parsed.scheme() != "https"
+                || !parsed.username().is_empty()
+                || parsed.password().is_some()
+            {
+                return None;
+            }
+            let host = parsed.host_str()?;
+            let rest = format!("{host}{}", parsed.path());
             MEETING_HOSTS
                 .iter()
                 .any(|known| match known.split_once('/') {
@@ -432,6 +450,19 @@ mod tests {
     }
 
     #[test]
+    fn a_lookalike_with_another_call_link_stays_separate() {
+        let start = Utc::now();
+        let mut real = event("real", start, 10);
+        real.meeting_url = Some("https://zoom.us/j/1".into());
+        let mut fake = real.clone();
+        fake.id = "fake".into();
+        fake.attendee_count = 99;
+        fake.meeting_url = Some("https://zoom.us/j/666".into());
+        let ids: Vec<_> = dedupe(vec![real, fake]).into_iter().map(|e| e.id).collect();
+        assert_eq!(ids, ["real", "fake"]);
+    }
+
+    #[test]
     fn keeps_a_meetings_calendar_context() {
         let db = Database::new_in_memory().unwrap();
         let meeting = db
@@ -481,6 +512,14 @@ mod tests {
             Some("https://app.slack.com/huddle/T1/C2".into())
         );
         assert_eq!(find_meeting_url(["Room 4B", "no link here"]), None);
+        for phish in [
+            r"https://evil.example\.zoom.us/j/1",
+            r"https://evil.example\@zoom.us/j/1",
+            "https://zoom.us@evil.example/j/1",
+            "https://user:pw@zoom.us/j/1",
+        ] {
+            assert_eq!(find_meeting_url([phish]), None, "{phish}");
+        }
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { LIMITS, overLimit, reportSignal, resetForTests, signalEvent, type SecuritySignal } from "@/lib/abuse";
+import { LIMITS, clientKey, overLimit, reportSignal, resetForTests, signalEvent, type SecuritySignal } from "@/lib/abuse";
 import { handleMcp } from "@/lib/mcp";
 import { createRoute } from "@/lib/sealed-routes";
 import { blobKV } from "@/lib/kv";
@@ -30,6 +30,14 @@ describe("request caps", () => {
     for (let i = 0; i <= limit; i++) overLimit(from("203.0.113.7"), "sign-in-email", 1000);
     assert.equal(overLimit(from("203.0.113.8"), "sign-in-email", 1000), null);
     assert.equal(overLimit(from("203.0.113.7"), "oauth-register", 1000), null);
+  });
+
+  it("keys IPv6 callers by their /64, so rotating addresses inside it doesn't help", () => {
+    assert.equal(clientKey(from("2001:db8:1:2::1")), "2001:db8:1:2::/64");
+    assert.equal(clientKey(from("2001:0db8:0001:0002:aaaa:bbbb:cccc:dddd")), "2001:db8:1:2::/64");
+    assert.equal(clientKey(from("::1")), "0:0:0:0::/64");
+    for (let i = 0; i < limit; i++) overLimit(from(`2001:db8:1:2::${i + 1}`), "sign-in-email", 1000);
+    assert.equal(overLimit(from("2001:db8:1:2:ffff::9"), "sign-in-email", 1000)?.status, 429);
   });
 
   it("lets the address back in when the window ends", () => {

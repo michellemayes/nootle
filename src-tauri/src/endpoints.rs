@@ -124,7 +124,10 @@ pub fn save(
     let base_url = normalize_base_url(base_url)?;
     let models = normalize_models(kind, models)?;
     // A key belongs to the server it was entered for, and mustn't follow the URL to another.
-    let moved = load(db, kind).is_some_and(|old| host_of(&old.base_url) != host_of(&base_url));
+    let downgraded = |old: &str| old.starts_with("https:") && !base_url.starts_with("https:");
+    let moved = load(db, kind).is_some_and(|old| {
+        host_of(&old.base_url) != host_of(&base_url) || downgraded(&old.base_url)
+    });
     if moved && api_key.is_none() {
         db.delete_api_key(kind.key_name())?;
     }
@@ -229,6 +232,10 @@ mod tests {
         assert!(save("https://evil.example/v1", Some("sk-2"))
             .api_key
             .is_some());
+        assert!(
+            save("http://evil.example:443/v1", None).api_key.is_none(),
+            "not sent in the clear after a downgrade"
+        );
     }
 
     #[test]

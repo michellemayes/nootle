@@ -158,6 +158,22 @@ impl LlmRegistry {
         registry
     }
 
+    /// A hash of the stored keys and custom endpoint that [`Self::detect`]
+    /// reads, so a long-lived holder (the MCP server) can tell that a key or
+    /// endpoint was changed or removed since it detected.
+    pub fn config_fingerprint(db: &crate::db::Database) -> String {
+        let mut parts: Vec<String> = KEYED_PROVIDERS
+            .iter()
+            .map(|name| db.get_api_key(name).ok().flatten().unwrap_or_default())
+            .collect();
+        if let Some(e) = crate::endpoints::load(db, crate::endpoints::Kind::Chat) {
+            parts.push(e.base_url);
+            parts.push(e.models.join(","));
+            parts.push(e.api_key.unwrap_or_default());
+        }
+        crate::knowledge::content_hash(parts.join("\u{0}").as_bytes())
+    }
+
     pub fn register(&mut self, provider: Box<dyn LlmProvider>) {
         self.providers.push(provider);
     }

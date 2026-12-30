@@ -3,6 +3,7 @@
 // client_id is an https URL whose JSON names the client and its redirect URIs.
 
 import { lookup as dnsLookup } from "node:dns/promises";
+import { request as httpsRequest } from "node:https";
 import { BlockList, isIP } from "node:net";
 
 export interface ClientMetadata {
@@ -11,7 +12,8 @@ export interface ClientMetadata {
 }
 
 export interface FetchDeps {
-  fetch: typeof fetch;
+  /** Connects to `address`, the one that was checked, while keeping the URL's host for TLS and Host. */
+  fetch: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }, address: string) => Promise<Response>;
   lookup: (hostname: string) => Promise<{ address: string }[]>;
   now: () => number;
 }
@@ -60,6 +62,55 @@ function ttl(cacheControl: string | null): number {
   return maxAge ? Math.min(Number(maxAge[1]) * 1000, MAX_TTL_MS) : DEFAULT_TTL_MS;
 }
 
+/**
+ * GET over https to an address already checked, so a DNS answer that
+ * changes between the check and the connection (rebinding) can't send the
+ * request to a private address. Redirects are not followed.
+ */
+function pinnedFetch(
+  url: string,
+  init: { headers: Record<string, string>; signal: AbortSignal },
+  address: string,
+): Promise<Response> {
+  return new Promise((resolve, reject) => {
+    const family = isIP(address);
+    const request = httpsRequest(
+      url,
+      {
+        method: "GET",
+        headers: init.headers,
+        signal: init.signal,
+        lookup: (_host, options, callback) =>
+          (options as { all?: boolean }).all
+            ? (callback as (e: null, a: { address: string; family: number }[]) => void)(null, [{ address, family }])
+            : callback(null, address, family),
+      },
+      (res) => {
+        const headers = new Headers();
+        for (const [key, value] of Object.entries(res.headers)) {
+          if (typeof value === "string") headers.set(key, value);
+          else if (Array.isArray(value)) headers.set(key, value.join(", "));
+        }
+        const status = res.statusCode ?? 502;
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            res.on("data", (chunk: Buffer) => controller.enqueue(new Uint8Array(chunk)));
+            res.on("end", () => controller.close());
+            res.on("error", (e) => controller.error(e));
+          },
+          cancel() {
+            res.destroy();
+          },
+        });
+        const noBody = [101, 204, 205, 304].includes(status) || (status >= 300 && status < 400);
+        resolve(new Response(noBody ? null : body, { status, headers }));
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
+}
+
 async function readCapped(response: Response): Promise<string | null> {
   const reader = response.body?.getReader();
   if (!reader) return null;
@@ -85,7 +136,7 @@ async function readCapped(response: Response): Promise<string | null> {
 export async function fetchClientMetadata(
   clientId: string,
   isRedirectUri: (uri: unknown) => boolean,
-  deps: FetchDeps = { fetch, lookup: (host) => dnsLookup(host, { all: true }), now: Date.now },
+  deps: FetchDeps = { fetch: pinnedFetch, lookup: (host) => dnsLookup(host, { all: true }), now: Date.now },
 ): Promise<ClientMetadata | null> {
   if (!isMetadataClientId(clientId)) return null;
   const cached = cache.get(clientId);
@@ -97,11 +148,11 @@ export async function fetchClientMetadata(
     const addresses = isIP(host) ? [{ address: host }] : await deps.lookup(host);
     if (addresses.length === 0 || addresses.some(({ address }) => isPrivateAddress(address))) return null;
 
-    const response = await deps.fetch(clientId, {
-      headers: { accept: "application/json" },
-      redirect: "error",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
+    const response = await deps.fetch(
+      clientId,
+      { headers: { accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) },
+      addresses[0].address,
+    );
     if (!response.ok) return null;
     const body = await readCapped(response);
     const doc = body && (JSON.parse(body) as Record<string, unknown>);

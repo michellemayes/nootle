@@ -42,6 +42,11 @@ const SHARE_ALL_CONCURRENCY: usize = 4;
 const SHARE_ALL_DEBOUNCE: Duration = Duration::from_secs(3);
 static SHARE_ALL_WAKE: Notify = Notify::const_new();
 /// The connector id and list hash last uploaded, so unchanged lists aren't re-sent.
+/// Held across every change to the connector (create, delete, list sync), so
+/// overlapping calls can't drop a live connector's token or bring back one
+/// that was just turned off.
+static CONNECTOR_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 static LAST_CONNECTOR_LIST: std::sync::Mutex<Option<(String, String)>> =
     std::sync::Mutex::new(None);
 
@@ -148,18 +153,23 @@ async fn save_share(
     let was_listed = existing.as_ref().is_some_and(|s| s.ai_access);
     let previous = existing.as_ref().map(Upload::from);
     let upload = upload(db, previous, &content, "save the share link").await?;
-    let share = db
-        .save_meeting_share(MeetingShare {
-            meeting_id: meeting_id.to_string(),
-            url: format!("{SITE}/s/{}#{}", upload.id, upload.key),
-            share_id: upload.id,
-            key: upload.key,
-            token: upload.token,
-            include_transcript,
-            ai_access,
-            updated_at: String::new(),
-        })
-        .map_err(|e| e.to_string())?;
+    let share = db.save_meeting_share(MeetingShare {
+        meeting_id: meeting_id.to_string(),
+        url: format!("{SITE}/s/{}#{}", upload.id, upload.key),
+        share_id: upload.id,
+        key: upload.key,
+        token: upload.token,
+        include_transcript,
+        ai_access,
+        updated_at: String::new(),
+    });
+    let share = match share {
+        Ok(share) => share,
+        Err(e) => {
+            let _ = revoke_deleted(db).await;
+            return Err(e.to_string());
+        }
+    };
     Ok((share, was_listed))
 }
 
@@ -479,6 +489,7 @@ pub fn connector_meeting_id(db: &Database, meeting_id: &str) -> Result<Option<St
 /// earlier one.
 pub async fn create_connector(db: &Arc<Database>) -> Result<ConnectorAccess, String> {
     crate::llm::ensure_may_send(db, "nootle.ai")?;
+    let _lock = CONNECTOR_LOCK.lock().await;
     // The old key is revoked before its token is dropped: if that fails,
     // nothing changes and the user can try again.
     if let Some(old) = connector(db)? {
@@ -503,6 +514,7 @@ pub async fn create_connector(db: &Arc<Database>) -> Result<ConnectorAccess, Str
 
 /// Turns the connector off: its link stops working.
 pub async fn delete_connector(db: &Database) -> Result<(), String> {
+    let _lock = CONNECTOR_LOCK.lock().await;
     let Some(connector) = connector(db)? else {
         return Ok(());
     };
@@ -519,6 +531,10 @@ pub async fn delete_connector(db: &Database) -> Result<(), String> {
 /// Brings the connector's list up to date with the shares, if it's on and
 /// the list changed since this app last sent it.
 async fn sync_connector(db: &Database) -> Result<(), String> {
+    if crate::llm::local_only_enabled(db) {
+        return Ok(());
+    }
+    let _lock = CONNECTOR_LOCK.lock().await;
     let Some(connector) = connector(db)? else {
         return Ok(());
     };
@@ -1045,6 +1061,17 @@ mod tests {
         );
         db.delete_meeting(&meeting.id).unwrap();
         assert!(db.get_meeting_share(&meeting.id).unwrap().is_none());
+
+        let late = MeetingShare {
+            share_id: "s2".into(),
+            token: "t2".into(),
+            ..saved
+        };
+        assert!(db.save_meeting_share(late).is_err());
+        assert!(db
+            .list_share_revocations()
+            .unwrap()
+            .contains(&("s2".to_string(), "t2".to_string())));
     }
 
     #[test]

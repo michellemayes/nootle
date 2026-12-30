@@ -1,5 +1,11 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { REFERRAL_ALPHABET, REFERRAL_CODE, type Account } from "@/lib/account/types";
+import {
+  MAGIC_LINK_COOLDOWN_SECONDS,
+  REFERRAL_ALPHABET,
+  REFERRAL_CODE,
+  type Account,
+  type RevokedSession,
+} from "@/lib/account/types";
 import { blobKV, memoryKV, type KV } from "@/lib/kv";
 
 export const normalizeEmail = (email: string) => email.trim().toLowerCase();
@@ -12,6 +18,15 @@ const polarKey = (customerId: string) => `polar-customers/${customerId}.json`;
 
 const ACCOUNT_ID = /^[A-Za-z0-9_-]{16}$/;
 const POLAR_ID = /^[A-Za-z0-9-]{1,64}$/;
+
+const MAX_WRITE_ATTEMPTS = 5;
+const HOUR_MS = 60 * 60 * 1000;
+const MAGIC_LINKS_PER_HOUR = 10;
+
+const mergeRevoked = (a: RevokedSession[] = [], b: RevokedSession[] = []) => {
+  const byId = new Map([...a, ...b].map((r) => [r.id, r]));
+  return [...byId.values()];
+};
 
 const referralCode = () => Array.from({ length: 8 }, () => REFERRAL_ALPHABET[randomInt(REFERRAL_ALPHABET.length)]).join("");
 
@@ -32,13 +47,40 @@ export function accountStore(kv: KV) {
   const findByPolarCustomer = (customerId: string) =>
     typeof customerId === "string" && POLAR_ID.test(customerId) ? byIndex(polarKey(customerId)) : Promise.resolve(null);
 
+  /**
+   * Reads the account, applies `change`, and writes it only if no other write
+   * landed in between, retrying otherwise. Every account write goes through
+   * here, so a webhook can't undo "sign out every Mac" and the other way round.
+   */
+  async function updateAccount(id: string, change: (account: Account) => void | Promise<void>): Promise<Account | null> {
+    if (typeof id !== "string" || !ACCOUNT_ID.test(id)) return null;
+    for (let attempt = 0; attempt < MAX_WRITE_ATTEMPTS; attempt++) {
+      const current = await kv.getVersioned<Account>(accountKey(id));
+      if (!current) return null;
+      const account = current.value;
+      await change(account);
+      if (await kv.putIfVersion(accountKey(id), account, current.version)) {
+        if (account.polarCustomerId && POLAR_ID.test(account.polarCustomerId)) {
+          await kv.put(polarKey(account.polarCustomerId), { id: account.id });
+        }
+        return account;
+      }
+    }
+    throw new Error("The account changed too often to save; try again");
+  }
+
+  /**
+   * Writes `account` as it is, keeping whichever sign-outs the stored copy
+   * has that this one missed. Prefer `updateAccount`.
+   */
   async function saveAccount(account: Account): Promise<void> {
-    await Promise.all([
-      kv.put(accountKey(account.id), account),
-      account.polarCustomerId && POLAR_ID.test(account.polarCustomerId)
-        ? kv.put(polarKey(account.polarCustomerId), { id: account.id })
-        : null,
-    ]);
+    const saved = await updateAccount(account.id, (stored) => {
+      const deviceVersion = Math.max(stored.deviceVersion, account.deviceVersion);
+      const revokedSessions = mergeRevoked(stored.revokedSessions, account.revokedSessions);
+      Object.assign(stored, account, { deviceVersion, revokedSessions });
+    });
+    if (!saved) await kv.put(accountKey(account.id), account);
+    Object.assign(account, saved ?? {});
   }
 
   async function reserveCode(id: string): Promise<string> {
@@ -90,14 +132,29 @@ export function accountStore(kv: KV) {
     findByPolarCustomer,
     createAccount,
     saveAccount,
+    updateAccount,
     async referralCodeExists(code: string): Promise<boolean> {
       return isCode(code) && (await kv.get(codeKey(code))) !== null;
     },
-    async magicLinkSentAt(email: string): Promise<number | null> {
-      return (await kv.get<{ sentAt: number }>(magicKey(email)))?.sentAt ?? null;
-    },
-    async markMagicLinkSent(email: string, sentAt = Date.now()): Promise<void> {
-      await kv.put(magicKey(email), { sentAt });
+    /**
+     * Claims one sign-in email to `email`: the answer is 0 when it may be sent
+     * now, else how many ms to wait. Checked and recorded in one conditional
+     * write, so parallel requests can't both pass the cooldown, and capped
+     * per hour across every caller.
+     */
+    async claimMagicLink(email: string, now = Date.now()): Promise<number> {
+      const key = magicKey(email);
+      const current = await kv.getVersioned<{ sentAt?: number; sends?: number[] }>(key);
+      const sends = (current?.value.sends ?? (current?.value.sentAt ? [current.value.sentAt] : [])).filter(
+        (t) => t > now - HOUR_MS,
+      );
+      const last = Math.max(0, ...sends);
+      const cooldown = last + MAGIC_LINK_COOLDOWN_SECONDS * 1000 - now;
+      if (cooldown > 0) return cooldown;
+      if (sends.length >= MAGIC_LINKS_PER_HOUR) return Math.min(...sends) + HOUR_MS - now;
+      const next = { sends: [...sends, now] };
+      const won = current ? await kv.putIfVersion(key, next, current.version) : await kv.putIfAbsent(key, next);
+      return won ? 0 : MAGIC_LINK_COOLDOWN_SECONDS * 1000;
     },
   };
 }
@@ -114,3 +171,5 @@ export const getAccount = (id: string) => defaultStore().getAccount(id);
 export const referralCodeExists = (code: string) => defaultStore().referralCodeExists(code);
 export const createAccount = (input: { email: string; referredBy?: string }) => defaultStore().createAccount(input);
 export const saveAccount = (account: Account) => defaultStore().saveAccount(account);
+export const updateAccount = (id: string, change: (account: Account) => void | Promise<void>) =>
+  defaultStore().updateAccount(id, change);

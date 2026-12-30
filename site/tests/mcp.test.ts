@@ -224,7 +224,7 @@ describe("OAuth client ID metadata documents", () => {
   const url = "https://client.example/oauth/metadata.json";
   const isRedirect = (uri: unknown) => typeof uri === "string" && uri.startsWith("https://");
   const deps = (doc: unknown, address = "93.184.216.34", headers: Record<string, string> = {}): FetchDeps => ({
-    fetch: (async () => new Response(JSON.stringify(doc), { headers })) as typeof fetch,
+    fetch: async () => new Response(JSON.stringify(doc), { headers }),
     lookup: async () => [{ address }],
     now: () => Date.now(),
   });

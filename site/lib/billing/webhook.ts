@@ -41,7 +41,7 @@ export interface PolarOrder {
 }
 
 export type PolarEvent =
-  | { type: "order.paid"; data: PolarOrder }
+  | { type: "order.paid" | "order.refunded"; data: PolarOrder }
   | {
       type:
         | "subscription.created"
@@ -75,24 +75,39 @@ export function productsFromEnv(env: Record<string, string | undefined> = proces
 const metaString = (meta: Record<string, unknown> | undefined, key: string) =>
   typeof meta?.[key] === "string" ? (meta[key] as string) : undefined;
 
-/** Creates an account for a guest checkout. */
+/** The account an event is about, if one exists already. */
+async function existingAccountFor(
+  store: AccountStore,
+  customer: PolarCustomer | undefined,
+  customerId: string | undefined,
+  metadata: Record<string, unknown> | undefined,
+): Promise<Account | null> {
+  return (
+    (customer?.external_id && (await store.getAccount(customer.external_id))) ||
+    (metaString(metadata, "accountId") && (await store.getAccount(metaString(metadata, "accountId")!))) ||
+    (customerId && (await store.findByPolarCustomer(customerId))) ||
+    null
+  );
+}
+
+/**
+ * The account an order or subscription belongs to, creating one for a buyer
+ * Nootle hasn't seen. An existing account is matched only by the ids Nootle's
+ * own checkout attaches, never by the checkout email alone, which anyone can
+ * type: a stranger's purchase mustn't attach to someone else's account.
+ */
 async function accountFor(
   store: AccountStore,
   customer: PolarCustomer | undefined,
   customerId: string | undefined,
   metadata: Record<string, unknown> | undefined,
 ): Promise<Account | null> {
-  const found =
-    (customer?.external_id && (await store.getAccount(customer.external_id))) ||
-    (metaString(metadata, "accountId") && (await store.getAccount(metaString(metadata, "accountId")!))) ||
-    (customerId && (await store.findByPolarCustomer(customerId))) ||
-    (customer?.email && (await store.findByEmail(customer.email))) ||
-    null;
-  const account =
-    found ||
-    (customer?.email
-      ? await store.createAccount({ email: customer.email, referredBy: validRef(metaString(metadata, "ref")) })
-      : null);
+  const found = await existingAccountFor(store, customer, customerId, metadata);
+  let account = found;
+  if (!account && customer?.email) {
+    if (await store.findByEmail(customer.email)) return null;
+    account = await store.createAccount({ email: customer.email, referredBy: validRef(metaString(metadata, "ref")) });
+  }
   if (account && customerId && !account.polarCustomerId) account.polarCustomerId = customerId;
   return account;
 }
@@ -195,6 +210,7 @@ async function applyOrder(order: PolarOrder, deps: WebhookDeps, now: Date): Prom
     if (!entry.paidAt) {
       entry.paidAt = now.toISOString();
       rewarded = { referrerId: referrer.id, via: await reward(referrer, deps, now) };
+      account.referralRewardOrder = order.id;
     }
     account.referrerRewarded = true;
   }
@@ -204,10 +220,48 @@ async function applyOrder(order: PolarOrder, deps: WebhookDeps, now: Date): Prom
   return { handled: true, accountId: account.id, rewarded };
 }
 
+/**
+ * A refunded order takes back what it gave: a lifetime plan, and the
+ * referrer's reward when this order earned it, so buying and refunding can't
+ * farm referral months. A reward Polar already added to a subscription's
+ * renewal is taken back from bonus days instead, where there are any.
+ */
+async function applyRefund(order: PolarOrder, deps: WebhookDeps, now: Date): Promise<WebhookResult> {
+  const { store } = deps;
+  const found = await existingAccountFor(store, order.customer, order.customer_id, order.metadata);
+  if (!found) return { handled: false };
+  const marker = `refund:${order.id}`;
+  let referrerCode: string | undefined;
+  const account = await store.updateAccount(found.id, (a) => {
+    if (a.processedOrders.includes(marker)) return;
+    if (order.product_id && deps.products[order.product_id] === "lifetime" && isLifetime(a.plan)) a.plan = { tier: "free" };
+    if (a.referralRewardOrder === order.id) {
+      referrerCode = a.referredBy;
+      a.referrerRewarded = false;
+      a.referralRewardOrder = undefined;
+    }
+    a.processedOrders = [...a.processedOrders, marker].slice(-MAX_PROCESSED_ORDERS);
+  });
+  if (!account) return { handled: false };
+  const referrer = referrerCode ? await store.findByReferralCode(referrerCode) : null;
+  if (referrer) {
+    await store.updateAccount(referrer.id, (r) => {
+      const entry = r.referrals.find((e) => e.accountId === account.id);
+      if (entry) entry.paidAt = undefined;
+      if (r.bonusProUntil) {
+        const until = Date.parse(r.bonusProUntil) - REFERRAL_REWARD_DAYS * DAY_MS;
+        r.bonusProUntil = until > now.getTime() ? new Date(until).toISOString() : undefined;
+      }
+    });
+  }
+  return { handled: true, accountId: account.id };
+}
+
 /** Unknown events are ignored. */
 export async function applyEvent(event: PolarEvent, deps: WebhookDeps): Promise<WebhookResult> {
   const now = deps.now ?? new Date();
   if (event.type === "order.paid") return applyOrder(event.data as PolarOrder, deps, now);
+  if (event.type === "order.refunded") return applyRefund(event.data as PolarOrder, deps, now);
   if (!event.type.startsWith("subscription.")) return { handled: false };
   const handled = ["created", "updated", "active", "canceled", "uncanceled", "revoked"];
   const kind = event.type.slice("subscription.".length);

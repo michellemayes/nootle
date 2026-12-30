@@ -3,14 +3,16 @@
 // connector key. In a Claude Team or Enterprise workspace, an owner adds the
 // connector once and every member connects to their own meetings.
 //
-// The connector doesn't use nootle.ai accounts and keeps no OAuth state: client ids, codes and
+// The connector doesn't use nootle.ai accounts: client ids, codes and
 // tokens are sealed (AES-256-GCM) with a server secret, and each code and
 // token carries the person's connector key inside. So, as with a connector
 // link, the AI client holds the key and nootle.ai never stores it; it opens
-// a token only while answering that client's request.
+// a token only while answering that client's request. The one thing stored
+// is a counter per sign-in, so each refresh token works once.
 
-import { createHash, hkdfSync } from "node:crypto";
+import { createHash, hkdfSync, randomBytes } from "node:crypto";
 import { fetchClientMetadata, isMetadataClientId } from "@/lib/client-metadata";
+import { blobKV, type KV } from "@/lib/kv";
 import { sealer } from "@/lib/seal";
 
 /** How long each sealed thing is good for, in seconds. Client ids never expire. */
@@ -182,21 +184,53 @@ export function approve(request: AuthorizeRequest, credential: string, origin: s
 interface Grant {
   credential: string;
   client_id: string;
+  /** The sign-in this token belongs to, and which of its refresh tokens it is. */
+  family?: string;
+  n?: number;
 }
 
 type TokenError = { error: string; error_description?: string };
 
-function tokens({ credential, client_id }: Grant) {
+const SIGN_IN_AGAIN: TokenError = { error: "invalid_grant", error_description: "Sign in again" };
+const familyKey = (family: string) => `oauth/refresh/${family}.json`;
+const FAMILY = /^[A-Za-z0-9_-]{22}$/;
+
+function tokens({ credential, client_id }: Grant, family: string, n: number) {
   return {
     access_token: expiring("access", { credential }),
     token_type: "Bearer",
     expires_in: LIFETIME.access,
-    refresh_token: expiring("refresh", { credential, client_id }),
+    refresh_token: expiring("refresh", { credential, client_id, family, n }),
   };
 }
 
+async function startFamily(grant: Grant, kv: KV) {
+  const family = randomBytes(16).toString("base64url");
+  await kv.put(familyKey(family), { n: 0 });
+  return tokens(grant, family, 0);
+}
+
+/**
+ * Trades a refresh token for new tokens, once: each sign-in keeps a counter,
+ * and only the newest refresh token moves it on. An older one coming back
+ * means a copy is in use, so the whole sign-in ends and the client signs in
+ * again (OAuth 2.1 refresh-token rotation with reuse detection).
+ */
+async function refresh(grant: Grant, kv: KV) {
+  if (grant.family === undefined) return startFamily(grant, kv);
+  if (!FAMILY.test(grant.family) || typeof grant.n !== "number") return SIGN_IN_AGAIN;
+  const key = familyKey(grant.family);
+  const stored = await kv.getVersioned<{ n: number }>(key);
+  if (!stored || stored.value.n < 0) return SIGN_IN_AGAIN;
+  if (stored.value.n !== grant.n || !(await kv.putIfVersion(key, { n: grant.n + 1 }, stored.version))) {
+    await kv.put(key, { n: -1 });
+    return SIGN_IN_AGAIN;
+  }
+  return tokens(grant, grant.family, grant.n + 1);
+}
+
 /** The token endpoint, for an `authorization_code` or `refresh_token` grant. */
-export function exchange(form: URLSearchParams): ReturnType<typeof tokens> | TokenError {
+export async function exchange(form: URLSearchParams, kv: KV = blobKV): Promise<ReturnType<typeof tokens> | TokenError> {
   const grantType = form.get("grant_type");
   if (grantType === "authorization_code") {
     const code = open<AuthorizeRequest & { credential: string }>("code", form.get("code"));
@@ -209,15 +243,13 @@ export function exchange(form: URLSearchParams): ReturnType<typeof tokens> | Tok
     ) {
       return { error: "invalid_grant", error_description: "The code is wrong, expired, or not this client's" };
     }
-    return tokens(code);
+    return startFamily(code, kv);
   }
   if (grantType === "refresh_token") {
     const grant = open<Grant>("refresh", form.get("refresh_token"));
     const clientId = form.get("client_id");
-    if (!grant || (clientId && clientId !== grant.client_id)) {
-      return { error: "invalid_grant", error_description: "Sign in again" };
-    }
-    return tokens(grant);
+    if (!grant || (clientId && clientId !== grant.client_id)) return SIGN_IN_AGAIN;
+    return refresh(grant, kv);
   }
   return { error: "unsupported_grant_type" };
 }

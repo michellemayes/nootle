@@ -1831,7 +1831,7 @@
   {
     "name": "set_setting",
     "title": "Set setting",
-    "description": "Change one of the settings get_settings lists, except remote_control_enabled and snapshots_enabled, which only the user changes. Switches take \"true\" or \"false\"; summarization_provider takes a provider from list_llm_models, or \"\" for automatic; summarization_model one of its model IDs.",
+    "description": "Change one of the settings get_settings lists, except these, which only the user changes: remote_control_enabled, remember_voices, local_only, crash_reports, snapshots_enabled, handoff_app, handoff_url, pre_meeting_brief, live_assist, call_names_enabled, auto_install_updates, consent_reminder and consent_message. Switches take \"true\" or \"false\"; summarization_provider takes a provider from list_llm_models, or \"\" for automatic; summarization_model one of its model IDs.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

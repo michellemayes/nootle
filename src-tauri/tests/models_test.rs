@@ -310,7 +310,7 @@ fn a_named_voice_is_recognised_next_time() {
 
     let first = record("first");
     // Speaker 1 opens the call ("Saturday, August fifteenth").
-    nootle_app_lib::ops::rename_speaker(&db, None, &first, "Speaker 1", "Ada").unwrap();
+    nootle_app_lib::ops::rename_speaker(&db, None, &first, "Speaker 1", "Ada", true).unwrap();
 
     let second = record("second");
     let segments = db.get_transcript(&second).unwrap();

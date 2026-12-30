@@ -18,18 +18,24 @@ export async function GET(request: Request) {
 
   const [account, cookieRef] = await Promise.all([getCurrentAccount({ device: false }), referralFromCookie()]);
   if (account && isLifetime(account.plan)) return Response.redirect(new URL("/account", url), 303);
-  const ref = cookieRef && cookieRef !== account?.referralCode ? cookieRef : undefined;
-  const firstPurchase = !account || account.processedOrders.length === 0;
+  // A purchase is tied to the account that made it, and the friend's discount
+  // to a first purchase, so a signed-out buyer signs in first and comes back.
+  if (!account) {
+    const next = `/api/checkout?plan=${interval}`;
+    return Response.redirect(new URL(`/signin?next=${encodeURIComponent(next)}`, url), 303);
+  }
+  const ref = cookieRef && cookieRef !== account.referralCode ? cookieRef : undefined;
+  const firstPurchase = account.processedOrders.length === 0;
   const discountId = ref && firstPurchase ? process.env.POLAR_REFERRAL_DISCOUNT_ID : undefined;
 
   const origin = siteOrigin(request);
   try {
     const checkout = await createCheckout({
       productId,
-      customer: account ? customerRefFor(account) : undefined,
-      email: account?.email,
+      customer: customerRefFor(account),
+      email: account.email,
       discountId,
-      metadata: { ...(ref && { ref }), ...(account && { accountId: account.id }) },
+      metadata: { ...(ref && { ref }), accountId: account.id },
       successUrl: `${origin}/account?welcome=1`,
       returnUrl: `${origin}/pricing`,
     });

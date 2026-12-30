@@ -124,6 +124,14 @@ pub const AGENT_LOCKED_SETTINGS: &[&str] = &[
     // Where "Continue in…" sends a meeting; an agent mustn't redirect it.
     crate::handoff::APP_SETTING,
     crate::handoff::URL_SETTING,
+    // What pops up or reads the screen on its own, and when updates install.
+    crate::brief::SETTING_KEY,
+    crate::live_assist::SETTING_KEY,
+    crate::call_names::SETTING_KEY,
+    crate::auto_update::SETTING_KEY,
+    // What every invitee is told about the recording.
+    CONSENT_REMINDER_SETTING,
+    CONSENT_MESSAGE_SETTING,
 ];
 
 /// Reminds you to tell people they're being recorded when a recording
@@ -815,21 +823,28 @@ pub fn meeting_analytics(db: &Database, meeting_id: &str) -> Result<Value> {
 /// Renames a speaker throughout a meeting ("Speaker 2" → "Priya"), or merges
 /// two speakers by renaming one onto the other, then rebuilds analytics and,
 /// when an embedding engine is loaded, the search index so they show the new
-/// name. Returns how many segments changed.
+/// name. Returns how many segments changed. Only a rename `by_user` in the
+/// app teaches Nootle the speaker's voice.
 pub fn rename_speaker(
     db: &Database,
     engine: Option<&mut EmbeddingEngine>,
     meeting_id: &str,
     from: &str,
     to: &str,
+    by_user: bool,
 ) -> Result<usize> {
     let to = to.trim();
     if to.is_empty() {
         return Err(anyhow!("Speaker name can't be empty"));
     }
     let changed = db.rename_speaker(meeting_id, from, to)?;
-    if let Err(e) = crate::voices::learn_from_rename(db, meeting_id, from, to) {
-        tracing::warn!("Couldn't learn {to}'s voice: {e}");
+    let voice = if by_user {
+        crate::voices::learn_from_rename(db, meeting_id, from, to)
+    } else {
+        crate::voices::follow_rename_unlearned(db, meeting_id, from, to)
+    };
+    if let Err(e) = voice {
+        tracing::warn!("Couldn't update {to}'s voice: {e}");
     }
     if let Err(e) = refresh_analytics(db, meeting_id) {
         tracing::warn!("Failed to compute analytics for {meeting_id}: {e}");

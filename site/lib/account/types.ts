@@ -26,6 +26,8 @@ export interface Account {
   referredBy?: string;
   /** Set once the referrer got their reward for this account, so later orders skip looking them up. */
   referrerRewarded?: boolean;
+  /** The order that earned the referrer's reward, so refunding it takes the reward back. */
+  referralRewardOrder?: string;
   polarCustomerId?: string;
   plan: Plan;
   /** Pro earned through referrals, on top of any plan. */
@@ -35,6 +37,18 @@ export interface Account {
   processedOrders: string[];
   /** Bumped to sign every connected Mac out. */
   deviceVersion: number;
+  /** Signed-out sessions and Mac tokens, refused until their grant would have expired. */
+  revokedSessions?: RevokedSession[];
+}
+
+export function isRevoked(account: Account, sid: string | undefined, now = Date.now()): boolean {
+  return Boolean(sid && account.revokedSessions?.some((r) => r.id === sid && (r.until === null || r.until > now)));
+}
+
+export interface RevokedSession {
+  id: string;
+  /** Epoch ms; forever (Infinity is not JSON) is stored as null. */
+  until: number | null;
 }
 
 /** GET /api/account, which the Nootle app reads too. */
