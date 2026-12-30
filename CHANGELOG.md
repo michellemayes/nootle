@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.86.4] - 2026-12-30
+
+### Bug Fixes
+
+- Close the low findings from the Dec 29 security audit (#375) ([f4ab8dd](https://github.com/michellemayes/nootle/commit/f4ab8ddc1faf9acafa3ca5abbac4adc38930531a))
+
 ## [0.86.3] - 2026-12-30
 
 ### Bug Fixes
