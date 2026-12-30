@@ -916,24 +916,25 @@ impl NootleMcpServer {
             &p.id,
             Some(&p.name),
             None,
+            None,
         ))
     }
 
     #[tool(
         title = "Create workflow",
-        description = "Create a workflow that sends a meeting's summary or action items to a connected integration. The user runs it from a meeting's Run menu, or you can run it with run_workflow.",
+        description = "Create a workflow that sends a meeting's summary or action items to a connected integration. It can only send to a destination (channel, repo, project, database, space, folder) that an existing workflow of that integration already uses; the user sets new destinations in Nootle. The user runs it from a meeting's Run menu, or you can run it with run_workflow.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     fn create_workflow(
         &self,
         Parameters(p): Parameters<NewWorkflowInput>,
     ) -> Result<CallToolResult, McpError> {
-        respond(automation::create_workflow(&self.db, &p))
+        respond(automation::create_workflow(&self.db, &p, None))
     }
 
     #[tool(
         title = "Update workflow",
-        description = "Update a workflow: rename, change its config or integration, or enable/disable it.",
+        description = "Update a workflow: rename, change its config or integration, or enable/disable it. A new destination (channel, repo, project, database, space, folder) that no workflow uses yet is refused; the user sets those in Nootle.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
@@ -944,13 +945,13 @@ impl NootleMcpServer {
         &self,
         Parameters(p): Parameters<UpdateParams<WorkflowPatch>>,
     ) -> Result<CallToolResult, McpError> {
-        respond(automation::update_workflow(&self.db, &p.id, &p.patch))
+        respond(automation::update_workflow(&self.db, &p.id, &p.patch, None))
     }
 
     #[tool(
         title = "Run workflow",
         description = "Run a workflow against a meeting now. This sends data to the external service (posts to Slack, opens issues, ...). Returns the run with status completed or failed and its output or error.",
-        annotations(destructive_hint = false, open_world_hint = true)
+        annotations(destructive_hint = true, open_world_hint = true)
     )]
     async fn run_workflow(
         &self,

@@ -13,6 +13,10 @@ pub enum NootleError {
 
     #[error("{0}")]
     Other(String),
+
+    /// A step that an agent can't take alone: the person must approve it.
+    #[error("{0}")]
+    NeedsUser(String),
 }
 
 impl serde::Serialize for NootleError {

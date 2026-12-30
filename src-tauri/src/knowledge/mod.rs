@@ -375,8 +375,10 @@ fn fetch(url: &str) -> Result<(&'static str, Vec<u8>)> {
     let handle = tokio::runtime::Handle::try_current()
         .map_err(|_| anyhow!("web pages can only be fetched from the app"))?;
     handle.block_on(async {
-        let mut response = crate::http::CLIENT
-            .get(url)
+        let parsed = url::Url::parse(url)?;
+        crate::http::check_public_url(&parsed).map_err(|e| anyhow!(e))?;
+        let mut response = crate::http::PUBLIC_CLIENT
+            .get(parsed)
             .header(reqwest::header::USER_AGENT, "Nootle (knowledge base)")
             .send()
             .await?

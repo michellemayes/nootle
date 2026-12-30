@@ -493,7 +493,7 @@
   {
     "name": "create_workflow",
     "title": "Create workflow",
-    "description": "Create a workflow that sends a meeting's summary or action items to a connected integration. The user runs it from a meeting's Run menu, or you can run it with run_workflow.",
+    "description": "Create a workflow that sends a meeting's summary or action items to a connected integration. It can only send to a destination (channel, repo, project, database, space, folder) that an existing workflow of that integration already uses; the user sets new destinations in Nootle. The user runs it from a meeting's Run menu, or you can run it with run_workflow.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
@@ -1652,7 +1652,7 @@
       "type": "object"
     },
     "annotations": {
-      "destructiveHint": false,
+      "destructiveHint": true,
       "openWorldHint": true
     }
   },
@@ -2266,7 +2266,7 @@
   {
     "name": "update_workflow",
     "title": "Update workflow",
-    "description": "Update a workflow: rename, change its config or integration, or enable/disable it.",
+    "description": "Update a workflow: rename, change its config or integration, or enable/disable it. A new destination (channel, repo, project, database, space, folder) that no workflow uses yet is refused; the user sets those in Nootle.",
     "inputSchema": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {

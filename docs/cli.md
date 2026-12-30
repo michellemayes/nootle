@@ -84,6 +84,8 @@ Agents and scripts can set up the same automations as the app: integrations, wor
 nootle-cli catalog
 
 # Connect Slack. Credentials can come from stdin or @file to keep them out of shell history.
+# Connecting, new credentials and new workflow destinations ask you to type yes in your terminal,
+# so an agent that read a poisoned transcript can't redirect your meetings.
 echo '{"bot_token":"xoxb-..."}' | nootle-cli integrations create --type slack --credentials -
 
 # Create a workflow that posts summaries to #eng
