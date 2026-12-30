@@ -59,9 +59,9 @@ export function Navbar({ signedIn = false, sections = true }: { signedIn?: boole
           {sections && (
             <div className="hidden md:flex items-center gap-6">
               {navLinks.map((link) => (
-                <a key={link.href} href={link.href} className={linkClass}>
+                <Link key={link.href} href={link.href} className={linkClass}>
                   {link.label}
-                </a>
+                </Link>
               ))}
             </div>
           )}
