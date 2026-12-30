@@ -1,8 +1,13 @@
-import { handleMcp, methodNotAllowed } from "@/lib/mcp";
+/**
+ * Old-style connector links, `/mcp/<id>.<key>`, put the key in the URL, where
+ * request logs keep it. They're retired: the client reconnects at /mcp.
+ */
+const gone = () =>
+  Response.json(
+    { error: "This connector link is retired. Connect your AI app to https://nootle.ai/mcp and sign in again." },
+    { status: 410, headers: { "Cache-Control": "no-store" } },
+  );
 
-/** The MCP server at an old-style connector link, `/mcp/<id>.<key>`, which carries the key itself. */
-export async function POST(request: Request, { params }: { params: Promise<{ credential: string }> }) {
-  return handleMcp(request, (await params).credential);
-}
-export const GET = methodNotAllowed;
-export const DELETE = methodNotAllowed;
+export const GET = gone;
+export const POST = gone;
+export const DELETE = gone;

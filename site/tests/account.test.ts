@@ -7,6 +7,14 @@ import { memoryKV } from "@/lib/kv";
 const NOW = Date.parse("2026-12-30T12:00:00Z");
 
 describe("sign-in emails", () => {
+  it("signs in once per link", async () => {
+    const store = accountStore(memoryKV());
+    const nonce = "n".repeat(22);
+    assert.equal(await store.useMagicLink(nonce), true);
+    assert.equal(await store.useMagicLink(nonce), false);
+    assert.equal(await store.useMagicLink(undefined), false);
+  });
+
   it("lets one of two parallel requests through the cooldown", async () => {
     const store = accountStore(memoryKV());
     const waits = await Promise.all([store.claimMagicLink("a@example.com", NOW), store.claimMagicLink("a@example.com", NOW)]);

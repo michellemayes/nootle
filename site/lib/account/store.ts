@@ -136,6 +136,11 @@ export function accountStore(kv: KV) {
     async referralCodeExists(code: string): Promise<boolean> {
       return isCode(code) && (await kv.get(codeKey(code))) !== null;
     },
+    /** Marks a sign-in link used: true only the first time, so a link signs in once. */
+    async useMagicLink(nonce: string | undefined): Promise<boolean> {
+      if (!nonce || !/^[A-Za-z0-9_-]{22}$/.test(nonce)) return false;
+      return kv.putIfAbsent(`magic-links/used/${nonce}.json`, { usedAt: new Date().toISOString() });
+    },
     /**
      * Claims one sign-in email to `email`: the answer is 0 when it may be sent
      * now, else how many ms to wait. Checked and recorded in one conditional
