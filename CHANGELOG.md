@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.86.7] - 2026-12-30
+
+### Bug Fixes
+
+- **deps:** Update zbus and zvariant for three RustSec advisories (#382) ([b804fe8](https://github.com/michellemayes/nootle/commit/b804fe873f2ad802ec6b4c669fce07c4a551ec4c))
+- **deps:** Update the site to Next.js 16.5.3 for the December advisories (#381) ([0f449d0](https://github.com/michellemayes/nootle/commit/0f449d0cc6599e8e3857a097310685a67a49095a))
+
 ## [0.86.6] - 2026-12-30
 
 ### Bug Fixes
