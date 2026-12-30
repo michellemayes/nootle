@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.86.5] - 2026-12-30
+
+### CI
+
+- Skip PR workflows on the release changelog and cask PR (#378) ([369f3e5](https://github.com/michellemayes/nootle/commit/369f3e56361abcaa3fe4b7137c4b398e6bf0db31))
+
 ## [0.86.4] - 2026-12-30
 
 ### Bug Fixes
