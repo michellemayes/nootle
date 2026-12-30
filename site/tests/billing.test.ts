@@ -133,16 +133,16 @@ describe("webhook", () => {
 
   it("rewards a referrer without a subscription with bonus days, once", async () => {
     const { store, deps } = setup();
-    const { referrer } = await referred(store);
-    const first = await applyEvent({ type: "order.paid", data: order({ id: "o1" }) }, deps);
+    const { referrer, friend } = await referred(store);
+    const first = await applyEvent({ type: "order.paid", data: order({ id: "o1", externalId: friend.id }) }, deps);
     assert.ok(first.handled && first.rewarded?.via === "bonus");
     let r = (await store.getAccount(referrer.id))!;
     assert.equal(r.bonusProUntil, new Date(NOW.getTime() + 30 * DAY).toISOString());
     assert.ok(r.referrals[0].paidAt);
 
-    const retry = await applyEvent({ type: "order.paid", data: order({ id: "o1" }) }, deps);
+    const retry = await applyEvent({ type: "order.paid", data: order({ id: "o1", externalId: friend.id }) }, deps);
     assert.ok(retry.handled && retry.duplicate);
-    const renewal = await applyEvent({ type: "order.paid", data: order({ id: "o2" }) }, deps);
+    const renewal = await applyEvent({ type: "order.paid", data: order({ id: "o2", externalId: friend.id }) }, deps);
     assert.ok(renewal.handled && !renewal.rewarded);
     r = (await store.getAccount(referrer.id))!;
     assert.equal(r.bonusProUntil, new Date(NOW.getTime() + 30 * DAY).toISOString());
@@ -161,10 +161,10 @@ describe("webhook", () => {
 
   it("stacks bonus days after an existing bonus", async () => {
     const { store, deps } = setup();
-    const { referrer } = await referred(store);
+    const { referrer, friend } = await referred(store);
     const later = new Date(NOW.getTime() + 10 * DAY).toISOString();
     await store.saveAccount({ ...referrer, bonusProUntil: later });
-    await applyEvent({ type: "order.paid", data: order({ id: "o1" }) }, deps);
+    await applyEvent({ type: "order.paid", data: order({ id: "o1", externalId: friend.id }) }, deps);
     assert.equal((await store.getAccount(referrer.id))!.bonusProUntil, new Date(NOW.getTime() + 40 * DAY).toISOString());
   });
 
@@ -174,12 +174,12 @@ describe("webhook", () => {
       calls.push([id, days]);
       return { renewsAt: "2027-02-01T00:00:00.000Z" };
     });
-    const { referrer } = await referred(store);
+    const { referrer, friend } = await referred(store);
     await store.saveAccount({
       ...referrer,
       plan: { tier: "pro", interval: "monthly", status: "active", subscriptionId: "sub-r", renewsAt: "2027-01-01T00:00:00.000Z" },
     });
-    const result = await applyEvent({ type: "order.paid", data: order({ id: "o1" }) }, deps);
+    const result = await applyEvent({ type: "order.paid", data: order({ id: "o1", externalId: friend.id }) }, deps);
     assert.ok(result.handled && result.rewarded?.via === "subscription");
     assert.deepEqual(calls, [["sub-r", 30]]);
     const r = (await store.getAccount(referrer.id))!;
@@ -191,12 +191,12 @@ describe("webhook", () => {
     const { store, deps } = setup(async () => {
       throw new Error("422");
     });
-    const { referrer } = await referred(store);
+    const { referrer, friend } = await referred(store);
     await store.saveAccount({
       ...referrer,
       plan: { tier: "pro", interval: "monthly", status: "active", subscriptionId: "sub-r", renewsAt: "2026-12-20T00:00:00.000Z" },
     });
-    const result = await applyEvent({ type: "order.paid", data: order({ id: "o1" }) }, deps);
+    const result = await applyEvent({ type: "order.paid", data: order({ id: "o1", externalId: friend.id }) }, deps);
     assert.ok(result.handled && result.rewarded?.via === "bonus");
     assert.equal((await store.getAccount(referrer.id))!.bonusProUntil, new Date(Date.parse("2026-12-20T00:00:00.000Z") + 30 * DAY).toISOString());
   });
@@ -211,15 +211,37 @@ describe("webhook", () => {
     assert.ok((await store.getAccount(referrer.id))!.bonusProUntil);
 
     const self = await applyEvent(
-      { type: "order.paid", data: order({ id: "s1", email: "ref@example.com", metadata: { ref: referrer.referralCode } }) },
+      { type: "order.paid", data: order({ id: "s1", email: "ref@example.com", externalId: referrer.id, metadata: { ref: referrer.referralCode } }) },
       deps,
     );
     assert.ok(self.handled && !self.rewarded);
 
     const { deps: deps2, store: store2 } = setup();
-    await referred(store2);
-    const free = await applyEvent({ type: "order.paid", data: order({ id: "f1", total_amount: 0 }) }, deps2);
+    const { friend: friend2 } = await referred(store2);
+    const free = await applyEvent({ type: "order.paid", data: order({ id: "f1", total_amount: 0, externalId: friend2.id }) }, deps2);
     assert.ok(free.handled && !free.rewarded);
+  });
+
+  it("never attaches a purchase to an existing account by checkout email alone", async () => {
+    const { store, deps } = setup();
+    const victim = await store.createAccount({ email: "victim@example.com" });
+    const result = await applyEvent({ type: "order.paid", data: order({ id: "x1", email: "victim@example.com", product_id: "prod-lifetime" }) }, deps);
+    assert.equal(result.handled, false);
+    assert.equal((await store.getAccount(victim.id))!.plan.tier, "free");
+  });
+
+  it("takes the referral reward and a lifetime plan back when the order is refunded", async () => {
+    const { store, deps } = setup();
+    const { referrer, friend } = await referred(store);
+    await applyEvent({ type: "order.paid", data: order({ id: "o1", externalId: friend.id, product_id: "prod-lifetime" }) }, deps);
+    assert.ok((await store.getAccount(referrer.id))!.bonusProUntil);
+    const refund = await applyEvent({ type: "order.refunded", data: order({ id: "o1", externalId: friend.id, product_id: "prod-lifetime" }) }, deps);
+    assert.ok(refund.handled);
+    const r = (await store.getAccount(referrer.id))!;
+    assert.equal(r.bonusProUntil, undefined);
+    assert.equal(r.referrals[0].paidAt, undefined);
+    assert.equal((await store.getAccount(friend.id))!.plan.tier, "free");
+    await applyEvent({ type: "order.refunded", data: order({ id: "o1", externalId: friend.id }) }, deps);
   });
 });
 

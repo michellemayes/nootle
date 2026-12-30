@@ -118,6 +118,8 @@ function Markdown({ children }: { children: string }) {
             {children}
           </a>
         ),
+        // Notes come from meetings; a remote image would tell its host who read them.
+        img: ({ alt }) => (alt ? <span>[{alt}]</span> : null),
       }}
     >
       {children}

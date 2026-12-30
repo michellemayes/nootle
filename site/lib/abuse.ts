@@ -15,6 +15,8 @@ export const LIMITS = {
   "connector-create": { limit: 10, seconds: 60 * 60 },
   "sign-in-email": { limit: 5, seconds: 10 * 60 },
   "oauth-register": { limit: 30, seconds: 10 * 60 },
+  /** Each authorize page view with a metadata-URL client id fetches that URL. */
+  "oauth-client-fetch": { limit: 30, seconds: 10 * 60 },
 } as const;
 
 export type Limit = keyof typeof LIMITS;

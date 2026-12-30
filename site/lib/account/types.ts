@@ -26,6 +26,8 @@ export interface Account {
   referredBy?: string;
   /** Set once the referrer got their reward for this account, so later orders skip looking them up. */
   referrerRewarded?: boolean;
+  /** The order that earned the referrer's reward, so refunding it takes the reward back. */
+  referralRewardOrder?: string;
   polarCustomerId?: string;
   plan: Plan;
   /** Pro earned through referrals, on top of any plan. */

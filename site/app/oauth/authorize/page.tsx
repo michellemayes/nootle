@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { ChevronDown, TriangleAlert } from "lucide-react";
+import { headers } from "next/headers";
+import { overLimit } from "@/lib/abuse";
+import { isMetadataClientId } from "@/lib/client-metadata";
 import { isKnownRedirect, parseAuthorizeRequest, sealAuthorizeRequest } from "@/lib/oauth";
 
 export const metadata: Metadata = {
@@ -21,7 +24,10 @@ export default async function AuthorizePage({
   searchParams: Promise<Record<string, string | undefined>>;
 }) {
   const params = await searchParams;
-  const request = await parseAuthorizeRequest(params);
+  const fetchesClient = typeof params.client_id === "string" && isMetadataClientId(params.client_id);
+  const limited =
+    fetchesClient && overLimit(new Request("https://nootle.ai/oauth/authorize", { headers: await headers() }), "oauth-client-fetch");
+  const request = limited ? "Too many connection attempts. Wait a few minutes." : await parseAuthorizeRequest(params);
   const sealed = typeof request === "string" ? "" : sealAuthorizeRequest(request);
   const badKey = params.error === "key";
 
