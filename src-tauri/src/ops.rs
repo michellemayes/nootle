@@ -26,7 +26,14 @@ pub fn recordings_dir() -> Result<std::path::PathBuf> {
 /// Deletes a meeting with its search index, audio file, snapshots, and
 /// audio recap.
 pub fn delete_meeting(db: &Database, id: &str) -> Result<()> {
-    let audio_path = db.get_meeting(id).ok().and_then(|m| m.audio_path);
+    // The id names files below: it must be a stored meeting, and one path
+    // component, before anything is deleted.
+    let meeting = db.get_meeting(id)?;
+    if !is_path_component(&meeting.id) {
+        bail!("Meeting id can't name a file: {id}");
+    }
+    let id = meeting.id.as_str();
+    let audio_path = meeting.audio_path;
     // vec0 embeddings don't cascade.
     let _ = db.delete_meeting_chunks(id);
     db.delete_meeting(id)?;
@@ -40,6 +47,14 @@ pub fn delete_meeting(db: &Database, id: &str) -> Result<()> {
         crate::room_recap::delete_files(&dir, id);
     }
     Ok(())
+}
+
+/// True when `s` is one plain file name: no separators, no `.` or `..`.
+pub fn is_path_component(s: &str) -> bool {
+    let mut parts = std::path::Path::new(s).components();
+    matches!(parts.next(), Some(std::path::Component::Normal(c)) if c == s)
+        && parts.next().is_none()
+        && !s.contains(['/', '\\', '\0'])
 }
 
 pub const MEETING_STATUSES: &[&str] = &["recording", "transcribing", "summarized", "archived"];
@@ -1483,6 +1498,20 @@ pub async fn ask(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delete_meeting_fails_for_an_unknown_id() {
+        let db = Database::new_in_memory().unwrap();
+        assert!(delete_meeting(&db, "no-such-meeting").is_err());
+    }
+
+    #[test]
+    fn path_components_are_single_plain_names() {
+        assert!(is_path_component("0b6a9f1e-6f1d-4c55-9d43-3c1f0c9a1b2c"));
+        for bad in ["", ".", "..", "a/b", "/abs", "a\\b", "../x", "a\0b"] {
+            assert!(!is_path_component(bad), "{bad:?}");
+        }
+    }
 
     #[test]
     fn notes_are_appended_to_what_the_notes_tab_shows() {

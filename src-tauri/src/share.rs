@@ -479,6 +479,12 @@ pub fn connector_meeting_id(db: &Database, meeting_id: &str) -> Result<Option<St
 /// earlier one.
 pub async fn create_connector(db: &Arc<Database>) -> Result<ConnectorAccess, String> {
     crate::llm::ensure_may_send(db, "nootle.ai")?;
+    // The old key is revoked before its token is dropped: if that fails,
+    // nothing changes and the user can try again.
+    if let Some(old) = connector(db)? {
+        delete_api(&old.path(), &old.token, "revoke the old connector key").await?;
+        save_connector(db, None)?;
+    }
     let key = BASE64URL.encode(Aes256Gcm::generate_key(OsRng));
     let body = sealed_connector_list(db, &key)?;
     let resp = send_api(reqwest::Method::POST, "/connectors", None, Some(body)).await?;
@@ -486,16 +492,12 @@ pub async fn create_connector(db: &Arc<Database>) -> Result<ConnectorAccess, Str
         return Err(api_error(&resp, "create the connector"));
     }
     let created = created(resp).await?;
-    let old = connector(db)?;
     let connector = Connector {
         id: created.id,
         key,
         token: created.token,
     };
     save_connector(db, Some(&connector))?;
-    if let Some(old) = old {
-        delete_api(&old.path(), &old.token, "revoke the old connector key").await?;
-    }
     Ok(connector.access())
 }
 
