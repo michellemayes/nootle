@@ -670,6 +670,7 @@ fn transcript_line(s: &crate::db::TranscriptSegment) -> String {
 }
 
 type EngineSlot = Arc<tokio::sync::Mutex<Option<EmbeddingEngine>>>;
+type LlmSlot = Arc<tokio::sync::RwLock<Option<(String, Arc<LlmRegistry>)>>>;
 
 #[derive(Clone)]
 pub struct NootleMcpServer {
@@ -679,7 +680,7 @@ pub struct NootleMcpServer {
     engine: EngineSlot,
     /// The LLMs on this machine, detected on first use and again when a
     /// caller asks for one that wasn't there.
-    llm: Arc<tokio::sync::RwLock<Option<(String, Arc<LlmRegistry>)>>>,
+    llm: LlmSlot,
     /// The tools this server offers: all of them, or only read-only ones.
     tool_router: rmcp::handler::server::router::tool::ToolRouter<Self>,
 }
