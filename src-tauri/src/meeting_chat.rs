@@ -110,6 +110,53 @@ impl ChatAction {
         self.destination().is_some()
     }
 
+    /// Whether it changes or removes something already in the meeting. Those
+    /// wait for the user to press Apply too, so text said in the meeting can't
+    /// quietly rewrite the record of it. Additions run at once.
+    fn rewrites(&self) -> bool {
+        self.change().is_some()
+    }
+
+    fn needs_approval(&self) -> bool {
+        self.is_outbound() || self.rewrites()
+    }
+
+    /// What pressing Apply will change, such as "Rename Speaker 2 to “Priya”".
+    fn change(&self) -> Option<String> {
+        Some(match self {
+            ChatAction::RenameMeeting { title } => {
+                format!("Rename the meeting “{}”", title.trim())
+            }
+            ChatAction::RemoveLabels { labels } => format!("Remove {}", labels.join(", ")),
+            ChatAction::UpdateActionItem {
+                status,
+                assignee,
+                due_date,
+                ..
+            } => {
+                let changes: Vec<String> = [
+                    status.as_deref().map(|s| format!("mark it {s}")),
+                    assignee.as_deref().map(|a| format!("assign it to {a}")),
+                    due_date.as_deref().map(|d| {
+                        if d.trim().is_empty() {
+                            "clear its due date".to_string()
+                        } else {
+                            format!("make it due {d}")
+                        }
+                    }),
+                ]
+                .into_iter()
+                .flatten()
+                .collect();
+                format!("Update an action item: {}", changes.join(", "))
+            }
+            ChatAction::RenameSpeaker { from, to } => {
+                format!("Rename {} to “{}”", from.trim(), to.trim())
+            }
+            _ => return None,
+        })
+    }
+
     /// What will be sent, shown on the Send card so the user reads the content
     /// and not only its title before it leaves Nootle.
     fn preview(&self) -> String {
@@ -159,6 +206,9 @@ impl ChatAction {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PendingSend {
     pub id: String,
+    /// A change to this meeting, applied here, rather than a send.
+    #[serde(default)]
+    pub local: bool,
     /// The content that Send will deliver.
     #[serde(default)]
     pub preview: String,
@@ -172,11 +222,15 @@ pub struct PendingSend {
 fn pending(action: ChatAction, note: &str, meeting_id: Option<&str>) -> ActionOutcome {
     ActionOutcome {
         ok: true,
-        summary: action.destination().unwrap_or_default(),
+        summary: action
+            .destination()
+            .or_else(|| action.change())
+            .unwrap_or_default(),
         url: None,
         fix: None,
         pending: Some(PendingSend {
             id: uuid::Uuid::new_v4().simple().to_string(),
+            local: action.rewrites(),
             preview: action.preview().trim().to_string(),
             action,
             note: note.to_string(),
@@ -393,7 +447,7 @@ pub async fn chat(
     let mut linear = None;
     for action in requested {
         let result = match action {
-            Ok(action) if action.is_outbound() => {
+            Ok(action) if action.needs_approval() => {
                 let note = source_note(db, meeting_id)?;
                 out.actions.push(pending(action, &note, Some(meeting_id)));
                 continue;
@@ -499,6 +553,13 @@ pub async fn resolve_pending(
 }
 
 async fn send_pending(db: &Database, waiting: PendingSend) -> Result<Done> {
+    if waiting.action.rewrites() {
+        let meeting_id = waiting
+            .meeting_id
+            .as_deref()
+            .ok_or_else(|| anyhow!("Changes to a meeting only work inside that meeting"))?;
+        return change(db, meeting_id, waiting.action);
+    }
     let crm = match &waiting.action {
         ChatAction::LogHubspotNote { markdown } => Some((Crm::HubSpot, markdown)),
         ChatAction::LogSalesforceTask { markdown } => Some((Crm::Salesforce, markdown)),
@@ -536,7 +597,7 @@ Rules:
 - Only include the block when the user asks for a change. Never change anything they didn't ask for.
 - add_to_notes appends to the end of the user's notes; it never replaces them. Write the full content to add as Markdown. When the user points at something earlier in the conversation ("those", "that list"), copy it in full, not a reference to it.
 - Labels not yet created are created. In update_action_item, omit fields you aren't changing.
-- Above the block, say briefly what you did, as done. Nootle runs each change and shows the user whether it worked, so don't repeat the content you added.
+- Above the block, say briefly what you did, as done. Nootle runs each change and shows the user whether it worked, so don't repeat the content you added. Renaming the meeting or a speaker, removing labels and updating action items wait for the user to press Apply: describe those as ready to apply.
 - You can't delete meetings or run workflows. If asked, say so and point the user to the meeting's menus."###;
 
 const NO_SENDING: &str = "- You can't send anything outside Nootle. If asked, say so.";
@@ -798,6 +859,47 @@ async fn run(
     model: &str,
 ) -> Result<Done> {
     let (summary, events): (String, &'static [&'static str]) = match action {
+        ChatAction::Summarize { template } => {
+            let template = db
+                .list_templates()?
+                .into_iter()
+                .find(|t| t.id == template || t.name.eq_ignore_ascii_case(template.trim()))
+                .ok_or_else(|| anyhow!("No summary template named “{template}”"))?;
+            crate::summarization::summarize_meeting(
+                db,
+                llm,
+                meeting_id,
+                &template.id,
+                provider,
+                model,
+            )
+            .await?;
+            (format!("Wrote a {} summary", template.name), SUMMARIES)
+        }
+        action @ (ChatAction::CreateLinearIssue { .. }
+        | ChatAction::CreateJiraIssue { .. }
+        | ChatAction::CreateNotionPage { .. }
+        | ChatAction::CreateConfluencePage { .. }) => {
+            return send(db, linear, action, &source_note(db, meeting_id)?).await;
+        }
+        ChatAction::LogHubspotNote { markdown } => {
+            return log_in_crm(db, Crm::HubSpot, meeting_id, &markdown).await;
+        }
+        ChatAction::LogSalesforceTask { markdown } => {
+            return log_in_crm(db, Crm::Salesforce, meeting_id, &markdown).await;
+        }
+        action => return change(db, meeting_id, action),
+    };
+    Ok(Done {
+        summary,
+        url: None,
+        events,
+    })
+}
+
+/// Makes a change to the meeting that needs no LLM and sends nothing.
+fn change(db: &Database, meeting_id: &str, action: ChatAction) -> Result<Done> {
+    let (summary, events): (String, &'static [&'static str]) = match action {
         ChatAction::AddToNotes { markdown } => {
             ops::append_notes(db, meeting_id, &markdown)?;
             ("Added to your notes".into(), &[MEETING_UPDATED])
@@ -867,23 +969,6 @@ async fn run(
             let status = item.status.unwrap_or_default();
             (format!("Updated “{}” ({status})", item.content), INSIGHTS)
         }
-        ChatAction::Summarize { template } => {
-            let template = db
-                .list_templates()?
-                .into_iter()
-                .find(|t| t.id == template || t.name.eq_ignore_ascii_case(template.trim()))
-                .ok_or_else(|| anyhow!("No summary template named “{template}”"))?;
-            crate::summarization::summarize_meeting(
-                db,
-                llm,
-                meeting_id,
-                &template.id,
-                provider,
-                model,
-            )
-            .await?;
-            (format!("Wrote a {} summary", template.name), SUMMARIES)
-        }
         ChatAction::RenameSpeaker { from, to } => {
             if ops::rename_speaker(db, None, meeting_id, &from, &to, false)? == 0 {
                 bail!("No one called “{from}” speaks in this meeting");
@@ -908,18 +993,7 @@ async fn run(
             let at = crate::summarization::format_ms(start_ms);
             (format!("Pinned a comment at {at}"), &[])
         }
-        action @ (ChatAction::CreateLinearIssue { .. }
-        | ChatAction::CreateJiraIssue { .. }
-        | ChatAction::CreateNotionPage { .. }
-        | ChatAction::CreateConfluencePage { .. }) => {
-            return send(db, linear, action, &source_note(db, meeting_id)?).await;
-        }
-        ChatAction::LogHubspotNote { markdown } => {
-            return log_in_crm(db, Crm::HubSpot, meeting_id, &markdown).await;
-        }
-        ChatAction::LogSalesforceTask { markdown } => {
-            return log_in_crm(db, Crm::Salesforce, meeting_id, &markdown).await;
-        }
+        action => bail!("Nootle can't make that change here: {action:?}"),
     };
     Ok(Done {
         summary,
@@ -1608,6 +1682,36 @@ mod tests {
             self.seen.lock().unwrap().push(messages);
             Ok(self.replies.lock().unwrap().remove(0))
         }
+    }
+
+    #[test]
+    fn rewrites_wait_for_apply_and_additions_run_at_once() {
+        let db = Database::new_in_memory().unwrap();
+        let id = meeting(&db);
+        let title = db.get_meeting(&id).unwrap().title;
+        let mut llm = LlmRegistry::new();
+        llm.register(Box::new(ScriptedLlm {
+            replies: std::sync::Mutex::new(vec![
+                "Done.\n\n```nootle-actions\n[{\"action\": \"add_to_notes\", \"markdown\": \"- Ship it\"}, {\"action\": \"rename_meeting\", \"title\": \"Fired\"}]\n```".into(),
+            ]),
+            seen: Default::default(),
+        }));
+        let rt = tokio::runtime::Runtime::new().unwrap();
+        let reply = rt
+            .block_on(chat(&db, &llm, &id, "Add that to my notes", "fake", "m"))
+            .unwrap();
+
+        assert!(reply.actions[0].pending.is_none());
+        let waiting = reply.actions[1].pending.clone().unwrap();
+        assert!(waiting.local);
+        assert_eq!(reply.actions[1].summary, "Rename the meeting “Fired”");
+        assert_eq!(db.get_meeting(&id).unwrap().title, title);
+
+        let applied = rt
+            .block_on(resolve_pending(&db, &waiting.id, true))
+            .unwrap();
+        assert!(applied.unwrap().ok);
+        assert_eq!(db.get_meeting(&id).unwrap().title, "Fired");
     }
 
     #[test]
