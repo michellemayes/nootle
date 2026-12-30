@@ -1673,6 +1673,17 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
                 pretty,
             ),
             SettingsAction::Set { key, value } => {
+                if ops::AGENT_LOCKED_SETTINGS.contains(&key.as_str())
+                    && automation::UserConfirmed::ask_terminal(&format!(
+                        "Change {key} to {value:?}?"
+                    ))
+                    .is_none()
+                {
+                    return Err(format!(
+                        "'{key}' can only be changed in Nootle's settings, or in nootle-cli run from a terminal"
+                    )
+                    .into());
+                }
                 let value = ops::set_setting(db, key, value)?;
                 print_json(&serde_json::json!({ key: value }), pretty);
             }

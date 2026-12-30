@@ -1207,13 +1207,24 @@ pub struct Database {
     pub(crate) account: crate::account::Cache,
     keys: Box<dyn crate::vault::KeyStore>,
     vault: std::sync::OnceLock<crate::vault::Vault>,
+    /// Writers of a credential hold it shared from deciding whether to seal
+    /// until the row is written; turning protection on or off holds it alone,
+    /// so no credential is written in plain text while everything is sealed.
+    sealing: std::sync::RwLock<()>,
 }
 
 const PROTECT_KEYS_SETTING: &str = "protect_keys";
 
 /// Every column that holds a credential: table, row id, value, and which rows.
-const SECRET_COLUMNS: [(&str, &str, &str, &str); 4] = [
+const SECRET_COLUMNS: [(&str, &str, &str, &str); 10] = [
     ("api_keys", "provider", "key_value", "1"),
+    // A share link's key opens the note and its token deletes it.
+    ("meeting_shares", "meeting_id", "url", "1"),
+    ("meeting_shares", "meeting_id", "key", "1"),
+    ("meeting_shares", "meeting_id", "token", "1"),
+    ("connector_shares", "meeting_id", "key", "1"),
+    ("connector_shares", "meeting_id", "token", "1"),
+    ("share_revocations", "share_id", "token", "1"),
     ("integrations", "id", "credentials_json", "1"),
     ("linear_settings", "key", "value", "key = 'api_key'"),
     (
@@ -1298,6 +1309,7 @@ impl Database {
             account: Default::default(),
             keys,
             vault: Default::default(),
+            sealing: Default::default(),
         };
         db.initialize()?;
         Ok(db)
@@ -1330,6 +1342,11 @@ impl Database {
         self.get_bool_setting(PROTECT_KEYS_SETTING, false)
     }
 
+    /// Hold across `seal` and the write that stores its result.
+    fn sealing(&self) -> std::sync::RwLockReadGuard<'_, ()> {
+        self.sealing.read().unwrap_or_else(|e| e.into_inner())
+    }
+
     /// `value` as it should be stored. Takes the connection lock: call it before `lock_conn`.
     fn seal(&self, value: &str) -> Result<String> {
         if self.keys_protected() {
@@ -1357,6 +1374,7 @@ impl Database {
     /// whose key is gone can't be read by anyone, so it is cleared for the
     /// user to enter again.
     pub fn set_keys_protected(&self, on: bool) -> Result<()> {
+        let _alone = self.sealing.write().unwrap_or_else(|e| e.into_inner());
         let vault = if on {
             if self.keys.load()?.is_none() {
                 self.keys.save(&crate::vault::new_key())?;
@@ -2710,6 +2728,21 @@ impl Database {
     // --- Share links ---
 
     pub fn get_meeting_share(&self, meeting_id: &str) -> Result<Option<MeetingShare>> {
+        self.query_opt_share(meeting_id)?
+            .map(|share| self.unsealed_share(share))
+            .transpose()
+    }
+
+    fn unsealed_share(&self, share: MeetingShare) -> Result<MeetingShare> {
+        Ok(MeetingShare {
+            url: self.unseal(share.url)?,
+            key: self.unseal(share.key)?,
+            token: self.unseal(share.token)?,
+            ..share
+        })
+    }
+
+    fn query_opt_share(&self, meeting_id: &str) -> Result<Option<MeetingShare>> {
         self.query_opt(
             "SELECT meeting_id, share_id, url, key, token, include_transcript, ai_access, updated_at
              FROM meeting_shares WHERE meeting_id = ?1",
@@ -2735,21 +2768,47 @@ impl Database {
             updated_at: chrono::Utc::now().to_rfc3339(),
             ..share
         };
-        self.lock_conn()?.execute(
+        let _sealing = self.sealing();
+        let (url, key, token) = (
+            self.seal(&share.url)?,
+            self.seal(&share.key)?,
+            self.seal(&share.token)?,
+        );
+        let mut conn = self.lock_conn()?;
+        let tx = conn.transaction()?;
+        let exists: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM meetings WHERE id = ?1)",
+            params![share.meeting_id],
+            |r| r.get(0),
+        )?;
+        if !exists {
+            // Deleted while the upload ran: queue the new link to be taken
+            // down, since no meeting row will keep its token.
+            tx.execute(
+                "INSERT OR IGNORE INTO share_revocations (share_id, token) VALUES (?1, ?2)",
+                params![share.share_id, token],
+            )?;
+            tx.commit()?;
+            return Err(NootleError::Other(
+                "The meeting was deleted while it was being shared".into(),
+            ));
+        }
+        tx.execute(
             "INSERT OR REPLACE INTO meeting_shares
                  (meeting_id, share_id, url, key, token, include_transcript, ai_access, updated_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 share.meeting_id,
                 share.share_id,
-                share.url,
-                share.key,
-                share.token,
+                url,
+                key,
+                token,
                 share.include_transcript,
                 share.ai_access,
                 share.updated_at
             ],
         )?;
+        tx.commit()?;
         Ok(share)
     }
 
@@ -2780,7 +2839,15 @@ impl Database {
                     labels: parse_tags(&row.get::<_, String>(4)?),
                 })
             },
-        )
+        )?
+        .into_iter()
+        .map(|m| {
+            Ok(ConnectorMeeting {
+                key: self.unseal(m.key)?,
+                ..m
+            })
+        })
+        .collect()
     }
 
     /// Meetings that are no longer recording or transcribing.
@@ -2802,16 +2869,27 @@ impl Database {
         })
     }
 
+    fn unsealed_connector_share(&self, share: ConnectorShare) -> Result<ConnectorShare> {
+        Ok(ConnectorShare {
+            key: self.unseal(share.key)?,
+            token: self.unseal(share.token)?,
+            ..share
+        })
+    }
+
     pub fn list_connector_shares(&self) -> Result<Vec<ConnectorShare>> {
         self.query_vec(
             "SELECT meeting_id, share_id, key, token, content_hash FROM connector_shares",
             [],
             Self::connector_share_row,
-        )
+        )?
+        .into_iter()
+        .map(|s| self.unsealed_connector_share(s))
+        .collect()
     }
 
     pub fn get_connector_share(&self, meeting_id: &str) -> Result<Option<ConnectorShare>> {
-        Ok(self
+        let share = self
             .lock_conn()?
             .query_row(
                 "SELECT meeting_id, share_id, key, token, content_hash
@@ -2819,18 +2897,20 @@ impl Database {
                 params![meeting_id],
                 Self::connector_share_row,
             )
-            .optional()?)
+            .optional()?;
+        share.map(|s| self.unsealed_connector_share(s)).transpose()
     }
 
     pub fn save_connector_share(&self, share: &ConnectorShare) -> Result<()> {
+        let _sealing = self.sealing();
         self.exec(
             "INSERT OR REPLACE INTO connector_shares (meeting_id, share_id, key, token, content_hash)
              VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
                 share.meeting_id,
                 share.share_id,
-                share.key,
-                share.token,
+                self.seal(&share.key)?,
+                self.seal(&share.token)?,
                 share.content_hash
             ],
         )
@@ -2846,8 +2926,11 @@ impl Database {
     /// `(share_id, token)` of each deleted meeting's link still up on nootle.ai.
     pub fn list_share_revocations(&self) -> Result<Vec<(String, String)>> {
         self.query_vec("SELECT share_id, token FROM share_revocations", [], |row| {
-            Ok((row.get(0)?, row.get(1)?))
-        })
+            Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+        })?
+        .into_iter()
+        .map(|(id, token)| Ok((id, self.unseal(token)?)))
+        .collect()
     }
 
     pub fn delete_share_revocation(&self, share_id: &str) -> Result<()> {
@@ -4183,6 +4266,7 @@ impl Database {
     // --- API Keys (stored in SQLite) ---
 
     pub fn store_api_key(&self, provider: &str, key: &str) -> Result<()> {
+        let _sealing = self.sealing();
         self.exec(
             "INSERT INTO api_keys (provider, key_value) VALUES (?1, ?2)
              ON CONFLICT(provider) DO UPDATE SET key_value = excluded.key_value",
@@ -4228,6 +4312,7 @@ impl Database {
     }
 
     pub fn set_linear_setting(&self, key: &str, value: &str) -> Result<()> {
+        let _sealing = self.sealing();
         let value = if key == "api_key" {
             self.seal(value)?
         } else {
@@ -5345,6 +5430,7 @@ impl Database {
     }
 
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        let _sealing = self.sealing();
         let value = if is_secret_setting(key) {
             self.seal(value)?
         } else {
@@ -5679,6 +5765,7 @@ impl Database {
         name: &str,
         credentials_json: &str,
     ) -> Result<Integration> {
+        let _sealing = self.sealing();
         let stored = self.seal(credentials_json)?;
         let conn = self.lock_conn()?;
         let id = uuid::Uuid::new_v4().to_string();
@@ -5736,10 +5823,13 @@ impl Database {
         name: &str,
         credentials_json: &str,
     ) -> Result<Integration> {
-        self.exec(
-            "UPDATE integrations SET name = ?1, credentials_json = ?2 WHERE id = ?3",
-            params![name, self.seal(credentials_json)?, id],
-        )?;
+        {
+            let _sealing = self.sealing();
+            self.exec(
+                "UPDATE integrations SET name = ?1, credentials_json = ?2 WHERE id = ?3",
+                params![name, self.seal(credentials_json)?, id],
+            )?;
+        }
         self.get_integration(id)
     }
 
@@ -6294,6 +6384,50 @@ mod tests {
                 .credentials_json,
             expected
         );
+    }
+
+    #[test]
+    fn share_link_keys_and_tokens_are_sealed_too() {
+        let (db, _) = with_credentials();
+        let meeting = db
+            .create_meeting(NewMeeting {
+                title: "M".into(),
+                calendar_event_id: None,
+                template_id: None,
+            })
+            .unwrap();
+        let share = MeetingShare {
+            meeting_id: meeting.id.clone(),
+            share_id: "s1".into(),
+            url: "https://nootle.ai/s/s1#k".into(),
+            key: "k".into(),
+            token: "t".into(),
+            include_transcript: false,
+            ai_access: true,
+            updated_at: String::new(),
+        };
+        db.save_meeting_share(share.clone()).unwrap();
+        db.set_keys_protected(true).unwrap();
+        for col in ["url", "key", "token"] {
+            assert!(crate::vault::is_sealed(&raw(
+                &db,
+                &format!("SELECT {col} FROM meeting_shares")
+            )));
+        }
+        let read = db.get_meeting_share(&meeting.id).unwrap().unwrap();
+        assert_eq!(
+            (read.url, read.key, read.token),
+            (share.url, share.key, share.token)
+        );
+        assert_eq!(db.list_connector_meetings(false).unwrap()[0].key, "k");
+
+        db.delete_meeting(&meeting.id).unwrap();
+        assert_eq!(
+            db.list_share_revocations().unwrap(),
+            [("s1".to_string(), "t".to_string())]
+        );
+        db.set_keys_protected(false).unwrap();
+        assert_eq!(raw(&db, "SELECT token FROM share_revocations"), "t");
     }
 
     #[test]

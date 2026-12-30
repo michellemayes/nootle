@@ -153,18 +153,23 @@ async fn save_share(
     let was_listed = existing.as_ref().is_some_and(|s| s.ai_access);
     let previous = existing.as_ref().map(Upload::from);
     let upload = upload(db, previous, &content, "save the share link").await?;
-    let share = db
-        .save_meeting_share(MeetingShare {
-            meeting_id: meeting_id.to_string(),
-            url: format!("{SITE}/s/{}#{}", upload.id, upload.key),
-            share_id: upload.id,
-            key: upload.key,
-            token: upload.token,
-            include_transcript,
-            ai_access,
-            updated_at: String::new(),
-        })
-        .map_err(|e| e.to_string())?;
+    let share = db.save_meeting_share(MeetingShare {
+        meeting_id: meeting_id.to_string(),
+        url: format!("{SITE}/s/{}#{}", upload.id, upload.key),
+        share_id: upload.id,
+        key: upload.key,
+        token: upload.token,
+        include_transcript,
+        ai_access,
+        updated_at: String::new(),
+    });
+    let share = match share {
+        Ok(share) => share,
+        Err(e) => {
+            let _ = revoke_deleted(db).await;
+            return Err(e.to_string());
+        }
+    };
     Ok((share, was_listed))
 }
 
@@ -1056,6 +1061,17 @@ mod tests {
         );
         db.delete_meeting(&meeting.id).unwrap();
         assert!(db.get_meeting_share(&meeting.id).unwrap().is_none());
+
+        let late = MeetingShare {
+            share_id: "s2".into(),
+            token: "t2".into(),
+            ..saved
+        };
+        assert!(db.save_meeting_share(late).is_err());
+        assert!(db
+            .list_share_revocations()
+            .unwrap()
+            .contains(&("s2".to_string(), "t2".to_string())));
     }
 
     #[test]
