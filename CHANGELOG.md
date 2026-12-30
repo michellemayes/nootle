@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.86.6] - 2026-12-30
+
+### Bug Fixes
+
+- Close the last low audit findings (#380) ([99e6b9e](https://github.com/michellemayes/nootle/commit/99e6b9e44538119f64f19b0375fc9a23a593d832))
+
 ## [0.86.5] - 2026-12-30
 
 ### CI
