@@ -35,6 +35,18 @@ export interface Account {
   processedOrders: string[];
   /** Bumped to sign every connected Mac out. */
   deviceVersion: number;
+  /** Signed-out sessions and Mac tokens, refused until their grant would have expired. */
+  revokedSessions?: RevokedSession[];
+}
+
+export function isRevoked(account: Account, sid: string | undefined, now = Date.now()): boolean {
+  return Boolean(sid && account.revokedSessions?.some((r) => r.id === sid && (r.until === null || r.until > now)));
+}
+
+export interface RevokedSession {
+  id: string;
+  /** Epoch ms; forever (Infinity is not JSON) is stored as null. */
+  until: number | null;
 }
 
 /** GET /api/account, which the Nootle app reads too. */

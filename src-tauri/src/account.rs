@@ -493,8 +493,29 @@ pub async fn account_refresh(
     result.map(|_| status(&db))
 }
 
-#[tauri::command(async)]
-pub fn account_sign_out(app: AppHandle, db: tauri::State<'_, DbState>) -> Result<(), String> {
+#[tauri::command]
+pub async fn account_sign_out(app: AppHandle, db: tauri::State<'_, DbState>) -> Result<(), String> {
+    let token = db
+        .get_setting(TOKEN_SETTING)
+        .ok()
+        .flatten()
+        .filter(|t| !t.is_empty());
+    // Best effort: the Mac signs out either way, and a token nootle.ai
+    // didn't hear about still dies with "Sign out every Mac".
+    if let Some(token) = token {
+        if crate::llm::ensure_may_send(&db, "nootle.ai").is_ok() {
+            if let Err(e) = send_api(
+                reqwest::Method::POST,
+                "/account/device-token/revoke",
+                Some(&token),
+                None,
+            )
+            .await
+            {
+                tracing::warn!("Couldn't revoke this Mac's token on nootle.ai: {e}");
+            }
+        }
+    }
     clear(&db).map_err(|e| e.to_string())?;
     changed(&app);
     Ok(())

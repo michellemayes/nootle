@@ -162,6 +162,14 @@ function PendingSend({ action }: { action: ChatActionOutcome }) {
   return (
     <li className="space-y-2 rounded-md border border-border bg-background p-2.5">
       <p className="font-medium text-foreground">{action.summary}</p>
+      {action.pending?.preview && (
+        <pre
+          aria-label="What will be sent"
+          className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-sm bg-muted px-2 py-1.5 font-sans text-xs text-muted-foreground"
+        >
+          {action.pending.preview}
+        </pre>
+      )}
       {result && (
         <div role="alert">
           <Outcome action={result} />

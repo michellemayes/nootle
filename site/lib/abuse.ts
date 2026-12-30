@@ -30,16 +30,37 @@ const MAX_TRACKED = 10_000;
 const windows = new Map<string, { count: number; resets: number }>();
 
 /** Vercel sets x-real-ip to the caller's address; a client can't forge it. */
-const clientAddress = (request: Request) =>
+const rawAddress = (request: Request) =>
   request.headers.get("x-real-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "unknown";
+
+/**
+ * One caller's key. An IPv6 caller usually holds a whole /64, so it's keyed
+ * by that prefix rather than by an address it can change at will.
+ */
+export function clientKey(request: Request): string {
+  const address = rawAddress(request);
+  if (!address.includes(":")) return address;
+  const [head, tail = ""] = address.toLowerCase().split("::");
+  const left = head ? head.split(":") : [];
+  const right = tail ? tail.split(":") : [];
+  const groups = address.includes("::") ? [...left, ...Array(8 - left.length - right.length).fill("0"), ...right] : left;
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+/** Drops windows that have ended, then the oldest, so a flood of new callers can't wipe everyone's count. */
+function makeRoom(now: number) {
+  for (const [key, w] of windows) if (w.resets <= now) windows.delete(key);
+  while (windows.size >= MAX_TRACKED) windows.delete(windows.keys().next().value!);
+}
 
 /** A 429 when this caller has used up `name`'s allowance, else null. */
 export function overLimit(request: Request, name: Limit, now = Date.now()): Response | null {
   const { limit, seconds } = LIMITS[name];
-  const key = `${name}:${clientAddress(request)}`;
+  const key = `${name}:${clientKey(request)}`;
   let window = windows.get(key);
   if (!window || window.resets <= now) {
-    if (windows.size >= MAX_TRACKED) windows.clear();
+    windows.delete(key);
+    if (windows.size >= MAX_TRACKED) makeRoom(now);
     window = { count: 0, resets: now + seconds * 1000 };
     windows.set(key, window);
   }

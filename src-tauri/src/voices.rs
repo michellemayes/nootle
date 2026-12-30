@@ -67,6 +67,11 @@ pub fn remember_meeting_voices(db: &Database, meeting_id: &str, voices: &[(Strin
     if !enabled(db) {
         return;
     }
+    for (label, _) in voices {
+        if let Err(e) = forget_learned(db, meeting_id, label) {
+            tracing::warn!("Couldn't update {label}'s voice: {e}");
+        }
+    }
     if let Err(e) = db.save_meeting_voices(meeting_id, voices, false) {
         tracing::warn!("Couldn't keep speaker fingerprints for {meeting_id}: {e}");
     }
@@ -118,6 +123,7 @@ fn follow_rename(db: &Database, meeting_id: &str, from: &str, to: &str, learn: b
     if learn {
         name_voice(db, meeting_id, to, &voice)
     } else {
+        forget_learned(db, meeting_id, to)?;
         Ok(db.save_meeting_voices(meeting_id, &[(to.to_string(), voice)], false)?)
     }
 }
@@ -125,8 +131,19 @@ fn follow_rename(db: &Database, meeting_id: &str, from: &str, to: &str, learn: b
 /// Keeps a meeting's fingerprint under `name`, marked as learned, and folds
 /// it into `name`'s remembered voice.
 fn name_voice(db: &Database, meeting_id: &str, name: &str, voice: &[f32]) -> Result<()> {
+    forget_learned(db, meeting_id, name)?;
     db.save_meeting_voices(meeting_id, &[(name.to_string(), voice.to_vec())], true)?;
     adjust(db, name, voice, 1)
+}
+
+/// Before a meeting's fingerprint for `label` is replaced: if it had been
+/// learned, it's taken back out of `label`'s voice, so a corrected or re-run
+/// speaker pass doesn't leave the old voice folded in for good.
+fn forget_learned(db: &Database, meeting_id: &str, label: &str) -> Result<()> {
+    if let Some((voice, true)) = db.take_meeting_voice(meeting_id, label)? {
+        adjust(db, label, &voice, -1)?;
+    }
+    Ok(())
 }
 
 /// Adds (`+1`) a meeting's fingerprint to `name`'s remembered voice, or
@@ -197,6 +214,18 @@ mod tests {
         assert!(list(&db).unwrap().is_empty());
         learn_from_rename(&db, &id, "Priya", "Sam").unwrap();
         assert_eq!(list(&db).unwrap()[0].name, "Sam");
+    }
+
+    #[test]
+    fn rerunning_the_speaker_pass_takes_the_old_learned_voice_back_out() {
+        let db = Database::new_in_memory().unwrap();
+        db.set_setting(SETTING_KEY, "true").unwrap();
+        let id = meeting(&db);
+        remember_meeting_voices(&db, &id, &[("Speaker 1".into(), vec![1.0, 0.0])]);
+        learn_from_rename(&db, &id, "Speaker 1", "Sam").unwrap();
+        assert_eq!(list(&db).unwrap().len(), 1);
+        remember_meeting_voices(&db, &id, &[("Sam".into(), vec![0.0, 1.0])]);
+        assert!(list(&db).unwrap().is_empty());
     }
 
     #[test]

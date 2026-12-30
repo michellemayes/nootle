@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Plug, TriangleAlert } from "lucide-react";
@@ -17,29 +18,42 @@ import type { ConnectorAccess, ConnectorSignIn } from "@/types";
 import { unlistenAll } from "@/lib/events";
 import { cn } from "@/lib/utils";
 
+/** How long Connect stays off after a request appears, so a click meant for something else can't approve it. */
+const ARM_DELAY_MS = 1000;
+
 /** Mounted once: asks before an AI app that's signing in at nootle.ai gets the connector key. */
 export function ConnectorSignInDialog() {
   const [signIn, setSignIn] = useState<ConnectorSignIn | null>(null);
   const [hasKey, setHasKey] = useState(true);
+  const [armed, setArmed] = useState(false);
   const { pro } = usePlan();
   const { busy, error, setError, run } = useBusyAction();
 
   useEffect(() => {
     return unlistenAll(listen<ConnectorSignIn>("connector-sign-in", ({ payload }) => {
+      // The request on screen is the one Connect approves; a newer one waits
+      // until this dialog is closed and its link is opened again.
+      setSignIn((shown) => shown ?? payload);
       setError(null);
-      setSignIn(payload);
       invoke<ConnectorAccess | null>("get_ai_connector")
         .then((access) => setHasKey(Boolean(access)))
         .catch(() => setHasKey(false));
     }));
   }, []);
 
+  useEffect(() => {
+    setArmed(false);
+    if (!signIn) return;
+    const timer = setTimeout(() => setArmed(true), ARM_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [signIn]);
+
   const locked = !hasKey && !pro;
   const unknown = signIn !== null && !signIn.known;
   const close = () => setSignIn(null);
-  const connect = () =>
+  const connect = (request: string) =>
     run(async () => {
-      await invoke("approve_ai_connector_sign_in", { request: signIn!.request });
+      await invoke("approve_ai_connector_sign_in", { request });
       close();
     });
 
@@ -81,7 +95,7 @@ export function ConnectorSignInDialog() {
           {locked ? (
             <Button onClick={() => openUpgrade("ai-connector")}>Upgrade to connect</Button>
           ) : (
-            <Button variant={unknown ? "destructive" : "default"} onClick={connect} disabled={busy}>
+            <Button variant={unknown ? "destructive" : "default"} onClick={() => signIn && connect(signIn.request)} disabled={busy || !armed}>
               {busy ? "Connecting…" : unknown ? "Connect anyway" : "Connect"}
             </Button>
           )}

@@ -110,6 +110,30 @@ impl ChatAction {
         self.destination().is_some()
     }
 
+    /// What will be sent, shown on the Send card so the user reads the content
+    /// and not only its title before it leaves Nootle.
+    fn preview(&self) -> String {
+        match self {
+            ChatAction::CreateLinearIssue {
+                description, team, ..
+            } => {
+                let team = team
+                    .as_deref()
+                    .map(|t| format!("Team: {}\n\n", t.trim()))
+                    .unwrap_or_default();
+                format!("{team}{}", description.as_deref().unwrap_or_default())
+            }
+            ChatAction::CreateJiraIssue { description, .. } => {
+                description.clone().unwrap_or_default()
+            }
+            ChatAction::CreateNotionPage { markdown, .. }
+            | ChatAction::CreateConfluencePage { markdown, .. }
+            | ChatAction::LogHubspotNote { markdown }
+            | ChatAction::LogSalesforceTask { markdown } => markdown.clone(),
+            _ => String::new(),
+        }
+    }
+
     /// What pressing Send will do, such as "File “Fix login” in Linear".
     fn destination(&self) -> Option<String> {
         Some(match self {
@@ -135,6 +159,9 @@ impl ChatAction {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PendingSend {
     pub id: String,
+    /// The content that Send will deliver.
+    #[serde(default)]
+    pub preview: String,
     action: ChatAction,
     /// Where it came from, signed onto what's sent.
     note: String,
@@ -150,6 +177,7 @@ fn pending(action: ChatAction, note: &str, meeting_id: Option<&str>) -> ActionOu
         fix: None,
         pending: Some(PendingSend {
             id: uuid::Uuid::new_v4().simple().to_string(),
+            preview: action.preview().trim().to_string(),
             action,
             note: note.to_string(),
             meeting_id: meeting_id.map(str::to_string),
