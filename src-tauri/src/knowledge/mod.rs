@@ -4,6 +4,7 @@
 //! documents. Nothing is uploaded; web pages are fetched once a day.
 
 pub mod extract;
+pub mod pdf_worker;
 
 use crate::db::{
     Database, KnowledgeDocument, KnowledgeHit, KnowledgeSource, NewKnowledgeChunk,
