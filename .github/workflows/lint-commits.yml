@@ -4,6 +4,8 @@ on:
   pull_request:
     branches:
       - main
+    # See ci.yml.
+    paths-ignore: ["CHANGELOG.md", "Casks/**"]
 
 permissions:
   contents: read
