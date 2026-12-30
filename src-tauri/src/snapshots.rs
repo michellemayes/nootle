@@ -600,7 +600,7 @@ pub struct Capture {
 
 #[cfg(all(target_os = "macos", feature = "system-audio"))]
 pub(crate) mod platform {
-    use super::{find_call, hidden_while_sharing, Capture, Target, TextLine, WindowInfo};
+    use super::{find_call, shared_windows, Capture, Target, TextLine, WindowInfo};
     use crate::detection::DetectedMeeting;
     use anyhow::{anyhow, Context};
     use cidre::{cf, cg, ns, sc, ut, vn};
