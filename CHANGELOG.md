@@ -6,7 +6,13 @@ All notable changes to this project will be documented in this file.
 
 ### Bug Fixes
 
+- **app:** Keep agents from re-pointing integrations and fetching private addresses (#372) ([4b11741](https://github.com/michellemayes/nootle/commit/4b11741639e7428f143376a9b949ef0e0a6b5eeb))
 - **site:** Keep share keys out of Google Analytics and Sentry (#371) ([50be552](https://github.com/michellemayes/nootle/commit/50be552435d3d6a825943794b778c1fd153981fb))
+
+## [0.86.2] - 2026-12-30
+
+### Bug Fixes
+
 - **app:** Check meeting ids before deleting files and revoke the old connector key first (#370) ([7601eb1](https://github.com/michellemayes/nootle/commit/7601eb1431be84f81d34f92f23a2034be542afac))
 
 ## [0.86.1] - 2026-12-30
