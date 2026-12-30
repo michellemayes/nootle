@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Image from "next/image";
-import Link from "next/link";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import {
@@ -30,6 +29,9 @@ import { REFERRAL_DISCOUNT_PERCENT } from "@/lib/account/plans";
 import { chatPrompt, initials, parseNote, type ParsedNote } from "./note";
 import { THEME_ATTR, THEME_KEY } from "./theme";
 import styles from "./shared-note.module.css";
+
+/** Links out of a share page load the next page in full, so no script stays loaded when Back returns to the key in the URL. */
+const HOME = "/";
 
 type State =
   | { status: "loading" }
@@ -178,9 +180,9 @@ function EncryptionInfo() {
             If the sender lets their own AI assistant read these notes through Nootle&apos;s connector, nootle.ai unlocks
             them in memory only while answering it, and never keeps the key.
           </p>
-          <Link href="/privacy#share-links" className={styles.btnLink}>
+          <a href="/privacy#share-links" className={styles.btnLink}>
             Read the privacy policy →
-          </Link>
+          </a>
         </div>
       </div>
     </div>
@@ -192,10 +194,10 @@ function Header({ branded }: { branded: boolean }) {
   const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
   return (
     <header className={styles.topbar}>
-      <Link href="/" className={styles.brand}>
+      <a href={HOME} className={styles.brand}>
         <Image src="/nootle-icon.svg" alt="" width={28} height={28} priority />
         <span className={styles.brandName}>Nootle</span>
-      </Link>
+      </a>
       <div className={styles.topbarEnd}>
         <EncryptionInfo />
         <button
@@ -389,10 +391,10 @@ function NootleCta({ referral }: { referral?: string }) {
       <div>
         <p className={styles.eyebrow}>Made with Nootle</p>
         {referral && (
-          <Link href={`/r/${referral}`} className={styles.ctaOffer}>
+          <a href={`/r/${referral}`} className={styles.ctaOffer}>
             <Gift aria-hidden="true" />
             {REFERRAL_DISCOUNT_PERCENT}% off Nootle Pro with this link
-          </Link>
+          </a>
         )}
         <h2 id="cta-title" className={styles.ctaTitle}>
           Notes like these from every meeting. No bot in the call.
@@ -408,9 +410,9 @@ function NootleCta({ referral }: { referral?: string }) {
         </ul>
         <div className={styles.ctaButtons}>
           <DownloadButton from="shared-note" />
-          <Link href={referral ? `/r/${referral}` : "/"} className={styles.btnLink}>
+          <a href={referral ? `/r/${referral}` : HOME} className={styles.btnLink}>
             See how it works →
-          </Link>
+          </a>
         </div>
       </div>
       <picture className={styles.ctaShot}>
@@ -476,9 +478,9 @@ function GetNootleDock({ referral }: { referral?: string }) {
           {referral ? `Free for Mac · ${REFERRAL_DISCOUNT_PERCENT}% off Pro with this link` : "Free and open source, for Mac"}
         </span>
       </p>
-      <Link href={referral ? `/r/${referral}` : "/"} className={styles.dockGet}>
+      <a href={referral ? `/r/${referral}` : HOME} className={styles.dockGet}>
         Get Nootle
-      </Link>
+      </a>
       <button type="button" className={styles.dockClose} onClick={dismiss} aria-label="Hide">
         <X aria-hidden="true" />
       </button>
