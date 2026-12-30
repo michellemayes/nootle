@@ -33,13 +33,13 @@ export const createRoute = <Extras extends object>(store: SealedStore<Extras>, l
 export function changeRoutes<Extras extends object>(store: SealedStore<Extras>) {
   async function authorized(request: Request, { params }: Context) {
     const { id } = await params;
-    const stored = await store.read(id);
-    if (!stored) return notFound();
-    if (!mayChange(stored, request)) {
+    const found = await store.readVersioned(id);
+    if (!found) return notFound();
+    if (!mayChange(found.value, request)) {
       reportSignal("share-forbidden");
       return Response.json({ error: "Forbidden" }, { status: 403 });
     }
-    return { id, stored };
+    return { id, stored: found.value, version: found.version };
   }
 
   return {
@@ -48,7 +48,9 @@ export function changeRoutes<Extras extends object>(store: SealedStore<Extras>) 
       if (found instanceof Response) return found;
       const body = await readBody(request, store);
       if (body instanceof Response) return body;
-      await store.write(found.id, found.stored, body.sealed, body.extras);
+      if (!(await store.write(found.id, found.stored, found.version, body.sealed, body.extras))) {
+        return Response.json({ error: "It changed or was deleted meanwhile" }, { status: 409 });
+      }
       return new Response(null, { status: 204 });
     },
     async DELETE(request: Request, context: Context) {

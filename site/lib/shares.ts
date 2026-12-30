@@ -93,6 +93,10 @@ function sealedStore<Extras extends object = Record<never, never>>(
     async read(id: string): Promise<Stored<Extras> | null> {
       return isId(id) ? blobKV.get<Stored<Extras>>(pathFor(id)) : null;
     },
+    /** The blob with the version `write` checks. */
+    async readVersioned(id: string): Promise<{ value: Stored<Extras>; version: string } | null> {
+      return isId(id) ? blobKV.getVersioned<Stored<Extras>>(pathFor(id)) : null;
+    },
     /** Stores a new blob and returns its id and the token that can change it. */
     async create(sealed: Sealed, extras = {} as Extras): Promise<{ id: string; token: string }> {
       const id = randomBytes(16).toString("base64url");
@@ -100,9 +104,14 @@ function sealedStore<Extras extends object = Record<never, never>>(
       await save(id, { ...extras, ...sealed, tokenHash: hashToken(token) });
       return { id, token };
     },
-    /** Replaces the blob, keeping its token and any extras `extras` doesn't set. */
-    write: (id: string, stored: Stored<Extras>, sealed: Sealed, extras = {} as Extras) =>
-      save(id, { ...stored, ...extras, ...sealed }),
+    /**
+     * Replaces the blob, keeping its token and any extras `extras` doesn't
+     * set, only if it's still at `version`: false when it was deleted or
+     * changed since it was read, so a replace can't bring back a deleted
+     * share or connector.
+     */
+    write: (id: string, stored: Stored<Extras>, version: string, sealed: Sealed, extras = {} as Extras) =>
+      blobKV.putIfVersion(pathFor(id), { ...stored, ...extras, ...sealed, updatedAt: new Date().toISOString() }, version),
     delete: (id: string) => del(pathFor(id)),
   };
 }
