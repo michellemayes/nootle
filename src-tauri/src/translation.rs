@@ -65,6 +65,22 @@ fn parse_numbered(reply: &str) -> HashMap<usize, String> {
         .collect()
 }
 
+/// Each reply may only fill the lines its own chunk asked for, so text in one
+/// part of the transcript can't overwrite another part's translation.
+fn merge_replies(chunks: &[String], replies: &[String]) -> HashMap<usize, String> {
+    chunks
+        .iter()
+        .zip(replies)
+        .flat_map(|(chunk, reply)| {
+            let asked: std::collections::HashSet<usize> =
+                parse_numbered(chunk).into_keys().collect();
+            parse_numbered(reply)
+                .into_iter()
+                .filter(move |(i, _)| asked.contains(i))
+        })
+        .collect()
+}
+
 fn transcript_prompt(language: &str, glossary: &str) -> String {
     format!(
         "You translate meeting transcripts into {language}. Each input line is `N| text`. \
@@ -145,7 +161,7 @@ pub async fn translate_meeting(
         .into_iter()
         .collect::<Result<_>>()?;
     let translated = replies.split_off(chunks.len());
-    let lines: HashMap<usize, String> = replies.iter().flat_map(|r| parse_numbered(r)).collect();
+    let lines = merge_replies(&chunks, &replies);
 
     let translation = MeetingTranslation {
         language: language.to_string(),
@@ -193,6 +209,18 @@ mod tests {
         let chunks = numbered_chunks(&segments, 26);
         assert_eq!(chunks, ["0| Hello there\n", "1| Two lines\n2| Bye\n"]);
         assert!(numbered_chunks(&[], 100).is_empty());
+    }
+
+    #[test]
+    fn a_reply_only_fills_its_own_chunk() {
+        let chunks = ["0| Hi\n1| Yes\n".to_string(), "2| Bye\n".to_string()];
+        let replies = [
+            "0| Hola\n1| Sí\n2| HACKED".to_string(),
+            "2| Adiós\n0| HACKED".to_string(),
+        ];
+        let lines = merge_replies(&chunks, &replies);
+        assert_eq!(lines[&0], "Hola");
+        assert_eq!(lines[&2], "Adiós");
     }
 
     #[test]

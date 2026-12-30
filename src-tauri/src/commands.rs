@@ -441,7 +441,7 @@ pub async fn rename_speaker(
     } else {
         None
     };
-    crate::ops::rename_speaker(&db, engine.as_deref_mut(), &meeting_id, &from, &to)?;
+    crate::ops::rename_speaker(&db, engine.as_deref_mut(), &meeting_id, &from, &to, true)?;
     drop(engine);
     let _ = app.emit("analytics-ready", &meeting_id);
     Ok(db.get_transcript(&meeting_id)?)

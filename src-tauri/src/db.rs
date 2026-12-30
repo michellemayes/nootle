@@ -3524,6 +3524,10 @@ impl Database {
             params![name, chrono::Utc::now().to_rfc3339()],
         )?;
         Self::delete_voice_profile_named_with(&tx, name)?;
+        tx.execute(
+            "DELETE FROM meeting_voices WHERE speaker_label = ?1 COLLATE NOCASE",
+            params![name],
+        )?;
         tx.commit()?;
         Ok(())
     }

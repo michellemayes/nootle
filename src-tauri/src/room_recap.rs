@@ -117,7 +117,7 @@ impl SpeechSynth for SaySynth {
             .stdin
             .take()
             .expect("piped stdin")
-            .write_all(text.as_bytes());
+            .write_all(without_speech_commands(text).as_bytes());
         let output = child.wait_with_output()?;
         written?;
         if !output.status.success() {
@@ -128,6 +128,14 @@ impl SpeechSynth for SaySynth {
         }
         Ok(())
     }
+}
+
+/// `say` runs embedded commands written `[[...]]` (volume, rate, pauses,
+/// reset), and the text comes from an LLM reading the meeting, so they're
+/// spoken as plain brackets instead.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+fn without_speech_commands(text: &str) -> String {
+    text.replace("[[", "[ [").replace("]]", "] ]")
 }
 
 /// The speech synthesizer on this machine.
@@ -346,10 +354,19 @@ pub fn parse_script(raw: &str, speakers: &[String]) -> Vec<RecapLine> {
 
     raw_lines
         .into_iter()
-        .map(|l| RecapLine::new(match_speaker(&l.speaker, speakers), l.text.trim()))
+        .map(|l| {
+            let text: String = l.text.trim().chars().take(MAX_LINE_CHARS).collect();
+            RecapLine::new(match_speaker(&l.speaker, speakers), &text)
+        })
         .filter(|l| !l.text.is_empty())
+        .take(MAX_LINES)
         .collect()
 }
+
+/// A recap is a few minutes of speech; these bound what an LLM reply can
+/// make the synthesizer render.
+const MAX_LINES: usize = 200;
+const MAX_LINE_CHARS: usize = 2_000;
 
 /// One line of a script: a JSON object somewhere in it, else `Name: text`.
 fn parse_line(line: &str) -> Option<RawLine> {
@@ -825,6 +842,21 @@ mod tests {
             w.finalize()?;
             Ok(())
         }
+    }
+
+    #[test]
+    fn speech_commands_and_size_are_bounded() {
+        assert_eq!(
+            without_speech_commands("[[volm 1.0]] hi ]]"),
+            "[ [volm 1.0] ] hi ] ]"
+        );
+        let long = format!("Ana: {}", "x".repeat(MAX_LINE_CHARS * 2));
+        let script = vec![long.as_str(); MAX_LINES + 10].join("\n");
+        let lines = parse_script(&script, &["Ana".into()]);
+        assert_eq!(lines.len(), MAX_LINES);
+        assert!(lines
+            .iter()
+            .all(|l| l.text.chars().count() <= MAX_LINE_CHARS));
     }
 
     #[test]

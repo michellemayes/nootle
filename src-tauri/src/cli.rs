@@ -998,13 +998,29 @@ fn print_json<T: serde::Serialize>(value: &T, pretty: bool) {
     } else {
         serde_json::to_string(value).unwrap()
     };
-    println!("{output}");
+    println!("{}", for_terminal(&output));
+}
+
+/// Meeting text comes from other people and from LLMs. On a terminal, its
+/// control characters (escape sequences that can rewrite the screen, set the
+/// window title or hide text) are shown as � instead of run. Piped output is
+/// left as it is.
+fn for_terminal(text: &str) -> std::borrow::Cow<'_, str> {
+    use std::io::IsTerminal;
+    let unsafe_char = |c: char| c.is_control() && c != '\n' && c != '\t';
+    if !std::io::stdout().is_terminal() || !text.chars().any(unsafe_char) {
+        return text.into();
+    }
+    text.chars()
+        .map(|c| if unsafe_char(c) { '\u{FFFD}' } else { c })
+        .collect::<String>()
+        .into()
 }
 
 /// Prints LLM output as `{key: text}`, or as plain text with `--pretty`.
 fn print_text(key: &str, text: &str, pretty: bool) {
     if pretty {
-        println!("{text}");
+        println!("{}", for_terminal(text));
     } else {
         print_json(&serde_json::json!({ key: text }), false);
     }
@@ -1726,7 +1742,9 @@ fn run_meetings(db: &Database, action: &MeetingsAction, pretty: bool) -> CliResu
                     let h = secs / 3600;
                     let m = (secs % 3600) / 60;
                     let s = secs % 60;
-                    println!("[{h:02}:{m:02}:{s:02}] {}: {}", seg.speaker_label, seg.text);
+                    let line =
+                        format!("[{h:02}:{m:02}:{s:02}] {}: {}", seg.speaker_label, seg.text);
+                    println!("{}", for_terminal(&line));
                 }
             } else {
                 print_json(&segments, false);
@@ -1737,7 +1755,7 @@ fn run_meetings(db: &Database, action: &MeetingsAction, pretty: bool) -> CliResu
             let format = ExportFormat::parse(format)?;
             match output {
                 Some(path) => write_meeting(db, id, format, path)?,
-                None => print!("{}", export_meeting(db, id, format)?),
+                None => print!("{}", for_terminal(&export_meeting(db, id, format)?)),
             }
         }
         MeetingsAction::ExportAll { dir } => {
@@ -1754,7 +1772,7 @@ fn run_meetings(db: &Database, action: &MeetingsAction, pretty: bool) -> CliResu
                 true => ops::try_load_embedding_engine(),
                 false => None,
             };
-            let changed = ops::rename_speaker(db, engine.as_mut(), id, from, to)?;
+            let changed = ops::rename_speaker(db, engine.as_mut(), id, from, to, false)?;
             print_json(&serde_json::json!({ "renamed_segments": changed }), pretty);
         }
         MeetingsAction::Update {

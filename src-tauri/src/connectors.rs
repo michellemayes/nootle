@@ -168,13 +168,19 @@ pub async fn connect(
     let (cancel_tx, cancel_rx) = oneshot::channel();
     *state.cancel.lock().unwrap_or_else(|e| e.into_inner()) = Some(cancel_tx);
 
+    let auth_url = session.get_authorization_url().to_string();
+    let expected_state = Url::parse(&auth_url)
+        .ok()
+        .and_then(|u| crate::remote::query_value(&u, "state"))
+        .ok_or_else(|| failed("the sign-in request has no state".into()))?;
+
     use tauri_plugin_opener::OpenerExt;
     app.opener()
-        .open_url(session.get_authorization_url(), None::<&str>)
+        .open_url(&auth_url, None::<&str>)
         .map_err(|e| format!("Couldn't open the browser: {e}"))?;
 
     let callback = tokio::select! {
-        callback = wait_for_callback(&listener) => callback.map_err(failed)?,
+        callback = wait_for_callback(&listener, &expected_state) => callback.map_err(failed)?,
         _ = cancel_rx => return Ok(None),
         _ = tokio::time::sleep(SIGN_IN_TIMEOUT) => {
             return Err("Sign-in timed out; try again".into());
@@ -204,22 +210,30 @@ pub async fn connect(
 }
 
 /// Accepts connections on the loopback port until the browser requests
-/// `/callback`, answers it with a "you can close this tab" page, and returns
-/// the full redirect URL.
-async fn wait_for_callback(listener: &TcpListener) -> Result<Url, String> {
+/// `/callback` with this sign-in's `state`, answers it with a "you can close
+/// this tab" page, and returns the full redirect URL. Any other request, such
+/// as one from a web page that guessed the port, is refused, and a connection
+/// that sends nothing is dropped after a few seconds.
+async fn wait_for_callback(listener: &TcpListener, expected_state: &str) -> Result<Url, String> {
     loop {
         let (mut stream, _) = listener.accept().await.map_err(|e| e.to_string())?;
         let mut buf = vec![0u8; 8192];
         let mut len = 0;
-        while len < buf.len() {
-            let n = stream
-                .read(&mut buf[len..])
-                .await
-                .map_err(|e| e.to_string())?;
-            len += n;
-            if n == 0 || buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
-                break;
+        let read = async {
+            while len < buf.len() {
+                let n = stream.read(&mut buf[len..]).await?;
+                len += n;
+                if n == 0 || buf[..len].windows(4).any(|w| w == b"\r\n\r\n") {
+                    break;
+                }
             }
+            Ok::<_, std::io::Error>(())
+        };
+        if !matches!(
+            tokio::time::timeout(std::time::Duration::from_secs(5), read).await,
+            Ok(Ok(()))
+        ) {
+            continue;
         }
         let request = String::from_utf8_lossy(&buf[..len]);
         let target = request
@@ -230,7 +244,9 @@ async fn wait_for_callback(listener: &TcpListener) -> Result<Url, String> {
         let Ok(url) = Url::parse(&format!("http://127.0.0.1{target}")) else {
             continue;
         };
-        if url.path() != "/callback" {
+        let state_matches = crate::remote::query_value(&url, "state")
+            .is_some_and(|s| constant_time_eq(s.as_bytes(), expected_state.as_bytes()));
+        if url.path() != "/callback" || !state_matches {
             let _ = stream
                 .write_all(
                     b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
@@ -249,6 +265,10 @@ async fn wait_for_callback(listener: &TcpListener) -> Result<Url, String> {
         let _ = stream.write_all(response.as_bytes()).await;
         return Ok(url);
     }
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 /// A live MCP connection to an integration's server.
@@ -379,11 +399,19 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn callback_listener_ignores_other_paths() {
+    async fn callback_listener_ignores_other_paths_states_and_idle_connections() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let browser = tokio::spawn(async move {
-            for path in ["/favicon.ico", "/callback?code=c&state=s"] {
+            let _idle = tokio::net::TcpStream::connect(("127.0.0.1", port))
+                .await
+                .unwrap();
+            for path in [
+                "/favicon.ico",
+                "/callback?error=denied&state=guess",
+                "/callback?code=evil&state=guess",
+                "/callback?code=c&state=s",
+            ] {
                 let mut s = tokio::net::TcpStream::connect(("127.0.0.1", port))
                     .await
                     .unwrap();
@@ -394,7 +422,7 @@ mod tests {
                 s.read_to_string(&mut out).await.unwrap();
             }
         });
-        let url = wait_for_callback(&listener).await.unwrap();
+        let url = wait_for_callback(&listener, "s").await.unwrap();
         browser.await.unwrap();
         assert_eq!(
             crate::remote::query_value(&url, "code").as_deref(),

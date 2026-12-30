@@ -398,19 +398,24 @@ fn save_pending_state(db: &Database, state: &str, now: DateTime<Utc>) -> crate::
     )
 }
 
-/// Whether `given` is the sign-in this Mac started, recently. It's used up
-/// either way, so a link can't be replayed.
+/// Whether `given` is the sign-in this Mac started, recently. A match is
+/// used up, so a link can't be replayed. A link that doesn't match, which any
+/// web page can open, leaves the sign-in in progress.
 fn take_pending_state(db: &Database, given: &str, now: DateTime<Utc>) -> bool {
     let Some(stored) = db.get_setting(PENDING_STATE_SETTING).ok().flatten() else {
         return false;
     };
-    let _ = db.delete_setting(PENDING_STATE_SETTING);
     let Some((state, started)) = stored.split_once(' ') else {
+        let _ = db.delete_setting(PENDING_STATE_SETTING);
         return false;
     };
     let recent =
         parse_time(started).is_some_and(|t| now - t <= Duration::minutes(PENDING_STATE_MINUTES));
-    recent && bool::from(state.as_bytes().ct_eq(given.as_bytes()))
+    let matches = bool::from(state.as_bytes().ct_eq(given.as_bytes()));
+    if matches || !recent {
+        let _ = db.delete_setting(PENDING_STATE_SETTING);
+    }
+    recent && matches
 }
 
 fn open_url(app: &AppHandle, url: &str) -> Result<(), String> {
@@ -740,10 +745,10 @@ mod tests {
         assert_eq!(state.len(), 32);
         save_pending_state(&db, &state, now).unwrap();
         assert!(!take_pending_state(&db, "wrong", now));
-        assert!(!take_pending_state(&db, &state, now), "used up by a miss");
-
-        save_pending_state(&db, &state, now).unwrap();
-        assert!(take_pending_state(&db, &state, now + Duration::minutes(5)));
+        assert!(
+            take_pending_state(&db, &state, now + Duration::minutes(5)),
+            "a wrong link doesn't cancel the sign-in"
+        );
         assert!(!take_pending_state(&db, &state, now), "used once");
 
         save_pending_state(&db, &state, now).unwrap();

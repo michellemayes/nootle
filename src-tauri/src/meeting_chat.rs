@@ -857,7 +857,7 @@ async fn run(
             (format!("Wrote a {} summary", template.name), SUMMARIES)
         }
         ChatAction::RenameSpeaker { from, to } => {
-            if ops::rename_speaker(db, None, meeting_id, &from, &to)? == 0 {
+            if ops::rename_speaker(db, None, meeting_id, &from, &to, false)? == 0 {
                 bail!("No one called “{from}” speaks in this meeting");
             }
             (format!("Renamed {from} to {}", to.trim()), TRANSCRIPT)

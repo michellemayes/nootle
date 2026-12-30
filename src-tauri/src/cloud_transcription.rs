@@ -27,6 +27,10 @@ const SPLIT_SEARCH_SECS: usize = 30;
 const SPLIT_FRAME_MS: usize = 100;
 
 /// How long one piece may take to upload and transcribe.
+/// A piece is at most 20 MB of 16 kHz audio (about 10 minutes), so a real
+/// reply is a few hundred KB of JSON at most.
+const MAX_REPLY_BYTES: usize = 8 * 1024 * 1024;
+const MAX_SEGMENTS: usize = 10_000;
 const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Transcribes the recording at `audio_path` (16-bit PCM WAV).
@@ -108,10 +112,14 @@ async fn send(
         .await
         .context("Couldn't reach the transcription endpoint")?;
     let status = resp.status();
-    let text = resp.text().await?;
+    let body = crate::http::read_capped(resp, MAX_REPLY_BYTES).await?;
+    let text = String::from_utf8_lossy(&body);
     if status.is_success() {
-        return serde_json::from_str(&text)
-            .map(Some)
+        return serde_json::from_str::<Reply>(&text)
+            .map(|mut r| {
+                r.segments.truncate(MAX_SEGMENTS);
+                Some(r)
+            })
             .context("The transcription endpoint didn't reply in the OpenAI format");
     }
     if verbose && status == reqwest::StatusCode::BAD_REQUEST {

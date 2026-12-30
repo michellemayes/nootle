@@ -58,7 +58,10 @@ fn strip(mut event: Event<'static>) -> Event<'static> {
             Some(home) if !home.is_empty() => text.replace(home.as_str(), "~"),
             _ => text.to_string(),
         };
-        text.chars().take(MAX_MESSAGE_CHARS).collect::<String>()
+        redact_quoted(&text)
+            .chars()
+            .take(MAX_MESSAGE_CHARS)
+            .collect::<String>()
     };
     event.server_name = None;
     event.user = None;
@@ -70,6 +73,7 @@ fn strip(mut event: Event<'static>) -> Event<'static> {
         entry.params.clear();
     }
     for exception in event.exception.values.iter_mut() {
+        exception.ty = clean(&exception.ty);
         exception.value = exception.value.as_deref().map(clean);
         let frames = exception
             .stacktrace
@@ -78,10 +82,48 @@ fn strip(mut event: Event<'static>) -> Event<'static> {
         for frame in frames {
             frame.abs_path = frame.abs_path.as_deref().map(clean);
             frame.filename = frame.filename.as_deref().map(clean);
+            frame.function = frame.function.as_deref().map(clean);
             frame.vars.clear();
         }
     }
     event
+}
+
+/// Error messages often quote what they choked on (`invalid value 'Q3 plan
+/// for Acme'`), which can be meeting text. Quoted spans are replaced with
+/// `'…'`, keeping the shape of the message for grouping.
+fn redact_quoted(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        let close = match c {
+            '\'' | '"' | '`' => c,
+            '“' => '”',
+            '‘' => '’',
+            _ => {
+                out.push(c);
+                continue;
+            }
+        };
+        let after_word = out.chars().last().is_some_and(char::is_alphanumeric);
+        if c == '\'' && after_word {
+            out.push(c);
+            continue;
+        }
+        let rest: String = chars.clone().collect();
+        match rest.find(close) {
+            Some(end) => {
+                out.push(c);
+                out.push('…');
+                out.push(close);
+                for _ in 0..rest[..end].chars().count() + 1 {
+                    chars.next();
+                }
+            }
+            None => out.push(c),
+        }
+    }
+    out
 }
 
 /// Reports an uncaught error from one of the app's windows. `stack` is the
@@ -150,6 +192,19 @@ fn parse_js_frame(line: &str) -> Option<Frame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn quoted_meeting_text_is_redacted() {
+        assert_eq!(
+            redact_quoted(r#"invalid value 'Q3 plan for Acme' at "notes" and `x`"#),
+            "invalid value '…' at \"…\" and `…`"
+        );
+        assert_eq!(
+            redact_quoted("can't parse 'Ana's notes"),
+            "can't parse '…'s notes"
+        );
+        assert_eq!(redact_quoted("no quotes here"), "no quotes here");
+    }
 
     #[test]
     fn reads_webkit_and_chromium_stacks_oldest_first() {

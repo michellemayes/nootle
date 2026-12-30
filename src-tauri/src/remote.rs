@@ -225,7 +225,11 @@ pub async fn handle_url(app: AppHandle, raw: String) {
         tracing::warn!("remote: {action} failed: {}", outcome.message);
     }
     // Only a started/stopped meeting or a failure is worth interrupting for.
-    if !outcome.ok || outcome.meeting_id.is_some() {
+    // Any web page can open nootle:// links, so failures notify at most once
+    // a minute.
+    if outcome.meeting_id.is_some()
+        || (!outcome.ok && failure_notice_due(std::time::Instant::now()))
+    {
         let title = if outcome.ok {
             "Nootle"
         } else {
@@ -242,8 +246,30 @@ pub async fn handle_url(app: AppHandle, raw: String) {
     let _ = app.emit("remote-control-result", &result);
 }
 
+fn failure_notice_due(now: std::time::Instant) -> bool {
+    static LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+    let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+    if last.is_some_and(|t| now.duration_since(t) < std::time::Duration::from_secs(60)) {
+        return false;
+    }
+    *last = Some(now);
+    true
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn failure_notices_are_rate_limited() {
+        let start = std::time::Instant::now();
+        assert!(failure_notice_due(start));
+        assert!(!failure_notice_due(
+            start + std::time::Duration::from_secs(5)
+        ));
+        assert!(failure_notice_due(
+            start + std::time::Duration::from_secs(61)
+        ));
+    }
+
     use super::*;
 
     fn parse(raw: &str) -> Url {

@@ -281,7 +281,14 @@ pub fn apply_confident(db: &Database, meeting_id: &str) -> Result<usize> {
             continue;
         }
         db.rename_speaker(meeting_id, &s.label, &best.name)?;
-        if let Err(e) = crate::voices::learn_from_rename(db, meeting_id, &s.label, &best.name) {
+        // Only a guess the voice itself backs teaches the voice: a name from a
+        // self-introduction or a call window alone could be anyone's.
+        let learned = if best.reasons.contains(&Reason::Voice) {
+            crate::voices::learn_from_rename(db, meeting_id, &s.label, &best.name)
+        } else {
+            crate::voices::follow_rename_unlearned(db, meeting_id, &s.label, &best.name)
+        };
+        if let Err(e) = learned {
             tracing::warn!("Couldn't learn {}'s voice: {e}", best.name);
         }
         tracing::info!(

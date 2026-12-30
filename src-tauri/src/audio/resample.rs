@@ -10,10 +10,18 @@ pub struct StreamResampler {
     prev: Option<f32>,
 }
 
+/// Sample rates real audio uses.
+pub const SUPPORTED_RATES: std::ops::RangeInclusive<u32> = 4_000..=384_000;
+/// The largest ratio between two supported rates. A step is kept within it,
+/// since a rate of 0 would loop forever and a tiny one inflates a small file
+/// without bound.
+const MAX_RATIO: f64 = 96.0;
+
 impl StreamResampler {
     pub fn new(from_rate: u32, to_rate: u32) -> Self {
+        let step = from_rate.max(1) as f64 / to_rate.max(1) as f64;
         Self {
-            step: from_rate as f64 / to_rate as f64,
+            step: step.clamp(1.0 / MAX_RATIO, MAX_RATIO),
             pos: 0.0,
             prev: None,
         }
@@ -53,6 +61,16 @@ impl StreamResampler {
 mod tests {
     use super::*;
     use crate::audio::SAMPLE_RATE as TARGET_RATE;
+
+    #[test]
+    fn a_zero_or_tiny_rate_is_bounded() {
+        for rate in [0, 1] {
+            let mut r = StreamResampler::new(rate, TARGET_RATE);
+            let mut out = Vec::new();
+            r.process(&[0.0; 100], &mut out);
+            assert!(out.len() <= 100 * MAX_RATIO as usize + 1);
+        }
+    }
 
     #[test]
     fn resampler_keeps_long_streams_in_sync() {

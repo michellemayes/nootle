@@ -447,6 +447,12 @@ fn template_summary_text(context: &WorkflowContext) -> &str {
         .unwrap_or("No summary available")
 }
 
+/// A YAML double-quoted scalar. JSON's string escaping is valid YAML, so
+/// quotes, backslashes and newlines in meeting text can't add frontmatter keys.
+fn yaml_string(s: &str) -> String {
+    serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
+}
+
 fn render_template(template: &str, context: &WorkflowContext) -> String {
     template
         .replace("{{title}}", &context.meeting_title)
@@ -457,6 +463,38 @@ fn render_template(template: &str, context: &WorkflowContext) -> String {
         )
         .replace("{{template_summary}}", template_summary_text(context))
         .replace("{{action_items}}", &action_items_text(context))
+}
+
+/// `context` with `f` applied to every piece of meeting text, for
+/// destinations where that text needs escaping. The user's own template is
+/// left alone.
+fn map_text(context: &WorkflowContext, f: impl Fn(&str) -> String) -> WorkflowContext {
+    let opt = |s: &Option<String>| s.as_deref().map(&f);
+    WorkflowContext {
+        meeting_title: f(&context.meeting_title),
+        meeting_date: f(&context.meeting_date),
+        summary: opt(&context.summary),
+        template_summary: opt(&context.template_summary),
+        action_items: context
+            .action_items
+            .iter()
+            .map(|a| ActionItemContext {
+                content: f(&a.content),
+                assignee: opt(&a.assignee),
+                due_date: opt(&a.due_date),
+                context: opt(&a.context),
+            })
+            .collect(),
+        attendees: context.attendees.iter().map(|a| f(a)).collect(),
+    }
+}
+
+/// Slack reads `<...>` as links and mentions (`<!channel>`, `<@U123>`), so
+/// meeting text has `&`, `<` and `>` escaped as Slack asks.
+fn slack_escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn render_default_summary_body(context: &WorkflowContext) -> String {
@@ -505,7 +543,7 @@ async fn execute_slack(
     let message_template = config["message_template"]
         .as_str()
         .unwrap_or("*{{title}}* — {{date}}\n\n{{template_summary}}");
-    let text = render_template(message_template, context);
+    let text = render_template(message_template, &map_text(context, slack_escape));
 
     let client = reqwest::Client::new();
     let resp = client
@@ -2001,6 +2039,17 @@ async fn execute_obsidian(
         .replace("{{title}}", &context.meeting_title);
     let filename = sanitize_filename(&raw_filename);
 
+    let stays_inside = std::path::Path::new(subfolder).components().all(|c| {
+        matches!(
+            c,
+            std::path::Component::Normal(_) | std::path::Component::CurDir
+        )
+    });
+    if !stays_inside {
+        return Err(format!(
+            "Subfolder '{subfolder}' escapes vault path '{vault_path}'"
+        ));
+    }
     let dir_path = if subfolder.is_empty() {
         std::path::PathBuf::from(vault_path)
     } else {
@@ -2040,15 +2089,21 @@ async fn execute_obsidian(
     let speakers_yaml: String = unique_speakers
         .iter()
         .map(|name| match speaker_map.get(name.as_str()) {
-            Some(mapped) => format!("  - \"[[{mapped}]]\""),
-            None => format!("  - \"{name}\""),
+            Some(mapped) => format!("  - {}", yaml_string(&format!("[[{mapped}]]"))),
+            None => format!("  - {}", yaml_string(name)),
         })
         .collect::<Vec<_>>()
         .join("\n");
 
-    let escaped_title = context.meeting_title.replace('"', "\\\"");
-    let mut frontmatter =
-        format!("---\ndate: {date}\ntitle: \"{escaped_title}\"\ntags:\n  - meeting\n  - nootle\n",);
+    let mut frontmatter = format!(
+        "---\ndate: {}\ntitle: {}\ntags:\n  - meeting\n  - nootle\n",
+        if date.chars().all(|c| c.is_ascii_digit() || c == '-') {
+            date.to_string()
+        } else {
+            yaml_string(date)
+        },
+        yaml_string(&context.meeting_title)
+    );
     if !unique_speakers.is_empty() {
         frontmatter.push_str("speakers:\n");
         frontmatter.push_str(&speakers_yaml);
@@ -2205,6 +2260,61 @@ mod tests {
     fn test_sanitize_filename_dots() {
         assert_eq!(sanitize_filename("."), "untitled");
         assert_eq!(sanitize_filename(".."), "untitled");
+    }
+
+    #[test]
+    fn meeting_text_cannot_escape_yaml_or_slack_markup() {
+        let evil = "Standup\"\nadmin: true\n\\";
+        let y = yaml_string(evil);
+        assert!(!y.contains('\n'));
+        assert_eq!(serde_json::from_str::<String>(&y).unwrap(), evil);
+        assert_eq!(
+            slack_escape("<!channel> & <@U1>"),
+            "&lt;!channel&gt; &amp; &lt;@U1&gt;"
+        );
+    }
+
+    #[tokio::test]
+    async fn obsidian_refuses_subfolders_outside_the_vault_before_creating_them() {
+        let vault = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("made-by-nootle");
+        for subfolder in [
+            target.to_str().unwrap().to_string(),
+            "../escape".to_string(),
+        ] {
+            let integration = crate::db::Integration {
+                id: "int-1".to_string(),
+                integration_type: "obsidian".to_string(),
+                name: "Obsidian".to_string(),
+                credentials_json: serde_json::json!({ "vault_path": vault.path() }).to_string(),
+                created_at: String::new(),
+            };
+            let workflow = crate::db::Workflow {
+                id: "wf-1".to_string(),
+                name: "Obsidian".to_string(),
+                description: None,
+                icon: None,
+                integration_id: "int-1".to_string(),
+                action_type: "create_note".to_string(),
+                config_json: serde_json::json!({ "subfolder": subfolder }).to_string(),
+                is_enabled: true,
+                created_at: String::new(),
+            };
+            let context = WorkflowContext {
+                meeting_title: "T".into(),
+                meeting_date: "2026-03-07".into(),
+                summary: None,
+                template_summary: None,
+                attendees: vec![],
+                action_items: vec![],
+            };
+            assert!(execute_obsidian(&workflow, &integration, &context)
+                .await
+                .is_err());
+        }
+        assert!(!target.exists());
+        assert!(!vault.path().parent().unwrap().join("escape").exists());
     }
 
     #[tokio::test]

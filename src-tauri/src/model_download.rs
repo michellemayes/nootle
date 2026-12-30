@@ -251,6 +251,14 @@ async fn download_single_file(
             .map_err(|e| format!("Write error: {e}"))?;
 
         downloaded += chunk.len() as u64;
+        if downloaded > size_limit(file.size_bytes) {
+            drop(out_file);
+            let _ = std::fs::remove_file(&part_path);
+            return Err(format!(
+                "{} is much larger than expected, so the download was stopped",
+                file.local_name
+            ));
+        }
 
         // Emit progress at most every 1%
         let overall_pct = (cumulative_bytes + downloaded) as f64 / total_bytes as f64;
@@ -298,12 +306,28 @@ async fn download_single_file(
     Ok(())
 }
 
+/// Some registry sizes are approximate, so allow a margin over them.
+fn size_limit(size_bytes: u64) -> u64 {
+    size_bytes + size_bytes / 10 + 1_000_000
+}
+
 async fn hash_file(path: &Path) -> Result<String, String> {
-    let data = tokio::fs::read(path)
+    use tokio::io::AsyncReadExt;
+    let mut file = tokio::fs::File::open(path)
         .await
         .map_err(|e| format!("Failed to read file for hashing: {e}"))?;
     let mut hasher = Sha256::new();
-    hasher.update(&data);
+    let mut buf = vec![0u8; 1 << 20];
+    loop {
+        let n = file
+            .read(&mut buf)
+            .await
+            .map_err(|e| format!("Failed to read file for hashing: {e}"))?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
     Ok(format!("{:x}", hasher.finalize()))
 }
 
@@ -471,6 +495,20 @@ fn collect_abandoned(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn hashes_in_pieces_and_bounds_the_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f");
+        let data = vec![7u8; (1 << 20) * 2 + 5];
+        std::fs::write(&path, &data).unwrap();
+        assert_eq!(
+            hash_file(&path).await.unwrap(),
+            format!("{:x}", Sha256::digest(&data))
+        );
+        assert!(size_limit(94_000) > 94_000);
+        assert!(size_limit(2_000_000_000) < 2_300_000_000);
+    }
 
     use model_registry::install;
 

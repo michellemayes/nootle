@@ -21,6 +21,22 @@ pub static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
         .expect("Failed to build HTTP client")
 });
 
+/// Reads a response body, failing once it passes `max` bytes, so a hostile
+/// or broken server can't make the app hold an endless reply in memory.
+pub async fn read_capped(mut response: reqwest::Response, max: usize) -> anyhow::Result<Vec<u8>> {
+    if response.content_length().is_some_and(|n| n > max as u64) {
+        anyhow::bail!("the reply is larger than {} MB", max / 1_000_000);
+    }
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await? {
+        if body.len() + chunk.len() > max {
+            anyhow::bail!("the reply is larger than {} MB", max / 1_000_000);
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
