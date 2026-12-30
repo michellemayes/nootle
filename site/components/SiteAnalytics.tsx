@@ -20,13 +20,23 @@ function useTrackedClicks() {
   }, []);
 }
 
+const GA_ID = "G-K64K8YZZ42";
+
+/** Once loaded, gtag stays in the page; this flag stops every hit while a share page (its key is in the URL) is showing. */
+function setGaDisabled(disabled: boolean) {
+  (window as unknown as Record<string, boolean>)[`ga-disable-${GA_ID}`] = disabled;
+}
+
 export function SiteAnalytics() {
   const pathname = usePathname();
   useTrackedClicks();
-  if (isSharePage(pathname)) return null;
+  const sharePage = isSharePage(pathname);
+  if (typeof window !== "undefined") setGaDisabled(sharePage);
+  useEffect(() => setGaDisabled(sharePage), [sharePage]);
+  if (sharePage) return null;
   return (
     <>
-      <Script src="https://www.googletagmanager.com/gtag/js?id=G-K64K8YZZ42" strategy="afterInteractive" />
+      <Script src={`https://www.googletagmanager.com/gtag/js?id=${GA_ID}`} strategy="afterInteractive" />
       <Script id="google-tag-manager" strategy="afterInteractive">
         {`
           window.dataLayer = window.dataLayer || [];
@@ -34,7 +44,7 @@ export function SiteAnalytics() {
           gtag('js', new Date());
           var landing = document.cookie.match(/(?:^|; )${LANDING_COOKIE}=([^;]*)/);
           if (landing) gtag('set', 'user_properties', { landing: landing[1] });
-          gtag('config', 'G-K64K8YZZ42');
+          gtag('config', '${GA_ID}', { page_location: location.origin + location.pathname + location.search });
         `}
       </Script>
       <Analytics beforeSend={(event) => (isSharePage(new URL(event.url).pathname) ? null : event)} />

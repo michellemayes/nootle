@@ -12,6 +12,9 @@ const SECRET_SEGMENTS: [RegExp, string][] = [
   [/\/api\/(shares|connectors)\/[^/?#]+/g, "/api/$1/[id]"],
 ];
 
+/** Contexts that describe the runtime, never the request: Next's `nextjs` context copies the raw path. */
+const SAFE_CONTEXTS = new Set(["os", "runtime", "app", "device", "browser", "culture", "cloud_resource", "trace"]);
+
 /** A URL or path without its query, fragment (a share's key lives there) or secret segments. */
 export function redactUrl(url: string): string {
   const bare = url.split(/[?#]/, 1)[0];
@@ -33,6 +36,11 @@ export function scrubEvent(event: ErrorEvent): ErrorEvent | null {
     event.request = { url: event.request.url && redactUrl(event.request.url), method: event.request.method };
   }
   if (event.transaction) event.transaction = redactUrl(event.transaction);
+  if (event.contexts) {
+    event.contexts = Object.fromEntries(Object.entries(event.contexts).filter(([name]) => SAFE_CONTEXTS.has(name)));
+  }
+  delete event.extra;
+  delete event.breadcrumbs;
   delete event.user;
   delete event.server_name;
   return event;

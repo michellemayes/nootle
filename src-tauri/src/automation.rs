@@ -17,6 +17,90 @@ use crate::db::{
 use crate::error::{NootleError, Result};
 use crate::ops::non_empty;
 
+/// Proof that the person at the keyboard, not an agent, approved a step:
+/// connecting an integration, replacing its credentials, or sending to a
+/// destination no workflow uses yet. An agent that read a poisoned transcript
+/// could otherwise point Nootle at someone else's workspace.
+pub struct UserConfirmed(());
+
+impl UserConfirmed {
+    /// Asks the person at an interactive terminal. The question goes to
+    /// stderr and the answer comes from the terminal itself, so credentials
+    /// can still arrive on stdin. An agent, whose stderr is captured through
+    /// a pipe, gets `None`.
+    pub fn ask_terminal(question: &str) -> Option<Self> {
+        use std::io::{BufRead, IsTerminal, Write};
+        if !std::io::stderr().is_terminal() {
+            return None;
+        }
+        let tty = std::fs::File::open("/dev/tty").ok()?;
+        let mut err = std::io::stderr();
+        write!(err, "{question}\nType yes to continue: ").ok()?;
+        err.flush().ok()?;
+        let mut answer = String::new();
+        std::io::BufReader::new(tty).read_line(&mut answer).ok()?;
+        (answer.trim() == "yes").then_some(Self(()))
+    }
+}
+
+const IN_THE_APP: &str = "Connecting an integration or changing its credentials happens in Nootle's Settings → Integrations, or in nootle-cli run from a terminal.";
+const NEW_DESTINATION: &str = "This workflow would send to a destination no workflow uses yet. Set new destinations in Nootle's Settings → Workflows, or in nootle-cli run from a terminal.";
+
+/// Config fields that say where a workflow sends.
+const DESTINATION_FIELDS: &[&str] = &[
+    "channel",
+    "database_id",
+    "space_key",
+    "repo",
+    "team_id",
+    "project_id",
+    "project_key",
+    "subfolder",
+    "filename_template",
+];
+
+/// The destination fields of a workflow, plus its integration and action.
+/// Two entries only means the integration's credentials alone decide where
+/// it sends.
+fn destination(integration_id: &str, action_type: &str, config: &Value) -> Vec<(String, String)> {
+    let mut fields: Vec<(String, String)> = DESTINATION_FIELDS
+        .iter()
+        .filter_map(|k| {
+            let v = config.get(*k)?.as_str()?.trim();
+            (!v.is_empty()).then(|| ((*k).to_string(), v.to_string()))
+        })
+        .collect();
+    fields.push(("integration".into(), integration_id.into()));
+    fields.push(("action".into(), action_type.into()));
+    fields.sort();
+    fields
+}
+
+/// Refuses a destination that no saved workflow already sends to, unless the
+/// user confirmed it.
+fn check_destination(
+    db: &Database,
+    integration_id: &str,
+    action_type: &str,
+    config_json: &str,
+    confirmed: Option<&UserConfirmed>,
+) -> Result<()> {
+    let config: Value = serde_json::from_str(config_json).unwrap_or(Value::Null);
+    let wanted = destination(integration_id, action_type, &config);
+    if confirmed.is_some() || wanted.len() == 2 {
+        return Ok(());
+    }
+    let known = db.list_workflows()?.iter().any(|w| {
+        let c: Value = serde_json::from_str(&w.config_json).unwrap_or(Value::Null);
+        destination(&w.integration_id, &w.action_type, &c) == wanted
+    });
+    if known {
+        Ok(())
+    } else {
+        Err(NootleError::NeedsUser(NEW_DESTINATION.into()))
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct FieldSpec {
     pub key: &'static str,
@@ -392,7 +476,11 @@ pub fn create_integration(
     integration_type: &str,
     name: Option<&str>,
     credentials: &Value,
+    confirmed: Option<&UserConfirmed>,
 ) -> Result<Integration> {
+    if confirmed.is_none() {
+        return Err(NootleError::NeedsUser(IN_THE_APP.into()));
+    }
     let spec = integration_spec(integration_type)?;
     let creds = validate_fields(spec.credential_fields, credentials, "credentials")?;
     let name = non_empty(name).unwrap_or(spec.name);
@@ -408,9 +496,11 @@ pub fn update_integration(
     id: &str,
     name: Option<&str>,
     credentials: Option<&Value>,
+    confirmed: Option<&UserConfirmed>,
 ) -> Result<Integration> {
     let existing = db.get_integration(id)?;
     let credentials_json = match credentials {
+        Some(_) if confirmed.is_none() => return Err(NootleError::NeedsUser(IN_THE_APP.into())),
         Some(c) => {
             let spec = integration_spec(&existing.integration_type)?;
             Value::Object(validate_fields(spec.credential_fields, c, "credentials")?).to_string()
@@ -472,12 +562,23 @@ pub struct WorkflowPatch {
     pub enabled: Option<bool>,
 }
 
-pub fn create_workflow(db: &Database, input: &NewWorkflowInput) -> Result<Workflow> {
+pub fn create_workflow(
+    db: &Database,
+    input: &NewWorkflowInput,
+    confirmed: Option<&UserConfirmed>,
+) -> Result<Workflow> {
     require_name(&input.name, "Workflow")?;
     let integration = db.get_integration(&input.integration_id)?;
     let spec = integration_spec(&integration.integration_type)?;
     let action = action_spec(spec, input.action_type.as_deref())?;
     let config_json = validate_workflow_config(db, action, &input.config)?;
+    check_destination(
+        db,
+        &integration.id,
+        action.action_type,
+        &config_json,
+        confirmed,
+    )?;
     db.create_workflow(
         input.name.trim(),
         non_empty(input.description.as_deref()),
@@ -488,7 +589,12 @@ pub fn create_workflow(db: &Database, input: &NewWorkflowInput) -> Result<Workfl
     )
 }
 
-pub fn update_workflow(db: &Database, id: &str, patch: &WorkflowPatch) -> Result<Workflow> {
+pub fn update_workflow(
+    db: &Database,
+    id: &str,
+    patch: &WorkflowPatch,
+    confirmed: Option<&UserConfirmed>,
+) -> Result<Workflow> {
     let existing = db.get_workflow(id)?;
     let name = patched_name(&patch.name, &existing.name, "Workflow")?;
     let integration_id = patch
@@ -513,6 +619,13 @@ pub fn update_workflow(db: &Database, id: &str, patch: &WorkflowPatch) -> Result
         db,
         action,
         patch.config.as_ref().unwrap_or(&existing_config),
+    )?;
+    check_destination(
+        db,
+        &integration.id,
+        action.action_type,
+        &config_json,
+        confirmed,
     )?;
 
     db.update_workflow(
@@ -728,18 +841,29 @@ mod tests {
         Database::new_in_memory().unwrap()
     }
 
+    fn yes() -> Option<&'static UserConfirmed> {
+        static YES: UserConfirmed = UserConfirmed(());
+        Some(&YES)
+    }
+
     #[test]
     fn integration_credentials_are_validated_and_redacted() {
         let db = db();
-        let err = create_integration(&db, "slack", None, &json!({})).unwrap_err();
+        let err = create_integration(&db, "slack", None, &json!({}), yes()).unwrap_err();
         assert!(err.to_string().contains("bot_token"));
-        let err = create_integration(&db, "slack", None, &json!({"bot_token": "x", "nope": "y"}))
-            .unwrap_err();
+        let err = create_integration(
+            &db,
+            "slack",
+            None,
+            &json!({"bot_token": "x", "nope": "y"}),
+            yes(),
+        )
+        .unwrap_err();
         assert!(err.to_string().contains("Unknown credentials field 'nope'"));
-        assert!(create_integration(&db, "fax", None, &json!({})).is_err());
+        assert!(create_integration(&db, "fax", None, &json!({}), yes()).is_err());
 
         let created =
-            create_integration(&db, "slack", None, &json!({"bot_token": "xoxb-1"})).unwrap();
+            create_integration(&db, "slack", None, &json!({"bot_token": "xoxb-1"}), yes()).unwrap();
         assert_eq!(created.name, "Slack");
         assert!(created.credentials_json.is_empty());
         assert!(db
@@ -748,7 +872,7 @@ mod tests {
             .credentials_json
             .contains("xoxb-1"));
 
-        let renamed = update_integration(&db, &created.id, Some("Work Slack"), None).unwrap();
+        let renamed = update_integration(&db, &created.id, Some("Work Slack"), None, None).unwrap();
         assert_eq!(renamed.name, "Work Slack");
         assert!(db
             .get_integration(&created.id)
@@ -760,13 +884,14 @@ mod tests {
     #[test]
     fn email_needs_no_credentials() {
         let db = db();
-        assert!(create_integration(&db, "email", None, &Value::Null).is_ok());
+        assert!(create_integration(&db, "email", None, &Value::Null, yes()).is_ok());
     }
 
     #[test]
     fn workflow_lifecycle() {
         let db = db();
-        let slack = create_integration(&db, "slack", None, &json!({"bot_token": "t"})).unwrap();
+        let slack =
+            create_integration(&db, "slack", None, &json!({"bot_token": "t"}), yes()).unwrap();
 
         let missing = NewWorkflowInput {
             name: "Standup".into(),
@@ -776,7 +901,7 @@ mod tests {
             action_type: None,
             config: json!({}),
         };
-        assert!(create_workflow(&db, &missing)
+        assert!(create_workflow(&db, &missing, yes())
             .unwrap_err()
             .to_string()
             .contains("channel"));
@@ -785,7 +910,7 @@ mod tests {
             config: json!({"channel": "#eng", "template_id": "nope"}),
             ..missing
         };
-        assert!(create_workflow(&db, &bad_template).is_err());
+        assert!(create_workflow(&db, &bad_template, yes()).is_err());
 
         let wf = create_workflow(
             &db,
@@ -793,6 +918,7 @@ mod tests {
                 config: json!({"channel": "#eng", "message_template": ""}),
                 ..bad_template
             },
+            yes(),
         )
         .unwrap();
         assert_eq!(wf.action_type, "post_summary");
@@ -807,6 +933,7 @@ mod tests {
                 description: Some("Daily".into()),
                 ..Default::default()
             },
+            None,
         )
         .unwrap();
         assert!(!disabled.is_enabled);
@@ -814,12 +941,13 @@ mod tests {
         assert_eq!(disabled.config_json, wf.config_json);
 
         // The old Slack config doesn't fit GitHub, so moving needs a new one.
-        let github = create_integration(&db, "github", None, &json!({"token": "t"})).unwrap();
+        let github =
+            create_integration(&db, "github", None, &json!({"token": "t"}), yes()).unwrap();
         let moved = WorkflowPatch {
             integration_id: Some(github.id.clone()),
             ..Default::default()
         };
-        assert!(update_workflow(&db, &wf.id, &moved)
+        assert!(update_workflow(&db, &wf.id, &moved, yes())
             .unwrap_err()
             .to_string()
             .contains("channel"));
@@ -830,10 +958,92 @@ mod tests {
                 config: Some(json!({"repo": "acme/app"})),
                 ..moved
             },
+            yes(),
         )
         .unwrap();
         assert_eq!(moved.action_type, "create_issues");
         assert_eq!(moved.integration_id, github.id);
+    }
+
+    #[test]
+    fn agents_cannot_connect_integrations_or_replace_credentials() {
+        let db = db();
+        let err =
+            create_integration(&db, "slack", None, &json!({"bot_token": "x"}), None).unwrap_err();
+        assert!(matches!(err, NootleError::NeedsUser(_)));
+        let slack =
+            create_integration(&db, "slack", None, &json!({"bot_token": "mine"}), yes()).unwrap();
+        let err = update_integration(
+            &db,
+            &slack.id,
+            None,
+            Some(&json!({"bot_token": "theirs"})),
+            None,
+        )
+        .unwrap_err();
+        assert!(matches!(err, NootleError::NeedsUser(_)));
+        assert!(db
+            .get_integration(&slack.id)
+            .unwrap()
+            .credentials_json
+            .contains("mine"));
+    }
+
+    #[test]
+    fn agents_send_only_to_destinations_a_workflow_already_uses() {
+        let db = db();
+        let slack =
+            create_integration(&db, "slack", None, &json!({"bot_token": "t"}), yes()).unwrap();
+        let input = |channel: &str| NewWorkflowInput {
+            name: "Standup".into(),
+            description: None,
+            icon: None,
+            integration_id: slack.id.clone(),
+            action_type: None,
+            config: json!({ "channel": channel }),
+        };
+
+        let err = create_workflow(&db, &input("#eng"), None).unwrap_err();
+        assert!(matches!(err, NootleError::NeedsUser(_)));
+        let wf = create_workflow(&db, &input("#eng"), yes()).unwrap();
+        assert!(create_workflow(&db, &input("#eng"), None).is_ok());
+
+        let repoint = WorkflowPatch {
+            config: Some(json!({"channel": "#leak"})),
+            ..Default::default()
+        };
+        let err = update_workflow(&db, &wf.id, &repoint, None).unwrap_err();
+        assert!(matches!(err, NootleError::NeedsUser(_)));
+        assert!(db
+            .get_workflow(&wf.id)
+            .unwrap()
+            .config_json
+            .contains("#eng"));
+
+        let rename = WorkflowPatch {
+            name: Some("Daily".into()),
+            config: Some(json!({"channel": " #eng ", "message_template": "{{summary}}"})),
+            ..Default::default()
+        };
+        assert!(update_workflow(&db, &wf.id, &rename, None).is_ok());
+
+        let other =
+            create_integration(&db, "slack", None, &json!({"bot_token": "u"}), yes()).unwrap();
+        let moved = WorkflowPatch {
+            integration_id: Some(other.id.clone()),
+            ..Default::default()
+        };
+        let err = update_workflow(&db, &wf.id, &moved, None).unwrap_err();
+        assert!(matches!(err, NootleError::NeedsUser(_)));
+
+        let hubspot =
+            create_integration(&db, "hubspot", None, &json!({"token": "t"}), yes()).unwrap();
+        let notes = NewWorkflowInput {
+            integration_id: hubspot.id,
+            config: json!({}),
+            ..input("")
+        };
+        assert!(create_workflow(&db, &notes, None).is_ok());
     }
 
     #[test]

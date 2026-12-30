@@ -250,7 +250,7 @@ Set these up when the user asks for them. Run `nootle-cli catalog` first: it lis
 
 ### Integrations
 
-A workflow sends to an integration, so connect one first. Ask the user for credentials; pass them on stdin so they stay out of shell history. Credentials are never printed back.
+A workflow sends to an integration, so connect one first. Connecting one or replacing its credentials needs the user: the command asks them to type yes in their own terminal, and fails when run by an agent. Ask the user to run it, or to connect in Settings → Integrations. Credentials are never printed back.
 
 ```bash
 echo '{"bot_token":"xoxb-..."}' | nootle-cli integrations create --type slack --credentials -
@@ -262,7 +262,7 @@ nootle-cli integrations delete <id>                    # also deletes its workfl
 
 ### Workflows
 
-A workflow sends a meeting's summary or action items to an integration. The user runs it from a meeting's Run menu; `workflows run` runs it now.
+A workflow sends a meeting's summary or action items to an integration. The user runs it from a meeting's Run menu; `workflows run` runs it now. An agent can only send to a destination (channel, repo, project, database, space, folder) that an existing workflow of that integration already uses. A new destination needs the user to type yes in their own terminal, or to set it in the app.
 
 ```bash
 nootle-cli workflows create --name "Post to #eng" --integration <integration-id> --set channel=#eng

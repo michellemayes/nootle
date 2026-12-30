@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Bug Fixes
+
+- **site:** Keep share keys out of Google Analytics and Sentry (#371) ([50be552](https://github.com/michellemayes/nootle/commit/50be552435d3d6a825943794b778c1fd153981fb))
+- **app:** Check meeting ids before deleting files and revoke the old connector key first (#370) ([7601eb1](https://github.com/michellemayes/nootle/commit/7601eb1431be84f81d34f92f23a2034be542afac))
+
+## [0.86.1] - 2026-12-30
+
+### Bug Fixes
+
+- **knowledge:** Bound Office inflation and read PDFs in a capped child process (#369) ([2e895b5](https://github.com/michellemayes/nootle/commit/2e895b518ace46833289890e7efb1a8d9c3b1aea))
+
 ## [0.86.0] - 2026-12-28
 
 ### Features

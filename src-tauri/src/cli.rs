@@ -1056,6 +1056,27 @@ fn parse_meeting_time(arg: &str) -> Result<i64, String> {
         .ok_or_else(|| format!("'{arg}' isn't a time; use 14:32, 1:02:03, or milliseconds"))
 }
 
+/// Runs `step` as an agent would. When the step needs the person's approval,
+/// asks at the terminal and runs it again with that approval.
+fn confirmed<T>(
+    question: &str,
+    step: impl Fn(Option<&automation::UserConfirmed>) -> nootle_app_lib::error::Result<T>,
+) -> CliResult<T> {
+    match step(None) {
+        Err(nootle_app_lib::error::NootleError::NeedsUser(why)) => {
+            match automation::UserConfirmed::ask_terminal(question) {
+                Some(yes) => Ok(step(Some(&yes))?),
+                None => Err(why.into()),
+            }
+        }
+        other => Ok(other?),
+    }
+}
+
+fn new_destination(config: &serde_json::Value) -> String {
+    format!("This workflow would send meetings to a new destination: {config}. Allow it?")
+}
+
 fn read_json_arg(arg: &str) -> CliResult<serde_json::Value> {
     Ok(serde_json::from_str(&read_text_arg(arg)?)?)
 }
@@ -1392,40 +1413,42 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
             }
         },
         Commands::Catalog => print_json(&automation::catalog(), pretty),
-        Commands::Integrations { action } => match action {
-            IntegrationsAction::List => print_json(&db.list_integrations_safe()?, pretty),
-            IntegrationsAction::Create {
-                integration_type,
-                name,
-                credentials,
-            } => {
-                let credentials = match credentials {
-                    Some(c) => read_json_arg(c)?,
-                    None => serde_json::Value::Null,
-                };
-                let created = automation::create_integration(
-                    db,
+        Commands::Integrations { action } => {
+            match action {
+                IntegrationsAction::List => print_json(&db.list_integrations_safe()?, pretty),
+                IntegrationsAction::Create {
                     integration_type,
-                    name.as_deref(),
-                    &credentials,
+                    name,
+                    credentials,
+                } => {
+                    let credentials = match credentials {
+                        Some(c) => read_json_arg(c)?,
+                        None => serde_json::Value::Null,
+                    };
+                    let created = confirmed(
+                    &format!("Connect a new {integration_type} integration with the credentials given?"),
+                    |c| automation::create_integration(db, integration_type, name.as_deref(), &credentials, c),
                 )?;
-                print_json(&created, pretty);
+                    print_json(&created, pretty);
+                }
+                IntegrationsAction::Update {
+                    id,
+                    name,
+                    credentials,
+                } => {
+                    let credentials = credentials.as_deref().map(read_json_arg).transpose()?;
+                    let updated = confirmed(
+                    &format!("Replace the credentials of integration {id}? Its workflows will send with the new ones."),
+                    |c| automation::update_integration(db, id, name.as_deref(), credentials.as_ref(), c),
+                )?;
+                    print_json(&updated, pretty);
+                }
+                IntegrationsAction::Delete { id } => {
+                    db.delete_integration(id)?;
+                    print_deleted(id, pretty);
+                }
             }
-            IntegrationsAction::Update {
-                id,
-                name,
-                credentials,
-            } => {
-                let credentials = credentials.as_deref().map(read_json_arg).transpose()?;
-                let updated =
-                    automation::update_integration(db, id, name.as_deref(), credentials.as_ref())?;
-                print_json(&updated, pretty);
-            }
-            IntegrationsAction::Delete { id } => {
-                db.delete_integration(id)?;
-                print_deleted(id, pretty);
-            }
-        },
+        }
         Commands::Workflows { action } => match action {
             WorkflowsAction::List => print_json(&db.list_workflows()?, pretty),
             WorkflowsAction::Get { id } => print_json(&db.get_workflow(id)?, pretty),
@@ -1447,7 +1470,10 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
                     config: workflow_config(config.as_deref(), sets, || Ok(Default::default()))?
                         .unwrap_or_default(),
                 };
-                print_json(&automation::create_workflow(db, &input)?, pretty);
+                let created = confirmed(&new_destination(&input.config), |c| {
+                    automation::create_workflow(db, &input, c)
+                })?;
+                print_json(&created, pretty);
             }
             WorkflowsAction::Update {
                 id,
@@ -1470,14 +1496,19 @@ fn run_command(db: &Database, command: &Commands, pretty: bool) -> CliResult {
                     })?,
                     enabled: None,
                 };
-                print_json(&automation::update_workflow(db, id, &patch)?, pretty);
+                let question =
+                    new_destination(patch.config.as_ref().unwrap_or(&serde_json::Value::Null));
+                let updated = confirmed(&question, |c| {
+                    automation::update_workflow(db, id, &patch, c)
+                })?;
+                print_json(&updated, pretty);
             }
             WorkflowsAction::Enable { id } | WorkflowsAction::Disable { id } => {
                 let patch = automation::WorkflowPatch {
                     enabled: Some(matches!(action, WorkflowsAction::Enable { .. })),
                     ..Default::default()
                 };
-                print_json(&automation::update_workflow(db, id, &patch)?, pretty);
+                print_json(&automation::update_workflow(db, id, &patch, None)?, pretty);
             }
             WorkflowsAction::Delete { id } => {
                 db.delete_workflow(id)?;
