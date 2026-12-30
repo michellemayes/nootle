@@ -196,6 +196,8 @@ function Header({ branded }: { branded: boolean }) {
   const label = theme === "dark" ? "Switch to light mode" : "Switch to dark mode";
   return (
     <header className={styles.topbar}>
+      {/* A full page load on purpose: see HOME. */}
+      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
       <a href={HOME} className={styles.brand}>
         <Image src="/nootle-icon.svg" alt="" width={28} height={28} priority />
         <span className={styles.brandName}>Nootle</span>
