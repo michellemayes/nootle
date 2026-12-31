@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.87.0] - 2026-12-31
+
+### Features
+
+- **knowledge:** Add Google Drive in one click (#385) ([6ac78a4](https://github.com/michellemayes/nootle/commit/6ac78a47173f8a3ac1fca8cbad87c24132867b97))
+
 ## [0.86.7] - 2026-12-30
 
 ### Bug Fixes
