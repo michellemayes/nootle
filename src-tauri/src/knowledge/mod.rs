@@ -94,6 +94,42 @@ pub fn add_source(
     Ok(db.create_knowledge_source(kind, &location, &name, &clean_tags(tags))?)
 }
 
+/// A Google Drive for desktop folder that can be added as a source.
+#[derive(Debug, Clone, PartialEq, serde::Serialize)]
+pub struct DriveFolder {
+    /// The Google account it syncs.
+    pub account: String,
+    pub path: String,
+}
+
+/// Google Drive for desktop mounts each signed-in account at
+/// `~/Library/CloudStorage/GoogleDrive-<account>`, with the user's own files
+/// in "My Drive" (whose name is localized, so the mount itself is the fallback).
+pub fn drive_folders(home: &Path) -> Vec<DriveFolder> {
+    let Ok(entries) = std::fs::read_dir(home.join("Library/CloudStorage")) else {
+        return Vec::new();
+    };
+    let mut folders: Vec<DriveFolder> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let account = name.strip_prefix("GoogleDrive-")?.to_string();
+            let mount = entry.path();
+            if !mount.is_dir() {
+                return None;
+            }
+            let my_drive = mount.join("My Drive");
+            let path = if my_drive.is_dir() { my_drive } else { mount };
+            Some(DriveFolder {
+                account,
+                path: path.to_string_lossy().into_owned(),
+            })
+        })
+        .collect();
+    folders.sort_by(|a, b| a.account.cmp(&b.account));
+    folders
+}
+
 /// Sources being indexed now, so a periodic pass never races a manual one.
 static INDEXING: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
@@ -517,6 +553,37 @@ mod tests {
                 v
             })
             .collect())
+    }
+
+    #[test]
+    fn finds_google_drive_folders() {
+        let home = tempfile::tempdir().unwrap();
+        assert!(drive_folders(home.path()).is_empty());
+        let storage = home.path().join("Library/CloudStorage");
+        std::fs::create_dir_all(storage.join("GoogleDrive-sam@example.com/My Drive")).unwrap();
+        std::fs::create_dir_all(storage.join("GoogleDrive-ana@example.org")).unwrap();
+        std::fs::create_dir_all(storage.join("Dropbox")).unwrap();
+        std::fs::write(storage.join("GoogleDrive-stray"), "").unwrap();
+        let found = drive_folders(home.path());
+        assert_eq!(
+            found,
+            vec![
+                DriveFolder {
+                    account: "ana@example.org".into(),
+                    path: storage
+                        .join("GoogleDrive-ana@example.org")
+                        .to_string_lossy()
+                        .into(),
+                },
+                DriveFolder {
+                    account: "sam@example.com".into(),
+                    path: storage
+                        .join("GoogleDrive-sam@example.com/My Drive")
+                        .to_string_lossy()
+                        .into(),
+                },
+            ]
+        );
     }
 
     #[test]

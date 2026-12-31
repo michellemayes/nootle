@@ -5,6 +5,7 @@ import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  Cloud,
   FilePlus,
   FileText,
   Folder,
@@ -32,7 +33,7 @@ import { Select } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { useKnowledge } from "@/hooks/useKnowledge";
 import { formatDate, plural } from "@/lib/utils";
-import type { KnowledgeDocument, KnowledgeHit, KnowledgeSource } from "@/types";
+import type { DriveFolder, KnowledgeDocument, KnowledgeHit, KnowledgeSource } from "@/types";
 import { SectionHeading } from "@/components/SectionHeading";
 
 // Matches what the backend reads (knowledge::extract::kind_for_path).
@@ -64,6 +65,11 @@ export function KnowledgePage() {
   const [hits, setHits] = useState<KnowledgeHit[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [removeTarget, setRemoveTarget] = useState<KnowledgeSource | null>(null);
+  const [drives, setDrives] = useState<DriveFolder[]>([]);
+
+  useEffect(() => {
+    invoke<DriveFolder[]>("list_drive_folders").then(setDrives, () => setDrives([]));
+  }, [sources]);
 
   const add = async (kind: KnowledgeSource["kind"], location: string) => {
     try {
@@ -88,6 +94,18 @@ export function KnowledgePage() {
       await add("file", file);
     }
   };
+
+  const driveButtons = drives.map((drive) => (
+    <Button
+      key={drive.path}
+      size="sm"
+      variant="outline"
+      title={drive.account}
+      onClick={() => add("folder", drive.path)}
+    >
+      <Cloud /> {drives.length > 1 ? `Google Drive · ${drive.account}` : "Add Google Drive"}
+    </Button>
+  ));
 
   const [urlOpen, setUrlOpen] = useState(false);
   const addUrl = async (e: FormEvent) => {
@@ -131,6 +149,7 @@ export function KnowledgePage() {
         title="Knowledge"
         actions={
           <>
+            {sources?.length ? driveButtons : null}
             <Popover open={urlOpen} onOpenChange={setUrlOpen}>
               <PopoverTrigger asChild>
                 <Button size="sm" variant="outline">
@@ -180,9 +199,12 @@ export function KnowledgePage() {
               title="Teach Nootle what you know"
               description="Folders, files and web pages you add here answer questions in Chat, fill in notes and power Live Assist. They're indexed on your Mac."
               action={
-                <Button size="sm" onClick={addFolder}>
-                  <FolderPlus /> Add a folder
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  {driveButtons}
+                  <Button size="sm" onClick={addFolder}>
+                    <FolderPlus /> Add a folder
+                  </Button>
+                </div>
               }
             />
           ) : (

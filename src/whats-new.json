@@ -2,6 +2,14 @@
   "skip": {},
   "entries": [
     {
+      "id": "knowledge-google-drive",
+      "date": "2026-12-31",
+      "title": "Ask your Google Drive",
+      "body": "With Google Drive for desktop installed, Knowledge has an Add Google Drive button. Ask and Live Assist then answer from the PDFs, Word, PowerPoint and Excel files in your Drive, with citations.",
+      "to": "/knowledge",
+      "prs": []
+    },
+    {
       "id": "mcp-calendar",
       "date": "2026-12-28",
       "title": "Agents can see what's next",
