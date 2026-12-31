@@ -304,6 +304,12 @@ export type ChatSource = MeetingSource | DocumentSource;
 /** What Ask answers from. */
 export type AskScope = "all" | "meetings" | "knowledge";
 
+/** A Google Drive for desktop folder not yet in the knowledge base. */
+export interface DriveFolder {
+  account: string;
+  path: string;
+}
+
 export interface KnowledgeSource {
   id: string;
   kind: "folder" | "file" | "url";

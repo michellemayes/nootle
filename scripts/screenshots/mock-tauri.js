@@ -22,6 +22,7 @@
   // Pro features show), trial-ended, trial-signed-in (trial with a referral
   // link), pro-yearly (with referrals), or pro-lifetime.
   // ?mockConnector=1 gives the AI connector an existing key.
+  // ?mockDrive=N finds N Google Drive for desktop accounts.
   const params = new URLSearchParams(location.search);
   const mockPlan = params.get("mockPlan") || localStorage.getItem("mock_plan") || "trial-active";
   const mockConnector = params.has("mockConnector")
@@ -74,6 +75,7 @@
   }
 
   // ?mockShareAll=1 starts with the AI connector sharing every meeting, transcripts included.
+  const driveAccounts = ["sam@nootle.ai", "sam.rivera@gmail.com"].slice(0, Number(params.get("mockDrive") || 0));
   let shareAll = { enabled: params.has("mockShareAll"), include_transcript: params.has("mockShareAll") };
 
   const speakerRenames = new Map(); // meeting id -> Map(from label -> to label)
@@ -85,6 +87,12 @@
   function resolve(cmd, args) {
     if (cmd === "account_status" || cmd === "account_refresh") return accountStatus();
     if (cmd === "get_ai_connector") return mockConnector;
+    if (cmd === "list_drive_folders") {
+      return driveAccounts.map((account) => ({
+        account,
+        path: `/Users/sam/Library/CloudStorage/GoogleDrive-${account}/My Drive`,
+      }));
+    }
     if (cmd === "share_meeting") {
       return {
         meeting_id: args.meetingId,

@@ -607,6 +607,7 @@ pub fn run() {
             commands::enrich_meeting_notes,
             commands::list_knowledge_sources,
             commands::add_knowledge_source,
+            commands::list_drive_folders,
             commands::remove_knowledge_source,
             commands::update_knowledge_source_tags,
             commands::reindex_knowledge,

@@ -3660,6 +3660,28 @@ pub fn list_knowledge_sources(db: State<'_, DbState>) -> Result<Vec<KnowledgeSou
     Ok(db.list_knowledge_sources()?)
 }
 
+/// Google Drive for desktop folders not yet in the knowledge base.
+#[tauri::command(async)]
+pub fn list_drive_folders(db: State<'_, DbState>) -> Result<Vec<crate::knowledge::DriveFolder>> {
+    let Some(home) = dirs::home_dir() else {
+        return Ok(Vec::new());
+    };
+    let added: std::collections::HashSet<String> = db
+        .list_knowledge_sources()?
+        .into_iter()
+        .map(|s| s.location)
+        .collect();
+    Ok(crate::knowledge::drive_folders(&home)
+        .into_iter()
+        .filter(|f| {
+            let canonical = std::fs::canonicalize(&f.path)
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_else(|_| f.path.clone());
+            !added.contains(&canonical)
+        })
+        .collect())
+}
+
 #[tauri::command(async)]
 pub fn add_knowledge_source(
     app: tauri::AppHandle,
