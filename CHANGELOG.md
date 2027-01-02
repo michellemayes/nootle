@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.87.1] - 2027-01-02
+
+### Bug Fixes
+
+- **deps:** Patch zbus and js-yaml advisories (#388) ([b16c9bd](https://github.com/michellemayes/nootle/commit/b16c9bd97c5d2911f3f0ae43b66b104843c2f027))
+- **deps:** Patch the site's glob advisories (#387) ([8dabc41](https://github.com/michellemayes/nootle/commit/8dabc41bd2255eda5eccdaf718ab7ae5301ba6ee))
+
 ## [0.87.0] - 2026-12-31
 
 ### Features
